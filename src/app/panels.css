@@ -88,35 +88,73 @@
 .pm-memory,
 .pm-lanes {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pm-memory {
   gap: 10px;
 }
-.pm-memory button,
-.pm-lanes button {
+.pm-memory button {
   width: 100%;
   min-height: 70px;
 }
-.pm-lanes span,
-.pm-lanes strong {
-  display: block;
+.pm-lanes {
+  position: relative;
+  height: 13rem;
+  background: #f3f1e7;
+  border-radius: 12px;
 }
-.pm-lanes span {
-  animation: foodfall 1s linear infinite;
+.pm-lanes button {
+  justify-self: stretch;
+  min-width: 0;
+  margin: 0 2px;
+  background: #e7eddf;
+  border: 1px solid #a8b99f;
+  border-radius: 10px;
+  touch-action: manipulation;
 }
-.pm-lanes strong {
-  margin-top: 50px;
+.pm-lanes button[aria-pressed="true"] {
+  border-color: #476951;
+}
+.pm-drop,
+.pm-catcher {
+  position: absolute;
+  width: calc(100% / 3);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  line-height: 1;
+}
+.pm-drop {
+  top: 0.5rem;
+  font-size: 2rem;
+}
+.pm-drop span {
+  animation: foodfall 1s linear both;
+}
+.pm-catcher {
+  bottom: 0.5rem;
+  left: 0;
+  font-size: 2.75rem;
+  transition: transform 120ms ease-out;
 }
 @keyframes foodfall {
-  from {
-    transform: translateY(0);
-  }
   to {
-    transform: translateY(45px);
+    transform: translateY(8.75rem);
   }
 }
+.pm-game-exit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
 @media (prefers-reduced-motion: reduce) {
-  .pm-lanes span {
+  .pm-drop span {
     animation: none;
+  }
+  .pm-catcher {
+    transition: none;
   }
 }
 @media print {

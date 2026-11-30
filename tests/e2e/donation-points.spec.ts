@@ -53,6 +53,29 @@ test("registered adopter earns check-in points exactly once", async ({
   const pet = await page.locator("select[name=petId]").inputValue();
   await page.getByRole("link", { name: /餐食接飯/ }).click();
   await page.getByRole("button", { name: "開始遊戲" }).click();
+  const lanes = page.locator(".pm-lanes button");
+  async function expectCentered(index: number) {
+    await expect
+      .poll(async () => {
+        const bowl = await page.locator(".pm-catcher").boundingBox();
+        const lane = await lanes.nth(index).boundingBox();
+        return bowl && lane
+          ? Math.abs(bowl.x + bowl.width / 2 - lane.x - lane.width / 2)
+          : Infinity;
+      })
+      .toBeLessThan(1);
+  }
+  await expectCentered(1);
+  await expect(page.locator(".pm-drop [role=img]")).toHaveText(/🦴|🍇|🧅|🍫/u);
+  await lanes.nth(2).click();
+  await expectCentered(2);
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expectCentered(0);
+  await page.getByRole("button", { name: "退出遊戲" }).click();
+  await expect(page).toHaveURL(new RegExp("/play\\?petId=" + pet));
+  await page.getByRole("link", { name: /餐食接飯/ }).click();
+  await page.getByRole("button", { name: "開始遊戲" }).click();
   const result = page.getByRole("status");
   await expect(result).toHaveText(/本局獲得 [1-9][0-9]* 虛擬點數/, {
     timeout: 75000,

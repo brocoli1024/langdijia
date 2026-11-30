@@ -39,6 +39,13 @@ export async function startGame(game: string) {
     started: session.startedAt.getTime(),
   };
 }
+export async function abandonGame(id: string) {
+  const u = await requireUser();
+  await db.gameSession.updateMany({
+    where: { id, userId: u.id, endedAt: null, game: "catch" },
+    data: { endedAt: new Date(), valid: false, verifiedScore: 0 },
+  });
+}
 export async function finishGame(
   id: string,
   petId: string,

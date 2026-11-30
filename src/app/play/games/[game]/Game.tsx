@@ -2,9 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { deck, food, type Move } from "@/lib/points";
-import { startGame, finishGame } from "../../actions";
+import { startGame, finishGame, abandonGame } from "../../actions";
 import type { PlayLabels } from "@/features/play/labels";
-import { SiteIcon } from "@/components/SiteIcon";
+import { useRouter } from "next/navigation";
 export function Game({
   game,
   petId,
@@ -28,6 +28,9 @@ export function Game({
     [first, setFirst] = useState<number | null>(null),
     [second, setSecond] = useState<number | null>(null),
     [done, setDone] = useState<number[]>([]);
+  const router = useRouter();
+  const [leaving, setLeaving] = useState(false);
+  const queued = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const events = useRef<Move[]>([]),
     began = useRef(0),
     settled = useRef(false),
@@ -53,20 +56,46 @@ export function Game({
     return true;
   }
   function move(n: number) {
-    if (record(n)) {
-      laneRef.current = n;
+    if (settled.current || laneRef.current === n) return;
+    laneRef.current = n;
+    clearTimeout(queued.current);
+    const commit = () => {
+      if (settled.current) return;
+      record(n);
       setLane(n);
+    };
+    const last = events.current.at(-1);
+    const delay = last ? last.at + 80 - (Date.now() - began.current) : 0;
+    if (delay > 0) queued.current = setTimeout(commit, delay);
+    else commit();
+  }
+  async function exitGame() {
+    if (!session || settled.current) return;
+    settled.current = true;
+    setLeaving(true);
+    try {
+      await abandonGame(session.id);
+      router.replace("/play?petId=" + encodeURIComponent(petId));
+    } catch {
+      setResult(m.exitError);
     }
   }
   useEffect(() => {
-    if (!session || !isCatch || result) return;
+    if (!session || !isCatch || result || leaving) return;
     let last = 0,
-      remaining = 60;
+      remaining = 60,
+      position = 0,
+      scoringLane = 1;
     const timer = setInterval(() => {
       const sec = Math.floor((Date.now() - began.current) / 1000);
       while (last < sec && last < remaining) {
         const drop = food(session.seed, last);
-        if (drop.lane === laneRef.current) {
+        while (
+          position < events.current.length &&
+          events.current[position].at <= (last + 1) * 1000
+        )
+          scoringLane = events.current[position++].v;
+        if (drop.lane === scoringLane) {
           if (drop.bad) {
             remaining -= 2;
             setEnd(remaining);
@@ -94,10 +123,11 @@ export function Game({
     window.addEventListener("keydown", key);
     return () => {
       clearInterval(timer);
+      clearTimeout(queued.current);
       window.removeEventListener("keydown", key);
     }; // fixed session callbacks use refs for live event state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, isCatch, result]);
+  }, [session, isCatch, result, leaving]);
   async function flip(i: number) {
     if (
       !session ||
@@ -177,15 +207,34 @@ export function Game({
         {[0, 1, 2].map((i) => (
           <button
             key={i}
+            type="button"
             aria-label={m.move + " " + m.lanes[i]}
+            aria-pressed={lane === i}
             onClick={() => move(i)}
-          >
-            <span key={tick}>
-              {f.lane === i ? (f.bad ? m.foods[tick % 3] : m.kibble) : "　"}
-            </span>
-            <strong>{lane === i ? <SiteIcon name="play" /> : "·"}</strong>
-          </button>
+          />
         ))}
+        <div className="pm-drop" style={{ left: (f.lane * 100) / 3 + "%" }}>
+          <span
+            key={tick}
+            role="img"
+            aria-label={f.bad ? m.foods[tick % 3] : m.kibble}
+          >
+            {f.bad ? ["🍇", "🧅", "🍫"][tick % 3] : "🦴"}
+          </span>
+        </div>
+        <div
+          className="pm-catcher"
+          aria-hidden="true"
+          style={{ transform: `translateX(${lane * 100}%)` }}
+        >
+          🥣
+        </div>
+      </div>
+      <div className="pm-game-exit">
+        <button type="button" disabled={leaving} onClick={exitGame}>
+          {m.exitGame}
+        </button>
+        <small>{m.exitHint}</small>
       </div>
     </div>
   );
