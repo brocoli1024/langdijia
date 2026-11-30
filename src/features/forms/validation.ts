@@ -1,0 +1,56 @@
+import { z } from "zod";
+import { applicationGroups, type Answers, type Group } from "./fields";
+import { lifestyleGroups } from "./lifestyle";
+function schema(groups: Group[], partial: boolean) {
+  const shape: Record<string, z.ZodType<string | undefined>> = {};
+  for (const f of groups.flatMap((g) => g.fields)) {
+    let s: z.ZodType<string>;
+    if (f.values)
+      s = z
+        .string()
+        .refine((x) => /^\d+$/.test(x) && Number(x) < f.values!.length);
+    else if (f.input === "checkbox")
+      s = z.enum(f.optional ? ["0", "1"] : ["1"]);
+    else if (f.input === "number")
+      s = z
+        .string()
+        .regex(/^\d{1,3}$/)
+        .refine(
+          (x) =>
+            Number(x) >= (f.key === "people" ? 1 : 0) &&
+            Number(x) <= (["home", "alone"].includes(f.key) ? 24 : 100),
+        );
+    else if (f.input === "email") s = z.email().max(254);
+    else if (f.input === "tel")
+      s = z
+        .string()
+        .trim()
+        .regex(/^[+\d() -]{6,24}$/);
+    else
+      s = z
+        .string()
+        .trim()
+        .min(1)
+        .max(f.input === "textarea" ? 1500 : 120);
+    shape[f.key] = partial || f.optional ? s.optional() : s;
+  }
+  return z.object(shape).strict();
+}
+export const draftSchema = z
+  .object(
+    Object.fromEntries(
+      applicationGroups
+        .flatMap((g) => g.fields)
+        .map((f) => [f.key, z.string().max(1500).optional()]),
+    ),
+  )
+  .strict();
+export const adoptionSchema = schema(applicationGroups, false).refine(
+  (a) =>
+    ["adult", "housing", "updates"].every((k) => a[k] === "1") &&
+    a.signature === a.name,
+);
+export const lifestyleSchema = schema(lifestyleGroups, true);
+export function clean(input: Answers) {
+  return Object.fromEntries(Object.entries(input).filter(([, v]) => v !== ""));
+}

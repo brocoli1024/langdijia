@@ -1,0 +1,260 @@
+/* Hallmark | PawMatch illustrated shelter journal | portrait as the working surface */
+.discovery-shell {
+  max-width: 1080px;
+  margin: auto;
+  padding: clamp(24px, 4vw, 54px) var(--gutter);
+}
+.discovery-shell h1 {
+  font-size: clamp(32px, 4vw, 54px);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  margin-bottom: 25px;
+}
+.deck-layout {
+  display: grid;
+  grid-template-columns: minmax(170px, 0.65fr) minmax(0, 1.6fr);
+  gap: clamp(24px, 5vw, 64px);
+}
+.deck-layout aside h2,
+.deck-info h2,
+.pet-detail h2,
+.prefs h2 {
+  font-size: 24px;
+  font-weight: 750;
+}
+.deck-layout aside label {
+  display: grid;
+  margin-top: 10px;
+  font-weight: 600;
+}
+.deck-layout aside select {
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 8px 12px;
+  background: var(--panel);
+  min-height: 44px;
+}
+.deck-layout aside p,
+.deck-info > p {
+  color: var(--quiet);
+  margin: 0.4em 0;
+}
+.deck-stack {
+  position: relative;
+  isolation: isolate;
+  margin: 7px 5px 17px;
+}
+.deck-stack[data-count="3"]:after,
+.deck-stack:not([data-count="1"]):before {
+  content: "";
+  inset: 4px;
+  position: absolute;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--mint);
+  transform: rotate(1.6deg);
+  z-index: -1;
+}
+.deck-stack[data-count="3"]:after {
+  transform: rotate(-1.8deg);
+  background: var(--peach);
+  z-index: -2;
+}
+.deck-stack article {
+  touch-action: pan-y;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  overflow: clip;
+}
+.deck-portrait {
+  position: relative;
+}
+.deck-portrait img {
+  height: clamp(195px, 30vh, 310px);
+  width: 100%;
+  object-fit: contain;
+  background: var(--fog);
+}
+.deck-portrait span,
+.pet-tags span {
+  border-radius: 999px;
+  background: var(--mint);
+  padding: 3px 10px;
+  font-size: 13px;
+}
+.deck-portrait span {
+  position: absolute;
+  bottom: 10px;
+  left: 12px;
+}
+.photo-side {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background: transparent;
+  border: 0;
+  font-size: 24px;
+  color: var(--ink);
+  padding: 12px;
+}
+.side-0 {
+  left: 0;
+  text-align: left;
+}
+.side-1 {
+  right: 0;
+  text-align: right;
+}
+.deck-info {
+  padding: 14px 20px;
+}
+.pet-tags,
+.pet-actions,
+.swipe-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.swipe-controls button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 47px;
+  border: 1px solid var(--line);
+  border-radius: 30px;
+  background: var(--panel);
+  font-weight: 700;
+}
+.swipe-controls button:last-child {
+  background: var(--primary);
+  color: var(--white);
+}
+.swipe-controls b {
+  font-size: 22px;
+  line-height: 1;
+}
+.undo,
+.pet-actions > a,
+.deck-last a,
+.prefs nav button {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: var(--accent);
+  padding: 8px;
+}
+.deck-last {
+  margin-top: 12px;
+}
+.deck-last p {
+  font-weight: 700;
+}
+.pet-detail {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 30px;
+}
+.pet-detail figure img {
+  border-radius: 20px;
+  width: 100%;
+  height: auto;
+}
+.pet-detail section {
+  padding-block: 12px;
+}
+.pet-detail progress {
+  width: 100%;
+  accent-color: var(--leaf);
+}
+.pet-detail p,
+.prefs p {
+  margin-block: 0.7em;
+}
+.pet-actions button,
+.pet-actions a {
+  min-height: 42px;
+}
+.fav-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  gap: 15px;
+}
+.fav-list article {
+  max-width: 290px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 12px;
+}
+.fav-list img {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+.prefs figure {
+  margin-block: 16px;
+}
+.prefs figure figcaption {
+  font-size: 20px;
+  font-weight: 700;
+}
+.prefs nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.meal-bowl {
+  display: inline-block;
+  width: 42px;
+  height: 20px;
+  background: var(--accent);
+  border-radius: 2px 2px 25px 25px;
+  vertical-align: middle;
+  animation: bowl-wave 2s ease-in-out infinite alternate;
+}
+@keyframes bowl-wave {
+  to {
+    transform: rotate(4deg);
+  }
+}
+@media (max-width: 650px) {
+  .deck-layout,
+  .pet-detail {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .deck-layout aside {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 9px;
+  }
+  .deck-layout aside h2,
+  .deck-layout aside p {
+    grid-column: 1/-1;
+  }
+  .deck-layout aside label {
+    margin: 0;
+    font-size: 13px;
+  }
+  .deck-portrait img {
+    height: 210px;
+  }
+  .discovery-shell {
+    padding-inline: 18px;
+  }
+  .deck-info {
+    padding: 12px 14px;
+  }
+  .deck-info p {
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .meal-bowl {
+    animation: none;
+  }
+}

@@ -1,0 +1,9 @@
+nodeLinker: hoisted
+minimumReleaseAge: 0
+allowBuilds:
+  '@prisma/client': true
+  '@prisma/engines': true
+  prisma: true
+  esbuild: true
+  sharp: true
+verifyDepsBeforeRun: false

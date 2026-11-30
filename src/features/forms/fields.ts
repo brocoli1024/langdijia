@@ -1,0 +1,231 @@
+export type Lang = "zh-TW" | "en";
+export type Pair = readonly [string, string];
+export interface Field {
+  key: string;
+  label: Pair;
+  values?: readonly Pair[];
+  input?: "text" | "tel" | "email" | "textarea" | "checkbox" | "number";
+  optional?: boolean;
+}
+export interface Group {
+  title: Pair;
+  fields: Field[];
+}
+export const tr = (s: Pair, lang: Lang) => s[lang === "en" ? 1 : 0];
+export const yesNo: Pair[] = [
+  ["否", "No"],
+  ["是", "Yes"],
+];
+export const scale: Pair[] = [
+  ["1", "1"],
+  ["2", "2"],
+  ["3", "3"],
+  ["4", "4"],
+  ["5", "5"],
+];
+export function select(
+  key: string,
+  zh: string,
+  en: string,
+  values: readonly Pair[] = yesNo,
+): Field {
+  return { key, label: [zh, en], values };
+}
+export function input(
+  key: string,
+  zh: string,
+  en: string,
+  type: Field["input"] = "text",
+  optional = false,
+): Field {
+  return { key, label: [zh, en], input: type, optional };
+}
+export function group(zh: string, en: string, ...fields: Field[]): Group {
+  return { title: [zh, en], fields };
+}
+export const agreements: Pair[] = [
+  ["終身照顧", "Provide lifelong care"],
+  ["依規定絕育", "Arrange neutering"],
+  ["辦理晶片與登記", "Microchip and register"],
+  ["定期疫苗與預防", "Arrange preventive care"],
+  ["安全室內照護與外出", "Use safe housing and transport"],
+  ["接受近況回報與家訪", "Agree to updates and home visits"],
+  ["不繁殖或買賣", "No breeding or trading"],
+];
+export const applicationGroups: Group[] = [
+  group(
+    "資格快篩",
+    "Eligibility",
+    select("adult", "已滿 18 歲", "I am at least 18"),
+    select("housing", "住處允許養寵物", "My home allows pets"),
+    select("updates", "願意定期回報近況", "I agree to follow-up updates"),
+  ),
+  group(
+    "領養前想一想",
+    "Before adopting",
+    ...(
+      [
+        [
+          "changes",
+          "五年內的生活變動",
+          "What changes do you expect in five years?",
+        ],
+        ["ill", "生病時的照顧安排", "Who could help during illness?"],
+        [
+          "adjust",
+          "如何陪伴適應新家的毛孩？",
+          "How will you support adjustment?",
+        ],
+        [
+          "cost",
+          "突發醫療需要如何處理？",
+          "How would you handle unexpected care?",
+        ],
+        ["backup", "無法親自照顧時的後援", "Who can provide backup care?"],
+      ] as const
+    ).map(([k, z, e]) => input(k, z, e, "textarea")),
+  ),
+  group(
+    "基本資料",
+    "Contact details",
+    input("name", "姓名", "Name"),
+    select("age", "年齡區間", "Age range", [
+      ["18–29", "18–29"],
+      ["30–59", "30–59"],
+      ["60+", "60+"],
+    ]),
+    input("phone", "聯絡電話", "Telephone", "tel"),
+    input("email", "電子郵件", "Email", "email"),
+    input("city", "縣市", "City"),
+    input("district", "行政區", "District"),
+    input(
+      "consent",
+      "同意依隱私權政策使用本次申請資料",
+      "I consent to use of these details for this application",
+      "checkbox",
+    ),
+  ),
+  group(
+    "家庭成員",
+    "Household",
+    input(
+      "people",
+      "同住人數（含自己）",
+      "Household size including you",
+      "number",
+    ),
+    select("child", "有 6 歲以下幼兒", "Children under six"),
+    select("elder", "有長者", "Older adults at home"),
+    select("family", "同住成員皆同意", "Everyone at home agrees"),
+    select("allergy", "過敏程度", "Allergy severity", [
+      ["無", "None"],
+      ["輕度", "Mild"],
+      ["重度", "Severe"],
+    ]),
+  ),
+  group(
+    "居住環境",
+    "Your home",
+    select("homeType", "住宅型態", "Home type", [
+      ["公寓", "Apartment"],
+      ["透天", "House"],
+      ["套房", "Studio"],
+    ]),
+    select("rental", "租屋", "Renting"),
+    select(
+      "permission",
+      "已取得房東同意（自有住宅可選否）",
+      "Landlord permission (owners may select no)",
+    ),
+    select("community", "社區規約允許", "Community permits pets"),
+    select("space", "室內坪數", "Indoor area", [
+      ["未滿 10 坪", "Under 33 m²"],
+      ["10–25 坪", "33–83 m²"],
+      ["超過 25 坪", "Over 83 m²"],
+    ]),
+    select("outdoor", "有陽台或庭院", "Balcony or yard"),
+    select(
+      "safe",
+      "已備妥防墜網、圍籬或安全牽繩動線",
+      "Secure windows, fencing or leash routes",
+    ),
+    select("rest", "有安靜休息區", "Quiet resting area"),
+  ),
+  group(
+    "飼養經驗",
+    "Experience",
+    input("years", "飼養年數", "Years of experience", "number"),
+    input(
+      "pets",
+      "現有寵物數量、種類、疫苗及絕育情形",
+      "Current pets, vaccination and neutering",
+      "textarea",
+    ),
+    select("abandoned", "曾有棄養紀錄", "History of abandonment"),
+    input(
+      "past",
+      "過往寵物去向與說明（無則填無）",
+      "Previous pets and outcomes (write none if applicable)",
+      "textarea",
+    ),
+  ),
+  group(
+    "時間與準備",
+    "Time and preparation",
+    input("home", "每天在家時數", "Hours at home daily", "number"),
+    input("alone", "最長連續獨處時數", "Longest hours alone", "number"),
+    input("travel", "旅行照顧安排", "Travel care plan", "textarea"),
+    select("budget", "每月照護預算", "Monthly care budget", [
+      ["規劃中", "Undecided"],
+      ["3,000 元以下", "Up to NT$3,000"],
+      ["超過 3,000 元", "Over NT$3,000"],
+    ]),
+    select("reserve", "緊急醫療預備金", "Emergency reserve", [
+      ["規劃中", "Undecided"],
+      ["已有部分預備", "Partly prepared"],
+      ["已備妥", "Prepared"],
+    ]),
+    input(
+      "future",
+      "未來 3–5 年的照顧計畫",
+      "Care continuity over 3–5 years",
+      "textarea",
+    ),
+  ),
+  group(
+    "福祉承諾",
+    "Care commitments",
+    ...agreements.map(([z, e], i) =>
+      input("pledge" + i, z, e, "checkbox", true),
+    ),
+  ),
+  group(
+    "確認送出",
+    "Review and sign",
+    input("signature", "輸入姓名作為電子簽名", "Type your name to sign"),
+  ),
+];
+export type Answers = Record<string, string>;
+export function evidence(a: Answers) {
+  const on = (k: string) => a[k] === "1";
+  return {
+    adult: on("adult"),
+    rental: on("rental"),
+    permission: on("permission"),
+    community: on("community"),
+    safe: on("safe"),
+    rest: on("rest"),
+    space: Number(a.space),
+    family: on("family"),
+    child: on("child"),
+    severeAllergy: a.allergy === "2",
+    home: Number(a.home),
+    alone: Number(a.alone),
+    commitments: agreements.filter((_, i) => on("pledge" + i)).length,
+    years: Number(a.years),
+    abandoned: on("abandoned"),
+    continuity: !!a.future?.trim(),
+    budget: Number(a.budget) > 0,
+    reserve: Number(a.reserve) > 0,
+  };
+}

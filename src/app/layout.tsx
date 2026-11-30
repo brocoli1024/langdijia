@@ -1,0 +1,145 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { NextIntlClientProvider } from "next-intl";
+import { siteLanguage } from "../components/site-messages";
+import { LanguageSwitch } from "../components/LanguageSwitch";
+import { SiteIcon, type SiteIconName } from "../components/SiteIcon";
+import "./globals.css";
+import "./panels.css";
+
+export const metadata: Metadata = {
+  title: { default: "毛孩緣 PawMatch", template: "%s | PawMatch" },
+  description: "認識正在等家的貓狗，找到與你生活步調相合的毛孩。",
+  icons: { icon: "/art/paw.svg" },
+};
+
+export default async function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const { m, locale } = await siteLanguage();
+  const mainLinks = [
+    ["/discover", m.discover],
+    ["/match", m.match],
+    ["/donate", m.donate],
+    ["/play", m.play],
+  ];
+  const more = [
+    ["/guides", m.guide],
+    ["/discover", m.adoption],
+    ["/promo", m.promo],
+    ["/volunteer", m.volunteer],
+    ["/about", m.about],
+    ["/me", m.mine],
+  ];
+  const bottom: [string, string, SiteIconName][] = [
+    ["/discover", m.swipe, "paw"],
+    ["/match", m.match, "match"],
+    ["/donate", m.donate, "heart"],
+    ["/play", m.play, "play"],
+    ["/me", m.mine, "user"],
+  ];
+  return (
+    <html lang={locale}>
+      <body>
+        <NextIntlClientProvider
+          locale={locale}
+          messages={Object.fromEntries(
+            Object.entries(m).filter(
+              (entry): entry is [string, string] =>
+                typeof entry[1] === "string",
+            ),
+          )}
+          formats={{}}
+          now={new Date()}
+          timeZone="Asia/Taipei"
+        >
+          <a className="skip" href="#main-content">
+            {m.skip}
+          </a>
+          <header className="site-header">
+            <div className="container header-inner">
+              <Link
+                prefetch={false}
+                href="/"
+                className="brand"
+                aria-label={m.footer}
+              >
+                <i>
+                  <SiteIcon name="paw" size={25} />
+                </i>
+                <span>{m.brand}</span>
+                {locale !== "en" && <small>PawMatch</small>}
+              </Link>
+              <nav className="top-nav" aria-label={m.nav}>
+                {mainLinks.map(([href, label]) => (
+                  <Link prefetch={false} href={href} key={href}>
+                    {label}
+                  </Link>
+                ))}
+              </nav>
+              <details className="more-nav">
+                <summary>
+                  {m.resources}
+                  <SiteIcon name="down" size={14} />
+                </summary>
+                <div>
+                  {more.map(([href, label]) => (
+                    <Link prefetch={false} key={label} href={href}>
+                      {label}
+                    </Link>
+                  ))}
+                </div>
+              </details>
+              <div className="account-tools">
+                <LanguageSwitch locale={locale} label={m.language} />
+                <Link
+                  prefetch={false}
+                  className="account-link"
+                  href="/me"
+                  aria-label={m.login}
+                >
+                  <SiteIcon name="user" size={16} />
+                  <span>{m.login}</span>
+                </Link>
+              </div>
+            </div>
+          </header>
+          <div className="demo-banner">{m.paymentNotice}</div>
+          <div id="main-content" tabIndex={-1}>
+            {children}
+          </div>
+          <footer className="site-footer">
+            <div className="container footer-inner">
+              <div>
+                <strong>{m.footer}</strong>
+                <p>{m.notice}</p>
+              </div>
+              <nav>
+                {[
+                  ["/about", m.about],
+                  ["/guides", m.guide],
+                  ["/privacy", m.privacy],
+                  ["/terms", m.terms],
+                ].map(([href, label]) => (
+                  <Link prefetch={false} href={href} key={href}>
+                    {label}
+                  </Link>
+                ))}
+              </nav>
+            </div>
+          </footer>
+          <nav className="bottom-nav" aria-label={m.nav}>
+            {bottom.map(([href, label, name]) => (
+              <Link prefetch={false} key={href} href={href}>
+                <SiteIcon name={name} />
+                {label}
+              </Link>
+            ))}
+          </nav>
+        </NextIntlClientProvider>
+      </body>
+    </html>
+  );
+}

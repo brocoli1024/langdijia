@@ -1,0 +1,57 @@
+import { operation } from "@/server/log";
+import NextAuth from "next-auth";
+import Credentials from "next-auth/providers/credentials";
+import { compare } from "bcryptjs";
+import { z } from "zod";
+import { db } from "@/server/db";
+import { secret } from "@/server/secrets";
+import { allow } from "@/server/rate";
+export const { handlers, auth, signIn, signOut } = NextAuth({
+  secret: secret("AUTH_SECRET"),
+  trustHost: true,
+  session: { strategy: "jwt" },
+  pages: { signIn: "/auth/login" },
+  callbacks: {
+    session({ session, token }) {
+      if (token.sub) session.user.id = token.sub;
+      return session;
+    },
+  },
+  events: {
+    signIn() {
+      operation("sign_in", "ok");
+    },
+    signOut() {
+      operation("sign_out", "ok");
+    },
+  },
+  providers: [
+    Credentials({
+      credentials: { email: {}, password: {} },
+      async authorize(input, request) {
+        const parsed = z
+          .object({
+            email: z.email().toLowerCase(),
+            password: z.string().min(1).max(128),
+          })
+          .safeParse(input);
+        if (
+          !parsed.success ||
+          !allow("login:" + parsed.data.email, 12, 300000) ||
+          !allow(
+            "ip:" + (request.headers.get("x-real-ip") || "local"),
+            120,
+            60000,
+          )
+        )
+          return null;
+        const u = await db.user.findUnique({
+          where: { email: parsed.data.email },
+        });
+        if (!u || !(await compare(parsed.data.password, u.passwordHash)))
+          return null;
+        return { id: u.id, name: u.name, email: u.email };
+      },
+    }),
+  ],
+});

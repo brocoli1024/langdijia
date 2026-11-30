@@ -1,0 +1,15 @@
+services:
+  web:
+    build: .
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      DATABASE_URL: file:/var/lib/pawmatch/demo.db
+    command: ["sh","-c","test -f /var/lib/pawmatch/demo.db || cp /app/prisma/pawmatch.db /var/lib/pawmatch/demo.db; exec npm start"]
+    volumes:
+      - demo-db:/var/lib/pawmatch
+      - private-keys:/app/.local
+      - uploads:/app/.data
+volumes:
+  demo-db:
+  private-keys:
+  uploads:

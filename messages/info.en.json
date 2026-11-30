@@ -1,0 +1,48 @@
+{
+  "about": [
+    [
+      "About PawMatch",
+      "Get to know cats and dogs, save the personalities you like and discover companions whose routines fit yours."
+    ],
+    [
+      "Deciding together",
+      "Matches help you explore possibilities. Shelter staff discuss care needs with you and make the final adoption decision."
+    ],
+    [
+      "A demonstration site",
+      "Animals, shelters and activity data are fictional. Donations are simulated and kibble points are virtual."
+    ]
+  ],
+  "privacy": [
+    [
+      "Draft privacy policy",
+      "This draft covers the demonstration service and requires legal review before launch. Please use fictional contact details when trying the site."
+    ],
+    [
+      "Collection and purpose",
+      "We use account and sign-in details to identify users. Swipes, favourites and questionnaires inform recommendations. Contact details, city, district and care plans support adoption review."
+    ],
+    [
+      "Access and retention",
+      "Applicants and authorised shelter staff can access applications as needed. The retention job anonymises declined or withdrawn applications after 180 days by default."
+    ],
+    [
+      "Your choices",
+      "Visit your privacy page to review consent, export your data or delete it. Your preferences page includes a reset control."
+    ]
+  ],
+  "terms": [
+    [
+      "Draft terms of use",
+      "This site demonstrates an adoption matching service. The operator and legal team must review these terms before launch."
+    ],
+    [
+      "Matching and adoption",
+      "Consider housing and care requirements when applying. Shelter staff review individual needs, explain the process and decide each application."
+    ],
+    [
+      "Simulated donations and virtual points",
+      "Demo donations collect no funds. Simulated receipts have no official donation value. Task points have no cash value and food redemption is disabled by default."
+    ]
+  ]
+}

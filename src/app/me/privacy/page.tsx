@@ -1,0 +1,58 @@
+import Link from "next/link";
+import { requireUser } from "@/server/session";
+import { erase } from "./actions";
+import { language } from "@/server/language";
+export default async function PrivacyCenter({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const user = await requireUser(),
+    t = await language();
+  return (
+    <section className="pm-panel narrow">
+      <h1>{t("我的隱私設定", "Privacy settings")}</h1>
+      <p>
+        {t("同意版本", "Consent version")} {user.consentVersion} ·{" "}
+        {user.consentAt.toLocaleDateString("zh-TW", {
+          timeZone: "Asia/Taipei",
+        })}
+      </p>
+      <nav className="pm-links">
+        <a href="/me/privacy/export">
+          {t("下載我的資料（JSON）", "Download my data (JSON)")}
+        </a>
+        <Link href="/me/preferences">
+          {t("管理滑卡與個人化", "Manage personalization")}
+        </Link>
+      </nav>
+      <h2>{t("刪除帳號與個人資料", "Delete account and personal data")}</h2>
+      <form action={erase}>
+        <p>
+          {t(
+            "這個動作無法復原。捐款與積分的匿名總額會保留。",
+            "This is permanent. Anonymous accounting totals are retained.",
+          )}
+        </p>
+        <label>
+          {t("輸入目前密碼以確認", "Enter your password to confirm")}
+          <input
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+          />
+        </label>
+        {(await searchParams).error && (
+          <p role="alert">
+            {t(
+              "無法刪除，請確認密碼。共用示範帳號保留供試用。",
+              "Check your password. Shared demo accounts are reserved.",
+            )}
+          </p>
+        )}
+        <button>{t("永久刪除帳號", "Permanently delete account")}</button>
+      </form>
+    </section>
+  );
+}

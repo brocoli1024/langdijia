@@ -1,0 +1,24 @@
+{
+  "title": "A little love from the cat chef",
+  "description": "Follow our calico chef’s rhythm as vegetables turn into a heart for the animals.",
+  "ai": "AI-generated",
+  "cta": "Meet the animals waiting for a home",
+  "share": "Share this short",
+  "copied": "Link copied",
+  "shareError": "Copy the address from your browser to share.",
+  "animation": "Original fallback animation",
+  "video": "Campaign video",
+  "scene": "A calico cat in a chef’s hat uses a rounded prop knife and arranges vegetables into a heart.",
+  "still": "Static storyboard",
+  "frames": [
+    "Prepare the vegetables",
+    "Chop to the beat",
+    "Serve a little heart"
+  ],
+  "pause": "Pause animation",
+  "resume": "Play animation",
+  "cap": "Traditional Chinese captions",
+  "chapter": "The cat chef",
+  "more": "Visit the film page",
+  "stats": "Demo data at a glance"
+}

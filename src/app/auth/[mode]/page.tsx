@@ -1,0 +1,88 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { authenticate, register } from "../actions";
+import { language } from "@/server/language";
+export default async function Account({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ mode: string }>;
+  searchParams: Promise<{ error?: string }>;
+}) {
+  const mode = (await params).mode;
+  if (!["register", "login"].includes(mode)) notFound();
+  const create = mode === "register",
+    t = await language();
+  return (
+    <section className="pm-panel narrow">
+      <h1>
+        {create
+          ? t("建立帳號", "Create account")
+          : t("登入毛孩緣", "Sign in to PawMatch")}
+      </h1>
+      <form action={create ? register : authenticate}>
+        {create && (
+          <label>
+            {t("暱稱", "Nickname")}
+            <input
+              name="name"
+              maxLength={50}
+              required
+              autoComplete="nickname"
+            />
+          </label>
+        )}
+        <label>
+          {t("電子郵件", "Email")}
+          <input type="email" name="email" autoComplete="email" required />
+        </label>
+        <label>
+          {t("密碼", "Password")}
+          <input
+            name="password"
+            type="password"
+            autoComplete={create ? "new-password" : "current-password"}
+            minLength={create ? 8 : 1}
+            required
+          />
+        </label>
+        {create && (
+          <label>
+            <input type="checkbox" name="consent" required />{" "}
+            {t("我已閱讀並同意", "I accept the")}{" "}
+            <Link href="/privacy">{t("隱私權政策", "privacy policy")}</Link>
+          </label>
+        )}
+        {(await searchParams).error && (
+          <p role="alert">
+            {t(
+              "資料有誤或暫時無法處理，請確認後再試。",
+              "Check your details and try again.",
+            )}
+          </p>
+        )}
+        <button>
+          {create ? t("建立帳號", "Register") : t("登入", "Sign in")}
+        </button>
+      </form>
+      <Link href={create ? "/auth/login" : "/auth/register"}>
+        {create
+          ? t("已有帳號？登入", "Already registered? Sign in")
+          : t("第一次來？建立帳號", "New here? Create account")}
+      </Link>
+      {!create && (
+        <details>
+          <summary>{t("試用示範帳號", "Try a demo account")}</summary>
+          <p>
+            adopter@example.com
+            <br />
+            staff@example.com
+            <br />
+            admin@example.com
+          </p>
+          <code>Passw0rd!demo</code>
+        </details>
+      )}
+    </section>
+  );
+}

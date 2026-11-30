@@ -1,0 +1,328 @@
+"use client";
+import { useState, useRef, useEffect, useCallback } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { motion, useReducedMotion } from "framer-motion";
+import type { Card } from "@/server/discovery";
+import type { SwipeText } from "./messages";
+import FavoriteButton from "./FavoriteButton";
+
+type Action = "PASS" | "LIKE" | "SUPERLIKE";
+export default function Deck({
+  cities,
+  t,
+}: {
+  cities: string[];
+  t: SwipeText;
+}) {
+  const [filter, setFilter] = useState({
+      species: "",
+      city: "",
+      size: "",
+      age: "",
+    }),
+    [cards, setCards] = useState<Card[]>([]),
+    [busy, setBusy] = useState(false),
+    [loading, setLoading] = useState(true),
+    [err, setErr] = useState(false),
+    [more, setMore] = useState(true);
+  const [last, setLast] = useState<{
+      card: Card;
+      id: string;
+      action: Action;
+    } | null>(null),
+    [likes, setLikes] = useState(0),
+    [photo, setPhoto] = useState(0),
+    [retry, setRetry] = useState(0);
+  const locked = useRef(false),
+    started = useRef(0),
+    pending = useRef<{ pet: string; action: Action; id: string } | null>(null),
+    first = cards[0],
+    reduced = useReducedMotion(),
+    serialized = new URLSearchParams(filter).toString(),
+    queueIds = cards.map((c) => c.id).join(",");
+  useEffect(() => {
+    started.current = Date.now();
+  }, [first?.id]);
+  useEffect(() => {
+    if (!more || cards.length > 3) return;
+    const ac = new AbortController();
+    fetch("/api/discover?" + serialized + "&exclude=" + queueIds, {
+      signal: ac.signal,
+    })
+      .then(async (r) => {
+        if (!r.ok) throw Error();
+        const { pets }: { pets: Card[] } = await r.json();
+        if (ac.signal.aborted) return;
+        setCards((prev) => [
+          ...prev,
+          ...pets.filter((p) => !prev.some((c) => c.id === p.id)),
+        ]);
+        setMore(pets.length === 10);
+        setErr(false);
+      })
+      .catch(() => {
+        if (!ac.signal.aborted) setErr(true);
+      })
+      .finally(() => {
+        if (!ac.signal.aborted) setLoading(false);
+      });
+    return () => ac.abort();
+  }, [serialized, queueIds, cards.length, more, retry]);
+  const swipe = useCallback(
+    async (action: Action) => {
+      if (!first || locked.current) return;
+      locked.current = true;
+      setBusy(true);
+      setErr(false);
+      const attempt = pending.current;
+      if (!attempt || attempt.pet !== first.id || attempt.action !== action)
+        pending.current = { pet: first.id, action, id: crypto.randomUUID() };
+      try {
+        const r = await fetch("/api/swipes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            petId: first.id,
+            action,
+            source: first.source,
+            dwellMs: Math.min(86400000, Date.now() - started.current),
+            clientEventId: pending.current!.id,
+          }),
+        });
+        if (!r.ok) throw Error();
+        const { id } = await r.json();
+        pending.current = null;
+        setLast({ card: first, id, action });
+        setCards((prev) => prev.filter((c) => c.id !== first.id));
+        setPhoto(0);
+        if (action !== "PASS") setLikes((n) => n + 1);
+      } catch {
+        setErr(true);
+      } finally {
+        locked.current = false;
+        setBusy(false);
+      }
+    },
+    [first],
+  );
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (
+        e.repeat ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        (e.target instanceof Element &&
+          e.target.closest("select,input,textarea,button,a"))
+      )
+        return;
+      const act = (
+        { ArrowLeft: "PASS", ArrowRight: "LIKE", ArrowUp: "SUPERLIKE" } as const
+      )[e.key as "ArrowLeft" | "ArrowRight" | "ArrowUp"];
+      if (act) {
+        e.preventDefault();
+        void swipe(act);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [swipe]);
+  async function undo() {
+    if (!last || locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    try {
+      const r = await fetch("/api/swipes?id=" + last.id, { method: "DELETE" });
+      if (!r.ok) throw Error();
+      setCards((prev) => [
+        last.card,
+        ...prev.filter((c) => c.id !== last.card.id),
+      ]);
+      setPhoto(0);
+      if (last.action !== "PASS") setLikes((n) => n - 1);
+      setLast(null);
+      setErr(false);
+    } catch {
+      setErr(true);
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  }
+  const options = {
+    species: [
+      ["CAT", t.cat],
+      ["DOG", t.dog],
+    ],
+    city: cities.map((v) => [v, v]),
+    size: [
+      ["S", t.small],
+      ["M", t.medium],
+      ["L", t.large],
+    ],
+    age: [
+      ["baby", t.baby],
+      ["young", t.young],
+      ["adult", t.adult],
+      ["senior", t.senior],
+    ],
+  };
+  return (
+    <div className="deck-layout">
+      <aside>
+        <h2>{t.filters}</h2>
+        {(Object.keys(options) as (keyof typeof options)[]).map((k) => (
+          <label key={k}>
+            {t[k]}
+            <select
+              value={filter[k]}
+              disabled={busy}
+              onChange={(e) => {
+                setFilter({ ...filter, [k]: e.target.value });
+                setCards([]);
+                setMore(true);
+                setLoading(true);
+                setErr(false);
+                setLast(null);
+                setPhoto(0);
+              }}
+            >
+              <option value="">{t.any}</option>
+              {options[k].map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+        <p>{t.hint}</p>
+      </aside>
+      <div className="deck-main">
+        {first ? (
+          <>
+            <div className="deck-stack" data-count={Math.min(3, cards.length)}>
+              <motion.article
+                key={first.id}
+                drag={busy ? false : true}
+                dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
+                dragElastic={reduced ? 0 : 0.15}
+                onDragEnd={(_, i) => {
+                  if (
+                    i.offset.y < -65 &&
+                    Math.abs(i.offset.y) > Math.abs(i.offset.x)
+                  )
+                    void swipe("SUPERLIKE");
+                  else if (Math.abs(i.offset.x) > 65)
+                    void swipe(i.offset.x > 0 ? "LIKE" : "PASS");
+                }}
+              >
+                <div className="deck-portrait">
+                  <Image
+                    src={first.photos[photo % first.photos.length]}
+                    alt={first.name}
+                    width={512}
+                    height={468}
+                    priority
+                    unoptimized
+                    draggable={false}
+                  />
+                  {first.photos.length > 1 &&
+                    [0, 1].map((side) => (
+                      <button
+                        key={side}
+                        className={"photo-side side-" + side}
+                        aria-label={t.photo + (side ? " ›" : " ‹")}
+                        onClick={() =>
+                          setPhoto(
+                            (n) =>
+                              (n + (side ? 1 : -1) + first.photos.length) %
+                              first.photos.length,
+                          )
+                        }
+                      >
+                        {side ? "›" : "‹"}
+                      </button>
+                    ))}
+                  <span>{t.demo}</span>
+                </div>
+                <div className="deck-info">
+                  <h2>
+                    <Link href={"/pets/" + first.id}>{first.name}</Link>
+                  </h2>
+                  <p>
+                    {[
+                      first.breed,
+                      first.sex === "F" ? t.female : t.male,
+                      first.ageMonths + " " + t.months,
+                    ].join(" / ")}
+                  </p>
+                  <p>
+                    {first.city}　{first.shelter}
+                  </p>
+                  <div className="pet-tags">
+                    {first.tags.map((v, i) => (
+                      <span key={i}>{v}</span>
+                    ))}
+                  </div>
+                  <p>
+                    <b>{t.why}</b>　
+                    {first.reasons.map((s) => s.split("=")[1]).join("、")}
+                  </p>
+                </div>
+              </motion.article>
+            </div>
+            <div className="swipe-controls">
+              {(
+                [
+                  ["PASS", "×", t.pass],
+                  ["SUPERLIKE", "☆", t.super],
+                  ["LIKE", "♡", t.like],
+                ] as const
+              ).map(([a, icon, label]) => (
+                <button key={a} disabled={busy} onClick={() => void swipe(a)}>
+                  <b aria-hidden="true">{icon}</b>
+                  {label}
+                </button>
+              ))}
+            </div>
+          </>
+        ) : (
+          <p role="status">{loading ? t.loading : !err ? t.empty : ""}</p>
+        )}
+        {cards[1] && (
+          <link rel="preload" as="image" href={cards[1].photos[0]} />
+        )}
+        {last && (
+          <button className="undo" disabled={busy} onClick={undo}>
+            {t.undo}
+          </button>
+        )}
+        {last && last.action !== "PASS" && (
+          <div className="deck-last" aria-live="polite">
+            <p>
+              {t.liked} {last.card.name}
+            </p>
+            <div className="pet-actions">
+              <Link href={"/pets/" + last.card.id}>{t.detail}</Link>
+              <FavoriteButton key={last.card.id} petId={last.card.id} t={t} />
+              <Link href="/match">{t.match}</Link>
+            </div>
+          </div>
+        )}
+        {likes > 0 && likes % 10 === 0 && (
+          <p role="status">
+            {t.summary} <Link href="/me/preferences">{t.pref}</Link>
+          </p>
+        )}
+        {err && (
+          <p role="alert">
+            {t.error}{" "}
+            <button onClick={() => setRetry((r) => r + 1)}>{t.retry}</button>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

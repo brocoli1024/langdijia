@@ -1,0 +1,415 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String                @id @default(cuid())
+  email             String                @unique
+  passwordHash      String
+  name              String
+  role              String                @default("ADOPTER")
+  shelterId         String?
+  locale            String                @default("zh-TW")
+  consentVersion    String                @default("1")
+  consentAt         DateTime              @default(now())
+  isDemo            Boolean               @default(false)
+  leaderboardOptIn  Boolean               @default(false)
+  nickname          String?
+  createdAt         DateTime              @default(now())
+  shelter           Shelter?              @relation(fields: [shelterId], references: [id], onDelete: SetNull)
+  swipes            SwipeEvent[]
+  favorites         Favorite[]
+  preferenceProfile PreferenceProfile?
+  impressions       Impression[]
+  applications      AdoptionApplication[] @relation("APPLICANT")
+  reviews           AdoptionApplication[] @relation("REVIEWER")
+  lifestyleProfiles LifestyleProfile[]
+  matches           MatchResult[]
+  donations         Donation[]
+  completions       TaskCompletion[]
+  ledger            PointLedger[]
+  games             GameSession[]
+  badges            UserBadge[]
+  auditLogs         AuditLog[]
+  pledges           VolunteerPledge[]
+  notifications     Notification[]
+}
+
+model Shelter {
+  id           String               @id @default(cuid())
+  name         String
+  city         String
+  district     String
+  contactEmail String
+  phone        String
+  description  String
+  verifiedAt   DateTime?
+  isDemo       Boolean              @default(false)
+  staff        User[]
+  pets         Pet[]
+  donations    Donation[]
+  allocations  DonationAllocation[]
+  fundUsages   FundUsage[]
+  pledges      VolunteerPledge[]
+}
+
+model Pet {
+  id           String                @id @default(cuid())
+  shelterId    String
+  name         String
+  species      String
+  breed        String
+  breedGroup   String
+  sex          String
+  ageMonths    Int
+  size         String
+  coatColors   String
+  coatPattern  String
+  coatLength   String
+  energy       Int
+  friendliness Int
+  trainability Int
+  grooming     Int
+  independence Int
+  noise        Int
+  neutered     Boolean
+  vaccinated   Boolean
+  microchipped Boolean
+  specialNeeds Boolean               @default(false)
+  description  String
+  photoUrls    String
+  fundGoal     Int                   @default(10000)
+  status       String                @default("AVAILABLE")
+  arrivedAt    DateTime              @default(now())
+  isDemo       Boolean               @default(false)
+  shelter      Shelter               @relation(fields: [shelterId], references: [id], onDelete: Cascade)
+  swipes       SwipeEvent[]
+  favorites    Favorite[]
+  similarities PetSimilarity[]       @relation("SIM")
+  similarTo    PetSimilarity[]       @relation("OTHER")
+  impressions  Impression[]
+  applications AdoptionApplication[]
+  donations    Donation[]
+  allocations  DonationAllocation[]
+  fundUsages   FundUsage[]
+  completions  TaskCompletion[]
+  ledger       PointLedger[]
+
+  @@index([status, species, size])
+  @@index([shelterId])
+}
+
+model SwipeEvent {
+  id        String     @id @default(cuid())
+  userId    String?
+  anonId    String?
+  petId     String
+  action    String
+  dwellMs   Int
+  source    String
+  createdAt DateTime   @default(now())
+  isDemo    Boolean    @default(false)
+  user      User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  pet       Pet        @relation(fields: [petId], references: [id], onDelete: Cascade)
+  undo      SwipeUndo?
+
+  @@index([userId, createdAt])
+  @@index([anonId, createdAt])
+  @@index([petId])
+}
+
+model SwipeUndo {
+  eventId   String     @id
+  createdAt DateTime   @default(now())
+  event     SwipeEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+}
+
+model Favorite {
+  id        String   @id @default(cuid())
+  userId    String?
+  anonId    String?
+  petId     String
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  pet       Pet      @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, petId])
+  @@unique([anonId, petId])
+}
+
+model PreferenceProfile {
+  userId                 String    @id
+  weights                String    @default("{}")
+  swipeCount             Int       @default(0)
+  personalizationEnabled Boolean   @default(true)
+  resetAt                DateTime?
+  updatedAt              DateTime  @updatedAt
+  user                   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PetSimilarity {
+  petId      String
+  otherPetId String
+  score      Float
+  computedAt DateTime @default(now())
+  pet        Pet      @relation("SIM", fields: [petId], references: [id], onDelete: Cascade)
+  otherPet   Pet      @relation("OTHER", fields: [otherPetId], references: [id], onDelete: Cascade)
+
+  @@id([petId, otherPetId])
+}
+
+model Impression {
+  id        String   @id @default(cuid())
+  userId    String?
+  anonId    String?
+  petId     String
+  score     Float
+  strategy  String
+  reasons   String
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  pet       Pet      @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model AdoptionApplication {
+  id               String                  @id @default(cuid())
+  userId           String?
+  petId            String
+  status           String                  @default("DRAFT")
+  answers          String                  @default("{}")
+  suitabilityScore Int                     @default(0)
+  scoreBreakdown   String                  @default("{}")
+  flags            String                  @default("[]")
+  reviewerId       String?
+  reviewerNote     String?
+  decisionReason   String?
+  submittedAt      DateTime?
+  decidedAt        DateTime?
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  user             User?                   @relation("APPLICANT", fields: [userId], references: [id], onDelete: SetNull)
+  reviewer         User?                   @relation("REVIEWER", fields: [reviewerId], references: [id], onDelete: SetNull)
+  pet              Pet                     @relation(fields: [petId], references: [id], onDelete: Cascade)
+  attachments      ApplicationAttachment[]
+
+  @@index([userId, status])
+  @@index([petId, status])
+}
+
+model ApplicationAttachment {
+  id            String              @id @default(cuid())
+  applicationId String
+  kind          String
+  storageKey    String
+  mime          String
+  size          Int
+  application   AdoptionApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+}
+
+model LifestyleProfile {
+  id          String        @id @default(cuid())
+  userId      String
+  answers     String
+  version     Int           @default(1)
+  createdAt   DateTime      @default(now())
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resultsList MatchResult[]
+}
+
+model MatchResult {
+  id                 String           @id @default(cuid())
+  userId             String
+  lifestyleProfileId String
+  results            String
+  provider           String
+  model              String?
+  createdAt          DateTime         @default(now())
+  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lifestyleProfile   LifestyleProfile @relation(fields: [lifestyleProfileId], references: [id], onDelete: Cascade)
+}
+
+model Donation {
+  id              String               @id @default(cuid())
+  userId          String?
+  donorName       String?
+  isAnonymous     Boolean              @default(true)
+  amount          Int
+  type            String
+  shelterId       String?
+  petId           String?
+  purpose         String?
+  recurring       Boolean              @default(false)
+  status          String               @default("PENDING")
+  provider        String               @default("mock")
+  providerRef     String               @unique
+  receiptNo       String?              @unique
+  message         String?
+  messageApproved Boolean              @default(false)
+  isPublic        Boolean              @default(false)
+  suspicious      Boolean              @default(false)
+  createdAt       DateTime             @default(now())
+  user            User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  shelter         Shelter?             @relation(fields: [shelterId], references: [id], onDelete: SetNull)
+  pet             Pet?                 @relation(fields: [petId], references: [id], onDelete: SetNull)
+  allocations     DonationAllocation[]
+
+  @@index([petId, status])
+}
+
+model DonationAllocation {
+  id         String   @id @default(cuid())
+  donationId String
+  shelterId  String
+  petId      String?
+  amount     Int
+  donation   Donation @relation(fields: [donationId], references: [id], onDelete: Cascade)
+  shelter    Shelter  @relation(fields: [shelterId], references: [id], onDelete: Cascade)
+  pet        Pet?     @relation(fields: [petId], references: [id], onDelete: SetNull)
+
+  @@unique([donationId, shelterId])
+}
+
+model FundUsage {
+  id         String   @id @default(cuid())
+  shelterId  String
+  petId      String?
+  amount     Int
+  purpose    String
+  receiptKey String?
+  createdAt  DateTime @default(now())
+  shelter    Shelter  @relation(fields: [shelterId], references: [id], onDelete: Cascade)
+  pet        Pet?     @relation(fields: [petId], references: [id], onDelete: SetNull)
+}
+
+model Task {
+  id           String           @id @default(cuid())
+  key          String           @unique
+  title        String
+  type         String
+  rewardPoints Int
+  dailyCap     Int
+  config       String           @default("{}")
+  active       Boolean          @default(true)
+  isDemo       Boolean          @default(false)
+  completions  TaskCompletion[]
+}
+
+model TaskCompletion {
+  id             String   @id @default(cuid())
+  userId         String
+  taskId         String
+  petId          String
+  dayKey         String
+  idempotencyKey String   @unique
+  createdAt      DateTime @default(now())
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task           Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  pet            Pet      @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@index([userId, dayKey])
+}
+
+model PointLedger {
+  id             String   @id @default(cuid())
+  userId         String?
+  petId          String
+  delta          Int
+  reason         String
+  refType        String
+  refId          String
+  idempotencyKey String?  @unique
+  createdAt      DateTime @default(now())
+  user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  pet            Pet      @relation(fields: [petId], references: [id], onDelete: Cascade)
+
+  @@index([petId])
+  @@index([userId, createdAt])
+}
+
+model GameSession {
+  id            String    @id @default(cuid())
+  userId        String
+  game          String
+  seed          String
+  startedAt     DateTime  @default(now())
+  endedAt       DateTime?
+  clientScore   Int?
+  verifiedScore Int?
+  valid         Boolean   @default(false)
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Badge {
+  key    String      @id
+  title  String
+  rule   String
+  isDemo Boolean     @default(false)
+  awards UserBadge[]
+}
+
+model UserBadge {
+  userId    String
+  badgeKey  String
+  awardedAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge     Badge    @relation(fields: [badgeKey], references: [key], onDelete: Cascade)
+
+  @@id([userId, badgeKey])
+}
+
+model QuizQuestion {
+  id          String  @id @default(cuid())
+  topic       String
+  question    String
+  options     String
+  answerIndex Int
+  explanation String
+  isDemo      Boolean @default(false)
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String
+  entity    String
+  entityId  String
+  meta      String   @default("{}")
+  createdAt DateTime @default(now())
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+}
+
+model VolunteerPledge {
+  id           String   @id @default(cuid())
+  userId       String
+  shelterId    String?
+  kind         String
+  availability String
+  note         String?
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shelter      Shelter? @relation(fields: [shelterId], references: [id], onDelete: SetNull)
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model FeatureFlag {
+  key   String @id
+  value String
+}

@@ -1,0 +1,108 @@
+.flow-wrap {
+  width: min(780px, calc(100% - 32px));
+  margin: 3rem auto 6rem;
+  color: #243e33;
+}
+.flow-wrap h1 {
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  line-height: 1.15;
+  margin: 0 0 1rem;
+}
+.flow-panel {
+  background: #fffefa;
+  border: 1px solid #c9d2be;
+  border-radius: 18px;
+  padding: clamp(1rem, 4vw, 2rem);
+  margin: 1.5rem 0;
+}
+.flow-panel h2 {
+  margin: 0.8rem 0 1.1rem;
+}
+.flow-steps,
+.flow-actions,
+.form-links {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+.flow-steps progress {
+  accent-color: #295b47;
+  height: 0.5rem;
+  flex: 1;
+}
+.flow-fields {
+  display: grid;
+  gap: 1rem;
+}
+.flow-fields label {
+  display: block;
+  font-weight: 600;
+}
+.flow-fields :is(select, textarea, input:not([type="checkbox"])),
+.flow-panel fieldset select,
+.flow-panel textarea,
+.flow-panel select {
+  display: block;
+  background: #fff;
+  width: 100%;
+  padding: 0.7rem;
+  border: 1px solid #829383;
+  border-radius: 8px;
+  color: #243e33;
+  font: inherit;
+}
+.flow-panel input[type="checkbox"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: #295b47;
+  margin-right: 0.65rem;
+}
+.flow-panel textarea {
+  min-height: 5rem;
+}
+.flow-actions button,
+.flow-panel button,
+.form-links a {
+  padding: 0.6rem 1rem;
+  border-radius: 12px;
+  border: 1px solid #526f5d;
+  color: #214534;
+  background: #fffefa;
+  cursor: pointer;
+  min-height: 44px;
+}
+.flow-actions .flow-primary {
+  background: #24543f;
+  color: white;
+  margin-inline-start: auto;
+}
+.flow-summary > div {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid #dce3d9;
+}
+.flow-summary dt {
+  font-weight: 650;
+}
+.flow-summary dd {
+  margin: 0.25rem 0;
+  overflow-wrap: anywhere;
+}
+.flow-panel fieldset,
+.flow-panel details {
+  padding: 0.8rem;
+  margin: 1rem 0;
+  border: 1px solid #c9d2be;
+  border-radius: 12px;
+}
+.flow-warning {
+  color: #922e22;
+}
+.flow-actions a,
+.flow-panel a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.flow-panel li {
+  margin-block: 0.35rem;
+}

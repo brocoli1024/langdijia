@@ -1,0 +1,98 @@
+"use server";
+import { z } from "zod";
+import { hash } from "bcryptjs";
+import { signIn, signOut } from "@/auth";
+import { db } from "@/server/db";
+import { allow } from "@/server/rate";
+import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import { mergeAnonymous } from "@/server/merge";
+import { currentUser } from "@/server/session";
+import { AuthError } from "next-auth";
+import { Prisma } from "@prisma/client";
+export async function authenticate(f: FormData) {
+  const email = String(f.get("email") || "")
+      .trim()
+      .toLowerCase(),
+    password = String(f.get("password") || "");
+  try {
+    await signIn("credentials", { email, password, redirect: false });
+  } catch (err) {
+    if (err instanceof AuthError) redirect("/auth/login?error=1");
+    throw err;
+  }
+  const user = await db.user.findUniqueOrThrow({
+    where: { email },
+    select: { id: true, role: true },
+  });
+  const jar = await cookies();
+  const anon = jar.get("paw_anon")?.value;
+  if (anon) {
+    await mergeAnonymous(user.id, anon);
+    jar.delete("paw_anon");
+  }
+  redirect(
+    user.role === "ADMIN"
+      ? "/admin"
+      : user.role === "SHELTER_STAFF"
+        ? "/shelter"
+        : "/me",
+  );
+}
+export async function register(f: FormData) {
+  const r = z
+    .object({
+      email: z.email().toLowerCase(),
+      password: z.string().min(8).max(72),
+      name: z.string().trim().min(1).max(50),
+      consent: z.literal("on"),
+    })
+    .safeParse(Object.fromEntries(f));
+  if (
+    !r.success ||
+    !allow("registration:" + r.data.email, 5) ||
+    !allow("registration-total", 300)
+  )
+    redirect("/auth/register?error=1");
+  const { email, password, name } = r.data;
+  try {
+    await db.user.create({
+      data: {
+        email,
+        passwordHash: await hash(password, 12),
+        name,
+        role: "ADOPTER",
+        locale: "zh-TW",
+        consentVersion: "1",
+        consentAt: new Date(),
+      },
+    });
+  } catch (err) {
+    if (
+      err instanceof Prisma.PrismaClientKnownRequestError &&
+      err.code === "P2002"
+    )
+      redirect("/auth/register?error=1");
+    throw err;
+  }
+  await authenticate(f);
+}
+export async function logout() {
+  await signOut({ redirectTo: "/" });
+}
+export async function finish() {
+  const user = await currentUser();
+  const jar = await cookies();
+  const anon = jar.get("paw_anon")?.value;
+  if (user && anon) {
+    await mergeAnonymous(user.id, anon);
+    jar.delete("paw_anon");
+  }
+  redirect(
+    user?.role === "ADMIN"
+      ? "/admin"
+      : user?.role === "SHELTER_STAFF"
+        ? "/shelter"
+        : "/me",
+  );
+}

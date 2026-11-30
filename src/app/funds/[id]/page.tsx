@@ -1,0 +1,44 @@
+import { shelterLabels } from "@/features/shelter/labels";
+import { FundChart } from "@/components/FundChart";
+import { db } from "@/server/db";
+import { notFound } from "next/navigation";
+export default async function Funds({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { m } = await shelterLabels();
+  const id = (await params).id;
+  const s = await db.shelter.findUnique({
+    where: { id },
+    include: { fundUsages: true, allocations: true },
+  });
+  if (!s) notFound();
+  const total = s.allocations.reduce((a, v) => a + v.amount, 0);
+  return (
+    <section className="pm-panel">
+      <h1>
+        {s.name} · {m.funds}
+      </h1>
+      <p>
+        {m.demo} · {m.income} NT$ {total}
+      </p>
+      <FundChart
+        incomeLabel={m.income}
+        expenseLabel={m.spent}
+        income={total}
+        spent={s.fundUsages.reduce((n, v) => n + v.amount, 0)}
+      />
+      <h2>{m.usage}</h2>
+      {s.fundUsages.length ? (
+        s.fundUsages.map((row) => (
+          <p key={row.id}>
+            {row.purpose} · NT$ {row.amount}
+          </p>
+        ))
+      ) : (
+        <p>{m.noUsage}</p>
+      )}
+    </section>
+  );
+}

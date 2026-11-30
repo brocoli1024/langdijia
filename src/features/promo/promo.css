@@ -1,0 +1,99 @@
+.promo-section {
+  padding-block: clamp(35px, 5vw, 75px);
+  background: var(--paper);
+}
+.promo-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: clamp(20px, 5vw, 70px);
+  align-items: center;
+}
+.promo-copy h1,
+.promo-copy h2 {
+  font-size: clamp(30px, 3vw, 48px);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+}
+.promo-copy p {
+  margin: 16px 0 24px;
+  color: var(--quiet);
+}
+.promo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.promo-screen {
+  position: relative;
+  min-width: 0;
+}
+.promo-screen video,
+.chef-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 16px;
+}
+.promo-screen video {
+  max-height: 65vh;
+  background: var(--ink);
+}
+.promo-screen > figcaption {
+  font-size: 13px;
+  margin-top: 8px;
+  color: var(--quiet);
+}
+.promo-screen > figcaption strong {
+  background: var(--mint);
+  border-radius: 16px;
+  padding: 3px 9px;
+  margin-right: 3px;
+  color: var(--ink);
+}
+.chef-pause {
+  display: block;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 5px 12px;
+  font-size: 13px;
+}
+.chef-stills {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.chef-stills figcaption {
+  font-size: 12px;
+}
+.demo-counts {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding-block: 25px;
+  border-bottom: 1px solid var(--line);
+}
+.demo-counts dl {
+  display: flex;
+  gap: clamp(12px, 4vw, 60px);
+  flex-wrap: wrap;
+}
+.demo-counts dt {
+  font-size: 14px;
+  color: var(--quiet);
+}
+.demo-counts dd {
+  margin: 0;
+  font-weight: 800;
+  font-size: 25px;
+}
+@media (max-width: 760px) {
+  .promo-inner {
+    grid-template-columns: 1fr;
+  }
+  .promo-section {
+    padding-block: 36px;
+  }
+}

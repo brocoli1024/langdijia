@@ -1,0 +1,91 @@
+import Link from "next/link";
+import { db } from "@/server/db";
+import { requireUser } from "@/server/session";
+import { formLocale } from "@/features/forms/locale";
+import { open } from "@/server/adoption/private-data";
+import { Alternatives } from "@/features/forms/Alternatives";
+import { transitionApplication } from "@/features/adoption/actions";
+import { label } from "@/features/adoption/labels";
+import { allowedTransition } from "@/lib/adoption/state";
+import "@/features/forms/forms.css";
+export default async function MyApplications() {
+  const u = await requireUser();
+  const lang = await formLocale();
+  const t = (z: string, e: string) => (lang === "en" ? e : z);
+  const rows = await db.adoptionApplication.findMany({
+    where: { userId: u.id },
+    include: { pet: true },
+    orderBy: { updatedAt: "desc" },
+  });
+  const history = await db.auditLog.findMany({
+    where: {
+      entity: "application",
+      entityId: { in: rows.map((a) => a.id) },
+      action: { not: "DENIED_TRANSITION" },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+  return (
+    <main className="flow-wrap">
+      <h1>{t("我的領養申請", "My applications")}</h1>
+      {!rows.length && (
+        <p>
+          {t("尚無申請。", "No applications yet.")}{" "}
+          <Link href="/discover">{t("認識毛孩", "Discover pets")}</Link>
+        </p>
+      )}
+      {rows.map((a) => (
+        <article className="flow-panel" key={a.id}>
+          <h2>{a.pet.name}</h2>
+          <p>{label(a.status, lang)}</p>
+          <ol>
+            {history
+              .filter((h) => h.entityId === a.id)
+              .map((h) => (
+                <li key={h.id}>
+                  {label(h.action, lang)} ·{" "}
+                  {h.createdAt.toLocaleDateString(lang, {
+                    timeZone: "Asia/Taipei",
+                  })}
+                </li>
+              ))}
+          </ol>
+          {a.status === "DRAFT" && (
+            <Link href={"/adopt/" + a.petId + "/apply"}>
+              {t("繼續填寫", "Continue draft")}
+            </Link>
+          )}
+          {["NEED_INFO", "REJECTED", "HOME_VISIT"].includes(a.status) &&
+            a.reviewerNote && (
+              <p>
+                {a.decisionReason && label(a.decisionReason, lang) + " · "}
+                {open<string>(a.reviewerNote)}
+              </p>
+            )}
+          {a.status === "NEED_INFO" && (
+            <form action={transitionApplication}>
+              <input type="hidden" name="id" value={a.id} />
+              <input type="hidden" name="to" value="IN_REVIEW" />
+              <label>
+                {t("補充資料", "Additional information")}
+                <textarea name="note" required maxLength={1500} />
+              </label>
+              <button>{t("送出補件", "Send information")}</button>
+            </form>
+          )}
+          {allowedTransition(a.status, "WITHDRAWN", "owner") && (
+            <details>
+              <summary>{t("撤回申請", "Withdraw application")}</summary>
+              <form action={transitionApplication}>
+                <input type="hidden" name="id" value={a.id} />
+                <input type="hidden" name="to" value="WITHDRAWN" />
+                <button>{t("確認撤回", "Confirm withdrawal")}</button>
+              </form>
+            </details>
+          )}
+          {a.status === "REJECTED" && <Alternatives lang={lang} />}
+        </article>
+      ))}
+    </main>
+  );
+}

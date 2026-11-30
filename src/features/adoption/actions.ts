@@ -1,0 +1,292 @@
+"use server";
+import { reallocatePetGifts } from "@/server/reallocate-pet-gifts";
+import { createHash } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { db } from "@/server/db";
+import { requireUser } from "@/server/session";
+import { seal, open } from "@/server/adoption/private-data";
+import { storage } from "@/server/adoption/attachments";
+import { mail, notify } from "@/server/adoption/mail";
+import { scoreApplication } from "@/lib/adoption/scoring";
+import { canReview, allowedTransition } from "@/lib/adoption/state";
+import { evidence, type Answers } from "@/features/forms/fields";
+import {
+  adoptionSchema,
+  draftSchema,
+  clean,
+} from "@/features/forms/validation";
+const ident = z.string().min(1).max(160);
+export async function saveApplication(
+  petId: string,
+  input: Answers,
+  step: number,
+  submit = false,
+) {
+  const user = await requireUser();
+  if (
+    !ident.safeParse(petId).success ||
+    !z.number().int().min(0).max(8).safeParse(step).success ||
+    typeof submit !== "boolean"
+  )
+    return false;
+  const parsed = (submit ? adoptionSchema : draftSchema).safeParse(
+    input && typeof input === "object" ? clean(input) : null,
+  );
+  if (!parsed.success) return false;
+  const answers = parsed.data as Answers;
+  const id = createHash("sha256")
+    .update(JSON.stringify([user.id, petId]))
+    .digest("hex");
+  const alerts = await db.$transaction(async (tx) => {
+    const pet = await tx.pet.findFirst({
+      where: { id: petId, status: "AVAILABLE" },
+    });
+    if (!pet) return null;
+    const draft = await tx.adoptionApplication.upsert({
+      where: { id },
+      update: {},
+      create: { id, userId: user.id, petId },
+    });
+    if (draft.status !== "DRAFT") return null;
+    const score = submit ? scoreApplication(evidence(answers), pet) : null;
+    const now = new Date();
+    const saved = await tx.adoptionApplication.updateMany({
+      where: { id, userId: user.id, status: "DRAFT" },
+      data: {
+        answers: seal({
+          answers,
+          step,
+          consentVersion: submit ? "1" : null,
+          consentAt: submit ? now.toISOString() : null,
+        }),
+        ...(score
+          ? {
+              status: "SUBMITTED",
+              suitabilityScore: score.total,
+              scoreBreakdown: JSON.stringify(score.breakdown),
+              flags: JSON.stringify({ hard: score.hard, soft: score.soft }),
+              submittedAt: now,
+            }
+          : {}),
+      },
+    });
+    if (!saved.count) return null;
+    if (!submit) return [];
+    await tx.auditLog.create({
+      data: {
+        actorId: user.id,
+        action: "SUBMITTED",
+        entity: "application",
+        entityId: id,
+      },
+    });
+    const staff = await tx.user.findMany({
+      where: { role: "SHELTER_STAFF", shelterId: pet.shelterId },
+      select: { id: true },
+    });
+    return Promise.all(
+      [user, ...staff].map((u) =>
+        notify(
+          tx,
+          u.id,
+          "領養申請 · Adoption application",
+          pet.name + " · SUBMITTED",
+        ),
+      ),
+    );
+  });
+  if (!alerts) return false;
+  await Promise.all(alerts.map((n) => mail.deliver(n.id)));
+  if (submit) revalidatePath("/me/applications");
+  return true;
+}
+export async function transitionApplication(data: FormData) {
+  const u = await requireUser();
+  const id = ident.parse(data.get("id"));
+  const to = z.string().max(20).parse(data.get("to"));
+  const note = z
+    .string()
+    .trim()
+    .max(1500)
+    .parse(data.get("note") ?? "");
+  const reason = z
+    .enum(["ENVIRONMENT", "CARE", "OTHER", ""])
+    .parse(data.get("reason") ?? "");
+  const result = await db.$transaction(async (tx) => {
+    const a = await tx.adoptionApplication.findUnique({
+      where: { id },
+      include: { pet: true },
+    });
+    if (!a) return [];
+    const staff = canReview(u, a.pet.shelterId);
+    const owner = a.userId === u.id;
+    const actor =
+      to === "WITHDRAWN" || a.status === "NEED_INFO" ? "owner" : "staff";
+    if (
+      !(actor === "owner" ? owner : staff) ||
+      !allowedTransition(a.status, to, actor) ||
+      (to === "REJECTED" && (!reason || !note)) ||
+      (["NEED_INFO", "IN_REVIEW"].includes(to) &&
+        a.status === "NEED_INFO" &&
+        !note) ||
+      (to === "NEED_INFO" && !note)
+    ) {
+      await tx.auditLog.create({
+        data: {
+          actorId: u.id,
+          action: "DENIED_TRANSITION",
+          entity: "application",
+          entityId: id,
+          meta: JSON.stringify({ to }),
+        },
+      });
+      return [];
+    }
+    if (to === "APPROVED") {
+      if (
+        await tx.adoptionApplication.findFirst({
+          where: { petId: a.petId, status: "APPROVED" },
+        })
+      )
+        return [];
+      const held = await tx.pet.updateMany({
+        where: { id: a.petId, status: "AVAILABLE" },
+        data: { status: "PENDING" },
+      });
+      if (!held.count) return [];
+    }
+    const saved = await tx.adoptionApplication.updateMany({
+      where: { id, status: a.status },
+      data: {
+        status: to,
+        ...(staff
+          ? { reviewerId: u.id, ...(note ? { reviewerNote: seal(note) } : {}) }
+          : {}),
+        ...(actor === "owner" && to === "IN_REVIEW"
+          ? { answers: seal({ ...open<object>(a.answers), supplement: note }) }
+          : {}),
+        ...(to === "REJECTED" ? { decisionReason: reason } : {}),
+        ...(["REJECTED", "APPROVED", "WITHDRAWN"].includes(to)
+          ? { decidedAt: new Date() }
+          : {}),
+      },
+    });
+    if (!saved.count) throw Error("Concurrent change");
+    await tx.auditLog.create({
+      data: { actorId: u.id, action: to, entity: "application", entityId: id },
+    });
+    const ids = new Set<string>();
+    if (a.userId) ids.add(a.userId);
+    if (actor === "owner") {
+      const staffList = await tx.user.findMany({
+        where: { role: "SHELTER_STAFF", shelterId: a.pet.shelterId },
+        select: { id: true },
+      });
+      staffList.forEach((s) => ids.add(s.id));
+    }
+    const notifications = await Promise.all(
+      [...ids].map((userId) =>
+        notify(
+          tx,
+          userId,
+          "領養進度 · Application update",
+          a.pet.name + " · " + to,
+        ),
+      ),
+    );
+    if (to === "APPROVED") {
+      if (
+        await tx.adoptionApplication.findFirst({
+          where: { petId: a.petId, status: "APPROVED" },
+        })
+      )
+        return [];
+      const others = await tx.adoptionApplication.findMany({
+        where: {
+          petId: a.petId,
+          id: { not: id },
+          status: { in: ["SUBMITTED", "IN_REVIEW", "NEED_INFO", "HOME_VISIT"] },
+        },
+      });
+      for (const other of others)
+        if (other.userId)
+          notifications.push(
+            await notify(
+              tx,
+              other.userId,
+              "毛孩正在準備回家 · Pending adoption",
+              "歡迎從配對頁認識其他毛孩。 Meet other companions at /match.",
+            ),
+          );
+    }
+    return notifications;
+  });
+  await Promise.all(result.map((n) => mail.deliver(n.id)));
+  revalidatePath("/me/applications");
+  revalidatePath("/shelter/applications");
+  revalidatePath("/shelter/applications/" + id);
+}
+export async function confirmHandoff(fd: FormData) {
+  const u = await requireUser();
+  const id = ident.parse(fd.get("id"));
+  await db.$transaction(async (tx) => {
+    const a = await tx.adoptionApplication.findUnique({
+      where: { id },
+      include: { pet: true },
+    });
+    if (!a || !canReview(u, a.pet.shelterId) || a.status !== "APPROVED") return;
+    const changed = await tx.pet.updateMany({
+      where: { id: a.petId, status: "PENDING" },
+      data: { status: "ADOPTED" },
+    });
+    if (changed.count) {
+      await reallocatePetGifts(tx, a.petId, a.pet.shelterId, u.id);
+      await tx.auditLog.create({
+        data: {
+          actorId: u.id,
+          action: "HANDOFF",
+          entity: "application",
+          entityId: id,
+        },
+      });
+    }
+  });
+  revalidatePath("/shelter/applications/" + id);
+}
+export async function attachPhoto(petId: string, fd: FormData) {
+  const u = await requireUser();
+  const kind = z
+    .enum(["HOME_PHOTO", "LANDLORD_CONSENT"])
+    .safeParse(fd.get("kind"));
+  const file = fd.get("file");
+  if (!(file instanceof File) || !kind.success) return false;
+  const a = await db.adoptionApplication.findFirst({
+    where: { petId: ident.parse(petId), userId: u.id, status: "DRAFT" },
+  });
+  if (!a) return false;
+  let saved;
+  try {
+    saved = await storage.save(file);
+  } catch {
+    return false;
+  }
+  try {
+    const ok = await db.$transaction(async (tx) => {
+      const current = await tx.adoptionApplication.findFirst({
+        where: { id: a.id, userId: u.id, status: "DRAFT" },
+        select: { _count: { select: { attachments: true } } },
+      });
+      if (!current || current._count.attachments >= 6) return false;
+      await tx.applicationAttachment.create({
+        data: { applicationId: a.id, kind: kind.data, ...saved },
+      });
+      return true;
+    });
+    if (!ok) await storage.remove(saved.storageKey);
+    return ok;
+  } catch {
+    await storage.remove(saved.storageKey);
+    return false;
+  }
+}
