@@ -1,6 +1,6 @@
 import { beforeAll, afterAll, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 
 import path from "node:path";
 const context = vi.hoisted(() => ({
@@ -36,15 +36,22 @@ beforeAll(async () => {
     datasourceUrl:
       "file:" + path.join(dir, "isolated.db").replaceAll("\\", "/"),
   });
-  const sql = await readFile(
-    "prisma/migrations/202611270001_init/migration.sql",
-    "utf8",
-  );
-  for (const statement of sql
-    .split(";")
-    .map((x) => x.trim())
-    .filter(Boolean))
-    await client.$executeRawUnsafe(statement);
+  const migrations = await readdir("prisma/migrations", {
+    withFileTypes: true,
+  });
+  for (const dir of migrations
+    .filter((entry) => entry.isDirectory())
+    .sort((a, b) => a.name.localeCompare(b.name))) {
+    const sql = await readFile(
+      path.join("prisma/migrations", dir.name, "migration.sql"),
+      "utf8",
+    );
+    for (const statement of sql
+      .split(";")
+      .map((x) => x.trim())
+      .filter(Boolean))
+      await client.$executeRawUnsafe(statement);
+  }
   for (const id of ["a", "b"])
     await client.shelter.create({
       data: {

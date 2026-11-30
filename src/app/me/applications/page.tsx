@@ -1,3 +1,4 @@
+import { followupLabels } from "@/features/followups/labels";
 import Link from "next/link";
 import { db } from "@/server/db";
 import { requireUser } from "@/server/session";
@@ -28,6 +29,9 @@ export default async function MyApplications() {
   return (
     <main className="flow-wrap">
       <h1>{t("我的領養申請", "My applications")}</h1>
+      <nav className="form-links">
+        <Link href="/me/followups">{followupLabels(lang).owner}</Link>
+      </nav>
       {!rows.length && (
         <p>
           {t("尚無申請。", "No applications yet.")}{" "}

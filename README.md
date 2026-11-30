@@ -1,4 +1,4 @@
-# 毛孩緣 PawMatch
+# 浪抵家
 
 台灣寵物領養互動網站。訪客可以滑卡認識貓狗，登入後能依生活習慣配對、申請領養、替毛孩的飯碗累積虛擬點數。首頁與毛孩使用原創插畫。預設所有資料和金流皆為示範。
 
@@ -73,3 +73,13 @@ flowchart LR
 [進度與驗收](docs/PROGRESS.md) · [假設與限制](docs/ASSUMPTIONS.md) · [資料與隱私](docs/PRIVACY.md) · [API](docs/API.md) · [推薦評估](docs/eval-report.md)
 
 私有附件可切換為 S3 相容儲存，參見 [設定與驗證範圍](docs/STORAGE.md)。PostgreSQL 服務啟動範例位於 docker-compose.postgres.example.yml。
+
+## 領養後近況追蹤
+飼主可從「我的 → 領養後近況」進入 /me/followups；收容所可從工作台進入 /shelter/followups。示範領養帳號內有一筆已到期的回報，可用來體驗「需要協助」與收容所確認已閱。
+
+收容所確認交接後，第一次回報在交接後第 7 天，第二次為交接後第 30 天。從第三次起，每次回報後再隔 90 天。同一件領養同時最多一份待填回報。系統會保留過期未填的回報，並在完成後繼續追蹤。
+
+長時間運行的 Next.js 伺服器啟動時會掃描到期回報，之後每小時再掃描一次，每期只建立一次站內提醒。「我的」顯示近期通知。預設信件寫入本機模擬信箱。若部署在無常駐程序的環境，請設定 FOLLOWUP_SCHEDULER_ENABLED=false，使用主機排程定期執行 pnpm job:followup-reminders。
+
+### 從先前版本升級
+在原資料庫和 .local 金鑰仍可用的專案內執行 pnpm install --frozen-lockfile 與 pnpm exec prisma migrate deploy，接著重建並重啟。此 migration 保留舊資料，從已記錄的成功交接補建追蹤。DB 檔名、Cookie 與儲存位置沿用舊設定。db:reset 僅供重建示範環境時使用。

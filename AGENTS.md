@@ -1,4 +1,4 @@
-# PawMatch 專案規約
+# 浪抵家 專案規約
 依 PROJECT_SPEC.md 第 1 至 14 節，以 M0 至 M9 的順序開發。每階段先記錄 docs/PROGRESS.md，通過 lint、typecheck、test 後提交。
 採用嚴格 TypeScript、Next.js App Router、Prisma SQLite。所有寫入檢查輸入與角色，收容所資料依所屬組織隔離。金額使用整數 TWD，時間儲存 UTC，每日任務使用 Asia/Taipei。
 介面預設繁體中文，提供英文。示範資料、模擬付款、虛擬積分清楚標示。領養結果由人員裁定。圖像採原創 SVG，支援鍵盤與減少動態效果。

@@ -1,0 +1,286 @@
+import { beforeAll, afterAll, expect, it, vi } from "vitest";
+import { PrismaClient } from "@prisma/client";
+import { DatabaseSync } from "node:sqlite";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import path from "node:path";
+
+const clock = new Date("2026-03-01T08:30:00Z");
+const day = (n: number) => new Date(clock.getTime() + n * 86400000);
+const actor = (
+  id: string,
+  role = "ADOPTER",
+  shelterId: string | null = null,
+) => ({ id, role, shelterId });
+const owner = actor("owner"),
+  secondOwner = actor("another");
+const reviewer = actor("staff", "SHELTER_STAFF", "home");
+const elsewhere = actor("elsewhere", "SHELTER_STAFF", "foreign");
+let db: PrismaClient;
+let directory: string;
+let filename: string;
+let sessionActor = reviewer;
+vi.mock("@/server/db", () => ({
+  get db() {
+    return db;
+  },
+}));
+vi.mock("@/server/session", () => ({ requireUser: async () => sessionActor }));
+vi.mock("@/server/adoption/mail", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../src/server/adoption/mail")>();
+  return { ...actual, mail: { deliver: vi.fn(async () => {}) } };
+});
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+import { confirmHandoff } from "../../src/features/adoption/actions";
+import {
+  listFollowups,
+  submitFollowup,
+  acknowledgeFollowup,
+  runFollowupReminders,
+} from "../../src/server/followups";
+
+async function applyMigration(folder: string) {
+  const sql = await readFile(
+    path.join("prisma/migrations", folder, "migration.sql"),
+    "utf8",
+  );
+  const connection = new DatabaseSync(filename);
+  try {
+    connection.exec(sql);
+  } finally {
+    connection.close();
+  }
+}
+async function application(
+  id: string,
+  status: string,
+  petStatus: string,
+  userId: string | null = owner.id,
+) {
+  await db.pet.create({
+    data: {
+      id: "pet-" + id,
+      name: id,
+      shelterId: "home",
+      species: "CAT",
+      breed: "Mix",
+      breedGroup: "Mix",
+      sex: "F",
+      ageMonths: 48,
+      size: "S",
+      coatColors: "[]",
+      coatPattern: "solid",
+      coatLength: "short",
+      energy: 2,
+      friendliness: 4,
+      trainability: 3,
+      grooming: 2,
+      independence: 4,
+      noise: 2,
+      neutered: true,
+      vaccinated: true,
+      microchipped: true,
+      description: "Test companion",
+      photoUrls: "[]",
+      status: petStatus,
+    },
+  });
+  return db.adoptionApplication.create({
+    data: { id, userId, petId: "pet-" + id, status },
+  });
+}
+async function log(id: string, at: Date, action = "HANDOFF") {
+  await db.auditLog.create({
+    data: {
+      entity: "application",
+      entityId: id,
+      actorId: reviewer.id,
+      action,
+      createdAt: at,
+    },
+  });
+}
+beforeAll(async () => {
+  await mkdir(".data", { recursive: true });
+  directory = await mkdtemp(path.resolve(".data", "followup-check-"));
+  filename = path.join(directory, "test.db");
+  await applyMigration("202611270001_init");
+  db = new PrismaClient({
+    datasourceUrl: "file:" + filename.replaceAll("\\", "/"),
+  });
+  for (const id of ["home", "foreign"])
+    await db.shelter.create({
+      data: {
+        id,
+        name: id,
+        city: "Demo",
+        district: "Demo",
+        contactEmail: "test@example.org",
+        phone: "0000000",
+        description: "test",
+      },
+    });
+  for (const user of [owner, secondOwner, reviewer, elsewhere])
+    await db.user.create({
+      data: {
+        ...user,
+        name: user.id,
+        email: user.id + "@example.org",
+        passwordHash: "unused",
+      },
+    });
+  await application("legacy", "APPROVED", "ADOPTED");
+  await log("legacy", clock);
+  await log("legacy", day(1));
+  await application("never-handed", "APPROVED", "PENDING");
+  await log("never-handed", clock, "APPROVED");
+  await application("manual-status", "APPROVED", "ADOPTED");
+  await application("rejected", "REJECTED", "ADOPTED");
+  await log("rejected", clock);
+  await application("anonymous", "APPROVED", "ADOPTED", null);
+  await log("anonymous", clock);
+  await applyMigration("202611300001_adoption_followups");
+});
+afterAll(async () => {
+  await db?.$disconnect();
+  if (directory) await rm(directory, { recursive: true, force: true });
+});
+const rows = (applicationId: string) =>
+  db.adoptionFollowup.findMany({
+    where: { applicationId },
+    orderBy: { sequence: "asc" },
+  });
+
+it("migrates the earliest historical confirmed handoff; approval or a manual pet status alone never triggers tracking", async () => {
+  const existing = await rows("legacy");
+  expect(existing).toHaveLength(1);
+  expect(existing[0]).toMatchObject({
+    sequence: 1,
+    handoffAt: clock,
+    dueAt: day(7),
+    submittedAt: null,
+  });
+  for (const id of ["never-handed", "manual-status", "rejected", "anonymous"])
+    expect(await rows(id)).toHaveLength(0);
+});
+it("starts tracking inside confirmed home-shelter handoff exactly once", async () => {
+  const app = await application("new-handoff", "APPROVED", "PENDING");
+  const form = new FormData();
+  form.set("id", app.id);
+  sessionActor = elsewhere;
+  await confirmHandoff(form);
+  expect(await rows(app.id)).toHaveLength(0);
+  sessionActor = reviewer;
+  await confirmHandoff(form);
+  await confirmHandoff(form);
+  const records = await rows(app.id);
+  expect(records).toHaveLength(1);
+  expect(records[0].dueAt.getTime() - records[0].handoffAt.getTime()).toBe(
+    7 * 86400000,
+  );
+  expect(
+    await db.auditLog.count({ where: { action: "HANDOFF", entityId: app.id } }),
+  ).toBe(1);
+  await db.adoptionApplication.delete({ where: { id: app.id } });
+});
+it("enforces ownership, protects notes, deduplicates reminders and advances one outstanding appointment at a time", async () => {
+  const [first] = await rows("legacy");
+  expect(
+    await listFollowups(secondOwner, {
+      scope: "owner",
+      applicationId: "legacy",
+    }),
+  ).toHaveLength(0);
+  expect(
+    await listFollowups(elsewhere, {
+      scope: "shelter",
+      applicationId: "legacy",
+    }),
+  ).toHaveLength(0);
+  const request = {
+    wellbeing: "NEEDS_SUPPORT" as const,
+    note: "Please call about the adjustment period.",
+  };
+  for (const u of [secondOwner, reviewer, elsewhere])
+    expect((await submitFollowup(u, first.id, request, day(7))).ok).toBe(false);
+  expect((await submitFollowup(owner, first.id, request, day(6))).ok).toBe(
+    false,
+  );
+  expect((await acknowledgeFollowup(reviewer, first.id, day(6))).ok).toBe(
+    false,
+  );
+  expect(await runFollowupReminders(day(6))).toBe(0);
+  const workers = await Promise.all([
+    runFollowupReminders(day(7)),
+    runFollowupReminders(day(7)),
+  ]);
+  expect(workers.reduce((sum, count) => sum + count, 0)).toBe(1);
+  expect(await runFollowupReminders(day(8))).toBe(0);
+  expect(await db.notification.count({ where: { userId: owner.id } })).toBe(1);
+  expect((await submitFollowup(owner, first.id, request, day(8))).ok).toBe(
+    true,
+  );
+  expect(
+    await submitFollowup(
+      owner,
+      first.id,
+      { wellbeing: "DOING_WELL", note: "replay" },
+      day(9),
+    ),
+  ).toEqual({ ok: false, reason: "submitted" });
+  const [completed, second] = await rows("legacy");
+  expect(completed.wellbeing).toBe("NEEDS_SUPPORT");
+  expect(completed.noteEncrypted).toBeTruthy();
+  expect(completed.noteEncrypted).not.toContain(request.note);
+  expect(second.dueAt).toEqual(day(30));
+  expect(
+    (
+      await listFollowups(reviewer, {
+        scope: "shelter",
+        applicationId: "legacy",
+      })
+    ).find((row) => row.id === first.id)?.note,
+  ).toBe(request.note);
+  expect(await db.notification.count({ where: { userId: reviewer.id } })).toBe(
+    1,
+  );
+  expect(await db.notification.count({ where: { userId: elsewhere.id } })).toBe(
+    0,
+  );
+  for (const u of [owner, elsewhere])
+    expect((await acknowledgeFollowup(u, first.id, day(9))).ok).toBe(false);
+  expect((await acknowledgeFollowup(reviewer, first.id, day(9))).ok).toBe(true);
+  await acknowledgeFollowup(reviewer, first.id, day(10));
+  expect((await rows("legacy"))[0].acknowledgedAt).toEqual(day(9));
+  expect(
+    await db.auditLog.count({
+      where: { entityId: first.id, action: "FOLLOWUP_ACKNOWLEDGED" },
+    }),
+  ).toBe(1);
+  expect(
+    (
+      await submitFollowup(
+        owner,
+        second.id,
+        { wellbeing: "DOING_WELL", note: "" },
+        day(30),
+      )
+    ).ok,
+  ).toBe(true);
+  const third = (await rows("legacy"))[2];
+  expect(third.dueAt).toEqual(day(120));
+  expect(
+    (
+      await submitFollowup(
+        owner,
+        third.id,
+        { wellbeing: "SETTLING_IN", note: "Settled" },
+        day(124),
+      )
+    ).ok,
+  ).toBe(true);
+  const all = await rows("legacy");
+  expect(all.map((row) => row.sequence)).toEqual([1, 2, 3, 4]);
+  expect(all[3].dueAt).toEqual(day(214));
+  expect(all.filter((row) => !row.submittedAt)).toHaveLength(1);
+});

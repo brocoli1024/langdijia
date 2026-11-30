@@ -8,7 +8,7 @@ import "./globals.css";
 import "./panels.css";
 
 export const metadata: Metadata = {
-  title: { default: "毛孩緣 PawMatch", template: "%s | PawMatch" },
+  title: { default: "浪抵家", template: "%s | 浪抵家" },
   description: "認識正在等家的貓狗，找到與你生活步調相合的毛孩。",
   icons: { icon: "/art/paw.svg" },
 };
@@ -70,7 +70,6 @@ export default async function RootLayout({
                   <SiteIcon name="paw" size={25} />
                 </i>
                 <span>{m.brand}</span>
-                {locale !== "en" && <small>PawMatch</small>}
               </Link>
               <nav className="top-nav" aria-label={m.nav}>
                 {mainLinks.map(([href, label]) => (

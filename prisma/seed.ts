@@ -1,3 +1,4 @@
+import { seedFollowupExample } from "./followup-example";
 import { hash } from "bcryptjs";
 import { db } from "../src/server/db";
 import { avatar } from "../scripts/gen-pet-avatars";
@@ -224,6 +225,7 @@ async function seed() {
       await tx.shelter.createMany({ data: shelters });
       await tx.pet.createMany({ data: pets });
       await tx.user.createMany({ data: [...demoUsers, ...users] });
+      await seedFollowupExample(tx);
       for (let i = 0; i < swipes.length; i += 500)
         await tx.swipeEvent.createMany({ data: swipes.slice(i, i + 500) });
       await tx.quizQuestion.createMany({ data: quizQuestions });

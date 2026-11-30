@@ -1,4 +1,5 @@
 "use server";
+import { startFollowups } from "@/server/followups";
 import { reallocatePetGifts } from "@/server/reallocate-pet-gifts";
 import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -242,7 +243,7 @@ export async function confirmHandoff(fd: FormData) {
     });
     if (changed.count) {
       await reallocatePetGifts(tx, a.petId, a.pet.shelterId, u.id);
-      await tx.auditLog.create({
+      const handoff = await tx.auditLog.create({
         data: {
           actorId: u.id,
           action: "HANDOFF",
@@ -250,6 +251,7 @@ export async function confirmHandoff(fd: FormData) {
           entityId: id,
         },
       });
+      if (a.userId) await startFollowups(tx, id, handoff.createdAt);
     }
   });
   revalidatePath("/shelter/applications/" + id);

@@ -1,5 +1,5 @@
 {
-  "name": "pawmatch",
+  "name": "lang-di-jia",
   "private": true,
   "version": "1.0.0",
   "packageManager": "pnpm@11.25.0",
@@ -18,7 +18,8 @@
     "eval:recommender": "tsx scripts/eval-recommender.ts",
     "postinstall": "prisma generate",
     "job:anonymize-applications": "tsx scripts/anonymize-applications.ts",
-    "job:cleanup-private-files": "tsx scripts/cleanup-private-files.ts"
+    "job:cleanup-private-files": "tsx scripts/cleanup-private-files.ts",
+    "job:followup-reminders": "tsx scripts/followup-reminders.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5",

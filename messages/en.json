@@ -1,6 +1,6 @@
 {
   "paymentNotice": "Demo site. All donations are simulated. No funds are collected.",
-  "brand": "PawMatch",
+  "brand": "浪抵家",
   "skip": "Skip to main content",
   "nav": "Main navigation",
   "discover": "Discover",
@@ -20,7 +20,7 @@
   "statsPet": "demo animals",
   "statsShelter": "fictional shelters",
   "statsCities": "cities",
-  "about": "About PawMatch",
+  "about": "About 浪抵家",
   "privacy": "Privacy",
   "terms": "Terms",
   "guide": "Adoption guides",
@@ -43,7 +43,7 @@
     "Earn virtual kibble with games and daily tasks.",
     "Step into an animated kitchen and see what’s cooking."
   ],
-  "footer": "PawMatch",
+  "footer": "浪抵家",
   "caption": "Afternoon on the hill",
   "menu": "Site menu",
   "swipe": "Discover",
@@ -53,6 +53,6 @@
   "adoption": "Apply to adopt",
   "adoptLink": "Start from an animal profile",
   "home": "Home",
-  "all": "Explore PawMatch",
+  "all": "Explore 浪抵家",
   "notice": "All animals and shelters on this site are fictional demo data."
 }

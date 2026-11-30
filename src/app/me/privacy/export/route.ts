@@ -32,9 +32,28 @@ export async function GET() {
       notifications: true,
     },
   });
+  const followups = await db.adoptionFollowup.findMany({
+    where: { application: { userId: u.id } },
+    orderBy: { dueAt: "asc" },
+    select: {
+      applicationId: true,
+      sequence: true,
+      handoffAt: true,
+      dueAt: true,
+      submittedAt: true,
+      remindedAt: true,
+      wellbeing: true,
+      noteEncrypted: true,
+      acknowledgedAt: true,
+    },
+  });
   return Response.json(
     {
       ...data,
+      followups: followups.map(({ noteEncrypted, ...row }) => ({
+        ...row,
+        note: noteEncrypted ? open<string>(noteEncrypted) : null,
+      })),
       pledges: data.pledges.map((p) => ({
         ...p,
         availability: open<string>(p.availability),
@@ -49,7 +68,7 @@ export async function GET() {
     {
       headers: {
         "Cache-Control": "private, no-store",
-        "Content-Disposition": "attachment; filename=pawmatch-data.json",
+        "Content-Disposition": "attachment; filename=lang-di-jia-data.json",
       },
     },
   );

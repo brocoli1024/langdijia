@@ -1,3 +1,4 @@
+import { followupLabels } from "@/features/followups/labels";
 import { shelterLabels } from "@/features/shelter/labels";
 import { label } from "@/features/adoption/labels";
 import { ShelterBowls } from "@/components/ShelterBowls";
@@ -47,6 +48,7 @@ export default async function Shelter({
       <nav className="pm-links">
         <Link href="/shelter/pets/new">{m.create}</Link>
         <Link href="/shelter/applications">{m.review}</Link>
+        <Link href="/shelter/followups">{followupLabels(locale).staff}</Link>
         <Link href="/shelter/donations">{m.donations} →</Link>
       </nav>
       <h2>{m.apps}</h2>

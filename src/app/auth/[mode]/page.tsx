@@ -18,7 +18,7 @@ export default async function Account({
       <h1>
         {create
           ? t("建立帳號", "Create account")
-          : t("登入毛孩緣", "Sign in to PawMatch")}
+          : t("登入浪抵家", "Sign in to 浪抵家")}
       </h1>
       <form action={create ? register : authenticate}>
         {create && (

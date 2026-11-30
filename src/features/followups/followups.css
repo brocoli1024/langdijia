@@ -1,0 +1,86 @@
+.followups > h1 {
+  margin-top: 1rem;
+}
+.followups a,
+.followup-entry a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.followup-group {
+  margin-top: 2.5rem;
+}
+.followup-group > h2 {
+  font-size: 1.45rem;
+  font-weight: 750;
+}
+.followup-card {
+  margin: 1rem 0;
+}
+.followup-card header,
+.followup-links {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.followup-card h3 {
+  font-size: 1.3rem;
+  font-weight: 750;
+}
+.followup-card header p,
+.followup-form small {
+  color: var(--quiet);
+}
+.followup-status {
+  background: var(--mint);
+  padding: 0.25rem 0.75rem;
+  border-radius: 1rem;
+  font-size: 0.875rem;
+}
+.followup-details {
+  margin: 1rem 0;
+  display: grid;
+  gap: 0.55rem;
+}
+.followup-details > div {
+  display: grid;
+  grid-template-columns: minmax(6rem, 32%) minmax(0, 1fr);
+  gap: 1rem;
+}
+.followup-details dt {
+  font-weight: 650;
+}
+.followup-details dd {
+  margin: 0;
+}
+.followup-note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.followup-contact {
+  color: var(--accent);
+  font-weight: 700;
+}
+.followup-form {
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
+.followup-form button {
+  justify-self: start;
+}
+.followup-feedback {
+  padding: 0.75rem 1rem;
+  background: var(--mint);
+  border-radius: 0.5rem;
+  margin-top: 1rem;
+}
+.followup-links {
+  align-items: center;
+}
+@media (max-width: 480px) {
+  .followup-details > div {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+}

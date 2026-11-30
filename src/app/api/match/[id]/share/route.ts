@@ -40,7 +40,7 @@ export async function GET(
     )
     .join("");
   return new Response(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="460"><rect width="100%" height="100%" rx="24" fill="#fff4dc"/><g fill="#26503f" font-family="sans-serif" font-size="27"><text x="38" y="65">PawMatch · 毛孩配對</text>' +
+    '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="460"><rect width="100%" height="100%" rx="24" fill="#fff4dc"/><g fill="#26503f" font-family="sans-serif" font-size="27"><text x="38" y="65">浪抵家 · 毛孩配對</text>' +
       lines +
       '<text x="38" y="422" font-size="16">示範資料 · Demo companions</text></g></svg>',
     {
