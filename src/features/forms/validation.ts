@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { applicationGroups, type Answers, type Group } from "./fields";
-import { lifestyleGroups } from "./lifestyle";
-function schema(groups: Group[], partial: boolean) {
+import { lifestyleGroups, requiredLifestyleKeys } from "./lifestyle";
+function schema(groups: Group[], requiredKeys?: ReadonlySet<string>) {
   const shape: Record<string, z.ZodType<string | undefined>> = {};
   for (const f of groups.flatMap((g) => g.fields)) {
     let s: z.ZodType<string>;
@@ -32,7 +32,8 @@ function schema(groups: Group[], partial: boolean) {
         .trim()
         .min(1)
         .max(f.input === "textarea" ? 1500 : 120);
-    shape[f.key] = partial || f.optional ? s.optional() : s;
+    const required = requiredKeys ? requiredKeys.has(f.key) : !f.optional;
+    shape[f.key] = required ? s : s.optional();
   }
   return z.object(shape).strict();
 }
@@ -45,12 +46,12 @@ export const draftSchema = z
     ),
   )
   .strict();
-export const adoptionSchema = schema(applicationGroups, false).refine(
+export const adoptionSchema = schema(applicationGroups).refine(
   (a) =>
     ["adult", "housing", "updates"].every((k) => a[k] === "1") &&
     a.signature === a.name,
 );
-export const lifestyleSchema = schema(lifestyleGroups, true);
+export const lifestyleSchema = schema(lifestyleGroups, requiredLifestyleKeys);
 export function clean(input: Answers) {
   return Object.fromEntries(Object.entries(input).filter(([, v]) => v !== ""));
 }

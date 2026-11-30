@@ -14,10 +14,11 @@ export default async function Match() {
       <h1>{lang === "en" ? "Lifestyle matching" : "生活習慣配對"}</h1>
       <p>
         {lang === "en"
-          ? "Tell us about your days together. Skip any question and revisit your answers."
-          : "從作息、空間與照護習慣，找出適合一起生活的毛孩。每一題都可略過。"}
+          ? "Answer the five required questions so we can match a pet to your routine and home. The other questions are optional."
+          : "請回答五題標示「必填」的問題，讓我們依你的作息、空間與照護條件配對。其他題目可依意願填寫。"}
       </p>
       <Wizard lang={lang} initial={prev ? JSON.parse(prev.answers) : {}} />
     </main>
   );
 }
+

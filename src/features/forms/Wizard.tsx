@@ -3,10 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import { applicationGroups, tr, type Answers, type Lang } from "./fields";
-import { lifestyleGroups } from "./lifestyle";
+import { lifestyleGroups, requiredLifestyleKeys } from "./lifestyle";
 import { saveApplication, attachPhoto } from "../adoption/actions";
-import { runMatch } from "../matching/actions";
-import { adoptionSchema, clean } from "./validation";
+
+import { adoptionSchema, lifestyleSchema, clean } from "./validation";
 import { Alternatives } from "./Alternatives";
 import "./forms.css";
 export function Wizard({
@@ -27,6 +27,7 @@ export function Wizard({
     [busy, setBusy] = useState(false),
     [screened, setScreened] = useState(false),
     [dirty, setDirty] = useState(false);
+  const [needsLogin, setNeedsLogin] = useState(false);
   const router = useRouter();
   const { register, control, getValues, setValue } = useForm<Answers>({
     defaultValues: { ...(petId ? {} : { appearance: "1" }), ...initial },
@@ -57,7 +58,7 @@ export function Wizard({
   async function next() {
     setNotice("");
     const data = clean(getValues());
-    if (petId && !form.current?.reportValidity()) return;
+    if (!form.current?.reportValidity() || stopping.current) return;
     if (
       petId &&
       step === 0 &&
@@ -94,10 +95,57 @@ export function Wizard({
           return;
         }
         router.replace("/me/applications");
-      } else router.push("/match/result/" + (await runMatch(data)));
+      } else {
+        setNeedsLogin(false);
+        const showInvalid = (keys: unknown[]) => {
+          const group = groups.findIndex((g) =>
+            g.fields.some((f) => keys.includes(f.key)),
+          );
+          if (group >= 0) setStep(group);
+          setNotice(
+            t(
+              "請確認標示為必填的題目，並從選單選擇有效答案。",
+              "Check the required questions and select a valid answer.",
+            ),
+          );
+        };
+        const checked = lifestyleSchema.safeParse(data);
+        if (!checked.success) {
+          showInvalid(checked.error.issues.map((i) => i.path[0]));
+          return;
+        }
+        const response = await fetch("/api/match", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(checked.data),
+        });
+        if (response.status === 401) {
+          setNeedsLogin(true);
+          setNotice(
+            t(
+              "登入已逾時。請在新分頁登入，再回來按「查看配對」。",
+              "Your session expired. Sign in in a new tab, then return and submit again.",
+            ),
+          );
+          return;
+        }
+        if (response.status === 422) {
+          const invalid = await response.json();
+          showInvalid(invalid.fields ?? []);
+          return;
+        }
+        if (!response.ok) throw new Error("Match unavailable");
+        const { id } = await response.json();
+        router.push("/match/result/" + encodeURIComponent(id));
+      }
     } catch {
       setNotice(
-        t("儲存失敗，請再試一次。", "Could not save. Please try again."),
+        petId
+          ? t("儲存失敗，請再試一次。", "Could not save. Please try again.")
+          : t(
+              "暫時無法取得配對結果。答案仍在此頁，請稍後再按「查看配對」。",
+              "Matching is temporarily unavailable. Your answers are still here. Please try again.",
+            ),
       );
     } finally {
       setBusy(false);
@@ -189,7 +237,9 @@ export function Wizard({
                     type="checkbox"
                     name={f.key}
                     checked={values[f.key] === "1"}
-                    required={!!petId && !f.optional}
+                    required={
+                      petId ? !f.optional : requiredLifestyleKeys.has(f.key)
+                    }
                     onChange={(e) => {
                       setValue(f.key, e.target.checked ? "1" : "0");
                       setDirty(true);
@@ -200,10 +250,17 @@ export function Wizard({
               ) : (
                 <>
                   {tr(f.label, lang)}
+                  {!petId && requiredLifestyleKeys.has(f.key) && (
+                    <small className="flow-required">
+                      {t("必填", "Required")}
+                    </small>
+                  )}
                   {f.values ? (
                     <select
                       {...register(f.key)}
-                      required={!!petId && !f.optional}
+                      required={
+                        petId ? !f.optional : requiredLifestyleKeys.has(f.key)
+                      }
                     >
                       <option value="">
                         {t("請選擇", "Choose an option")}
@@ -217,14 +274,18 @@ export function Wizard({
                   ) : f.input === "textarea" ? (
                     <textarea
                       {...register(f.key)}
-                      required={!!petId && !f.optional}
+                      required={
+                        petId ? !f.optional : requiredLifestyleKeys.has(f.key)
+                      }
                       maxLength={1500}
                     />
                   ) : (
                     <input
                       {...register(f.key)}
                       type={f.input}
-                      required={!!petId && !f.optional}
+                      required={
+                        petId ? !f.optional : requiredLifestyleKeys.has(f.key)
+                      }
                       min={f.key === "people" ? 1 : 0}
                       max={["alone", "home"].includes(f.key) ? 24 : 100}
                       maxLength={f.input === "tel" ? 24 : 120}
@@ -261,7 +322,12 @@ export function Wizard({
           </fieldset>
         )}
         <p role="status" aria-live="polite">
-          {notice}
+          {notice}{" "}
+          {needsLogin && (
+            <a href="/auth/login" target="_blank" rel="noopener noreferrer">
+              {t("開啟登入頁", "Open sign-in page")}
+            </a>
+          )}
         </p>
         <div className="flow-actions">
           {step > 0 && (
@@ -291,11 +357,6 @@ export function Wizard({
               {t("儲存草稿", "Save draft")}
             </button>
           )}
-          {!petId && step < groups.length - 1 && (
-            <button type="button" onClick={() => setStep(step + 1)}>
-              {t("略過此組", "Skip group")}
-            </button>
-          )}
           <button className="flow-primary" disabled={busy} type="submit">
             {step < groups.length - 1
               ? t("下一步", "Continue")
@@ -315,4 +376,3 @@ function formatAnswer(f: Field, v: string | undefined, l: Lang) {
   if (v === undefined || v === "") return "—";
   return f.values?.[Number(v)] ? tr(f.values[Number(v)], l) : v;
 }
-

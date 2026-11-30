@@ -140,3 +140,10 @@ export const lifestyleGroups: Group[] = [
     },
   ),
 ];
+export const requiredLifestyleKeys = new Set([
+  "hours",
+  "play",
+  "area",
+  "experience",
+  "allergy",
+]);

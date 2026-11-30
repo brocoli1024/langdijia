@@ -14,10 +14,29 @@ test("questionnaire creates versioned results with five available companions", a
   test.setTimeout(120000);
   await signIn(page, "adopter");
   await page.goto("/match");
-  await page.locator("[name=hours]").selectOption("0");
-  for (let i = 0; i < 4; i++)
-    await page.getByRole("button", { name: "下一步", exact: true }).click();
-  await page.getByRole("button", { name: "查看配對", exact: true }).click();
+  const origin = new URL(page.url()).origin;
+  const incomplete = await page.request.post("/api/match", {
+    headers: { Origin: origin },
+    data: { hours: "0" },
+  });
+  expect(incomplete.status()).toBe(422);
+  for (const [index, key] of [
+    "hours",
+    "play",
+    "area",
+    "experience",
+    "allergy",
+  ].entries()) {
+    const button = page.getByRole("button", {
+      name: index === 4 ? "查看配對" : "下一步",
+      exact: true,
+    });
+    const field = page.locator('[name="' + key + '"]');
+    await button.click();
+    await expect(field).toBeFocused();
+    await field.selectOption("0");
+    await button.click();
+  }
   await expect(page).toHaveURL(/\/match\/result\//);
   await expect(page.locator("article")).toHaveCount(5);
   await expect(page.getByRole("link", { name: "下載分享圖" })).toBeVisible();
@@ -80,11 +99,9 @@ test("applicant resumes a draft and supplies information before staff approval",
     await staffPage.goto("/shelter/applications");
     await staffPage.getByRole("link", { name, exact: true }).first().click();
     const advance = async (status: string, note?: string) => {
-      const form = staffPage
-        .locator("form")
-        .filter({
-          has: staffPage.locator('input[name=to][value="' + status + '"]'),
-        });
+      const form = staffPage.locator("form").filter({
+        has: staffPage.locator('input[name=to][value="' + status + '"]'),
+      });
       if (note) await form.locator("textarea").fill(note);
       await form.locator("button").click();
       await expect(form).toHaveCount(0);
