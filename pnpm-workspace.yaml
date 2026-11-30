@@ -1,9 +1,12 @@
 nodeLinker: hoisted
 minimumReleaseAge: 0
 allowBuilds:
+  '@parcel/watcher': true
+  '@swc/core': true
   '@prisma/client': true
   '@prisma/engines': true
   prisma: true
   esbuild: true
   sharp: true
 verifyDepsBeforeRun: false
+
