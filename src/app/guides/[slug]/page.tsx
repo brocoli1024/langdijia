@@ -1,3 +1,5 @@
+import { GuideBack } from "@/features/guides/GuideBack";
+import { GuideQA } from "@/features/guides/GuideQA";
 import { GuideRead } from "@/components/GuideRead";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -15,7 +17,7 @@ export default async function Guide({
   return (
     <main className="reading">
       <GuideRead slug={slug} />
-      <Link href="/guides">{m.guide}</Link>
+      <GuideBack fallback="/guides" english={locale === "en"} />
       <h1>{article.title}</h1>
       <p>{article.intro}</p>
       {article.body.map((text) =>
@@ -25,9 +27,15 @@ export default async function Guide({
           <p key={text}>{text}</p>
         ),
       )}
-      <Link className="primary" href="/discover">
-        {m.primary}
+      <GuideQA english={locale === "en"} slug={slug} />
+      <Link href="/guides">
+        {locale === "en" ? "All adoption guides" : "查看全部領養指南"}
       </Link>
+      <p>
+        <Link className="primary" href="/discover">
+          {m.primary}
+        </Link>
+      </p>
     </main>
   );
 }

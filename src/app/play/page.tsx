@@ -153,7 +153,7 @@ export default async function Play({
           </>
         );
         return (
-          <article key={task.id} className="pm-task">
+          <article id={task.key} key={task.id} className="pm-task">
             <h3>
               {locale === "en"
                 ? m.taskNames[task.key as keyof typeof m.taskNames] ||
