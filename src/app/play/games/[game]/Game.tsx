@@ -5,6 +5,18 @@ import { deck, food, type Move } from "@/lib/points";
 import { startGame, finishGame, abandonGame } from "../../actions";
 import type { PlayLabels } from "@/features/play/labels";
 import { useRouter } from "next/navigation";
+// Pair each pet silhouette with a coat or breed cue, in the order of m.faces.
+const memoryFaces = [
+  "🐈🍊",
+  "🐕⚫",
+  "🐈🐯",
+  "🐕🦊",
+  "🐈🐄",
+  "🐕⚪",
+  "🐈🧶",
+  "🐕🎨",
+];
+
 export function Game({
   game,
   petId,
@@ -182,19 +194,24 @@ export function Game({
     );
   if (!isCatch)
     return (
-      <div className="pm-memory">
-        {cards.map((v, i) => (
-          <button
-            key={i}
-            aria-label={m.position + " " + (i + 1)}
-            disabled={done.includes(i)}
-            onClick={() => void flip(i)}
-          >
-            {done.includes(i) || first === i || second === i
-              ? m.faces[v]
-              : m.flip + " " + (i + 1)}
-          </button>
-        ))}
+      <div className="pm-memory" data-cards={cards.length}>
+        {cards.map((v, i) => {
+          const matched = done.includes(i);
+          const visible = matched || first === i || second === i;
+          const position = m.position + " " + (i + 1);
+          return (
+            <button
+              type="button"
+              key={i}
+              aria-label={visible ? position + " · " + m.faces[v] : position}
+              data-revealed={visible}
+              disabled={matched}
+              onClick={() => void flip(i)}
+            >
+              <span aria-hidden="true">{visible ? memoryFaces[v] : "🐾"}</span>
+            </button>
+          );
+        })}
       </div>
     );
   const f = food(session.seed, tick);

@@ -85,17 +85,51 @@
   border-radius: 16px;
   margin: 12px 0;
 }
-.pm-memory,
-.pm-lanes {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
 .pm-memory {
-  gap: 10px;
+  --columns: 3;
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  width: 100%;
+  max-width: calc(var(--columns) * 6.5rem);
+  margin-inline: auto;
+  padding: 0.6rem;
+  gap: clamp(4px, 1vw, 8px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--mint);
+}
+.pm-memory[data-cards="10"] {
+  --columns: 5;
+}
+.pm-memory[data-cards="16"] {
+  --columns: 4;
 }
 .pm-memory button {
   width: 100%;
-  min-height: 70px;
+  aspect-ratio: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  font-size: clamp(1rem, 3.8vw, 1.6rem);
+  line-height: 1;
+}
+.pm-memory button[data-revealed="true"] {
+  background: var(--white);
+  border: 1px solid var(--accent);
+}
+.pm-memory button:disabled {
+  opacity: 0.8;
+}
+@media (max-width: 420px) {
+  .pm-memory[data-cards="10"] {
+    --columns: 2;
+  }
+}
+.pm-lanes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .pm-lanes {
   position: relative;
