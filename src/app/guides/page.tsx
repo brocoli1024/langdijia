@@ -9,7 +9,7 @@ export default async function Guides() {
     guideSlugs.map((slug) => readGuide(slug, locale)),
   );
   return (
-    <main className="reading">
+    <main className="reading adoption-guide">
       <GuideBack fallback="/" english={locale === "en"} />
       <h1>{m.guide}</h1>
       <nav className="pm-links">

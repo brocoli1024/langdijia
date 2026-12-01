@@ -15,7 +15,7 @@ export default async function Guide({
   const article = await readGuide(slug, locale);
   if (!article) notFound();
   return (
-    <main className="reading">
+    <main className="reading adoption-guide">
       <GuideRead slug={slug} />
       <GuideBack fallback="/guides" english={locale === "en"} />
       <h1>{article.title}</h1>

@@ -408,6 +408,9 @@ textarea:focus-visible {
   text-underline-offset: 4px;
   color: var(--accent);
 }
+.reading.adoption-guide a {
+  text-decoration: none;
+}
 .reading li {
   margin: 8px 0;
 }
