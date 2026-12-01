@@ -32,6 +32,13 @@
   "checkin": "Update {n}",
   "schedulePrompt": "The form opens on the scheduled date.",
   "application": "View adoption application",
+  "diet": "Eating and drinking",
+  "health": "Health observations",
+  "help": "I would like help",
+  "attachOnSave": "Add a photo after submitting this check-in",
+  "photo": "Add a photo to this check-in",
+  "journeys": "Your adoption journeys",
+  "journey": "Adoption journey",
   "responses": {
     "sent": "Update submitted. The shelter can now read it.",
     "reviewed": "Review time recorded.",

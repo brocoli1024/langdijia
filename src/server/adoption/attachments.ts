@@ -5,12 +5,15 @@ import { createHash, randomUUID } from "node:crypto";
 import { AwsClient } from "aws4fetch";
 
 export interface StorageProvider {
-  save(file: File): Promise<{ storageKey: string; size: number; mime: string }>;
+  save(
+    file: File,
+    preset?: "album" | "thumbnail",
+  ): Promise<{ storageKey: string; size: number; mime: string }>;
   read(key: string): Promise<Buffer>;
   remove(key: string): Promise<void>;
 }
 
-async function sanitize(file: File) {
+async function sanitize(file: File, preset?: "album" | "thumbnail") {
   const types: Record<string, string> = {
     jpg: "image/jpeg",
     jpeg: "image/jpeg",
@@ -20,7 +23,7 @@ async function sanitize(file: File) {
   const extension = path.extname(file.name).slice(1).toLowerCase();
   if (
     file.size === 0 ||
-    file.size > 4_000_000 ||
+    file.size > (preset ? 8 * 1024 * 1024 : 4_000_000) ||
     types[extension] !== file.type
   )
     throw Error("Unsupported image");
@@ -32,8 +35,8 @@ async function sanitize(file: File) {
   return decoded
     .rotate()
     .resize({
-      width: 1600,
-      height: 1600,
+      width: preset === "thumbnail" ? 420 : 1600,
+      height: preset === "thumbnail" ? 420 : 1600,
       fit: "inside",
       withoutEnlargement: true,
     })
@@ -136,11 +139,11 @@ export function createStorage(
     return { remote: Boolean(match[1]), name: match[2] };
   }
   return {
-    async save(file) {
+    async save(file, preset) {
       const provider = env.STORAGE_PROVIDER || "local";
       if (provider !== "local" && provider !== "s3")
         throw Error("Unsupported STORAGE_PROVIDER");
-      const bytes = await sanitize(file);
+      const bytes = await sanitize(file, preset);
       const name = randomUUID() + ".webp";
       if (provider === "s3") await remote()("PUT", name, bytes);
       else {

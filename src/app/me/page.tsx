@@ -34,17 +34,29 @@ export default async function Me() {
         <section>
           <h2>{t("近期通知", "Recent notifications")}</h2>
           <ul>
-            {notices.map((n) => (
-              <li key={n.id}>
-                <strong>{n.title}</strong>
-                <p>{n.message}</p>
-                <small>
-                  {n.createdAt.toLocaleDateString(t("zh-TW", "en"), {
-                    timeZone: "Asia/Taipei",
-                  })}
-                </small>
-              </li>
-            ))}
+            {notices.map((n) => {
+              const path = n.message.match(
+                /(?:^|\s)(\/me\/adopted\/[\w-]+(?:\/photos\?month=(?:1|2|3|6|9|12))?)(?=\s|$)/,
+              )?.[1];
+              return (
+                <li key={n.id}>
+                  <strong>{n.title}</strong>
+                  <p>{path ? n.message.replace(path, "").trim() : n.message}</p>
+                  {path && (
+                    <Link href={path}>
+                      {path.includes("/photos?")
+                        ? t("前往成長相簿", "Open photo album")
+                        : t("查看領養旅程", "View journey")}
+                    </Link>
+                  )}
+                  <small>
+                    {n.createdAt.toLocaleDateString(t("zh-TW", "en"), {
+                      timeZone: "Asia/Taipei",
+                    })}
+                  </small>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

@@ -1,3 +1,5 @@
+import { JourneyHelp } from "./JourneyHelp";
+import { StaffPhotos } from "@/features/photos/PhotoGallery";
 import { cache } from "react";
 import Link from "next/link";
 import { staff } from "@/server/staff";
@@ -91,6 +93,18 @@ function Report({
             </dd>
           </div>
         )}
+        {item.diet && (
+          <div>
+            <dt>{m.diet}</dt>
+            <dd>{item.diet}</dd>
+          </div>
+        )}
+        {item.health && (
+          <div>
+            <dt>{m.health}</dt>
+            <dd>{item.health}</dd>
+          </div>
+        )}
         {item.note && (
           <div>
             <dt>{m.readNote}</dt>
@@ -125,8 +139,29 @@ function Report({
             />
             <small id={"hint-" + item.id}>{m.noteHint}</small>
           </div>
+          <label>
+            {m.diet}
+            <input name="diet" maxLength={500} />
+          </label>
+          <label>
+            {m.health}
+            <input name="health" maxLength={500} />
+          </label>
+          <label>
+            <input type="checkbox" name="needsHelp" /> {m.help}
+          </label>
+          <label>
+            <input type="checkbox" name="addPhoto" /> {m.attachOnSave}
+          </label>
           <button type="submit">{m.save}</button>
         </form>
+      )}
+      {mode === "owner" && (
+        <Link
+          href={"/me/adopted/" + item.petId + "/photos?followup=" + item.id}
+        >
+          {m.photo}
+        </Link>
       )}
       {mode === "shelter" && (
         <div className="followup-links">
@@ -152,9 +187,13 @@ function Report({
 export async function FollowupPage({
   mode,
   result,
+  help,
+  photoReview,
 }: {
   mode: Mode;
   result?: string;
+  help?: string;
+  photoReview?: string;
 }) {
   const isStaff = mode === "shelter";
   const user = isStaff ? await staff() : await requireUser();
@@ -193,6 +232,22 @@ export async function FollowupPage({
       </Link>
       <h1>{isStaff ? m.staff : m.owner}</h1>
       <p>{isStaff ? m.staffIntro : m.ownerIntro}</p>
+      {!isStaff && reports.length > 0 && (
+        <section id="journey-list">
+          <h2>{m.journeys}</h2>
+          <ul>
+            {reports
+              .filter((r) => r.sequence === 1)
+              .map((r) => (
+                <li key={r.id} id={"pet-" + r.petId}>
+                  <Link href={"/me/adopted/" + r.petId}>
+                    {r.petName} · {m.journey}
+                  </Link>
+                </li>
+              ))}
+          </ul>
+        </section>
+      )}
       {notice && (
         <p
           className="followup-feedback"
@@ -221,6 +276,12 @@ export async function FollowupPage({
               ))}
             </section>
           ),
+      )}
+      {isStaff && (
+        <>
+          <JourneyHelp status={help} />
+          <StaffPhotos result={photoReview} />
+        </>
       )}
     </main>
   );

@@ -77,9 +77,13 @@ flowchart LR
 ## 領養後近況追蹤
 飼主可從「我的 → 領養後近況」進入 /me/followups；收容所可從工作台進入 /shelter/followups。示範領養帳號內有一筆已到期的回報，可用來體驗「需要協助」與收容所確認已閱。
 
-收容所確認交接後，第一次回報在交接後第 7 天，第二次為交接後第 30 天。從第三次起，每次回報後再隔 90 天。同一件領養同時最多一份待填回報。系統會保留過期未填的回報，並在完成後繼續追蹤。
+交接後一次建立第 1 週、第 1 個月與第 3 個月三份回報。飼主可分別填寫適應、飲食與健康狀況。勾選「需要收容所協助」會建立求助單，收容所可回覆、結案，飼主在旅程頁查看回覆。
+
+旅程頁依交接當天的物種、年齡及健康紀錄產生七階段待辦。領養指南連到 `/aftercare` 和 `/aftercare/ask`，照護內容為尚未經獸醫審閱的示範資料。預設 FAQ 可離線檢索。啟用 `AFTERCARE_AI=true` 並設定既有 AI adapter 後，可對檢索結果排序。未通過來源核對時回傳原 FAQ。
+
+相簿在滿 1、2、3、6、9、12 個月時提醒，每期最多兩次。每次可上傳 5 張，每張最多 8 MB，每月上限 20 張。伺服器移除 EXIF 並產生縮圖。預設與原收容所分享，公開前須由飼主提出申請並完成人工審核。宣傳適用標記仍需搭配另行取得的飼主授權。
 
 長時間運行的 Next.js 伺服器啟動時會掃描到期回報，之後每小時再掃描一次，每期只建立一次站內提醒。「我的」顯示近期通知。預設信件寫入本機模擬信箱。若部署在無常駐程序的環境，請設定 FOLLOWUP_SCHEDULER_ENABLED=false，使用主機排程定期執行 pnpm job:followup-reminders。
 
 ### 從先前版本升級
-在原資料庫和 .local 金鑰仍可用的專案內執行 pnpm install --frozen-lockfile 與 pnpm exec prisma migrate deploy，接著重建並重啟。此 migration 保留舊資料，從已記錄的成功交接補建追蹤。DB 檔名、Cookie 與儲存位置沿用舊設定。db:reset 僅供重建示範環境時使用。
+在原資料庫和 .local 金鑰仍可用的專案內執行 pnpm install --frozen-lockfile 與 pnpm exec prisma migrate deploy，再執行 pnpm job:aftercare-bootstrap 以載入 FAQ 並補建照護待辦，接著重建並重啟。此 migration 保留舊資料，從已記錄的成功交接補建追蹤。DB 檔名、Cookie 與儲存位置沿用舊設定。db:reset 僅供重建示範環境時使用。

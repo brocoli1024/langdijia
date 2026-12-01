@@ -3,10 +3,15 @@ import { z } from "zod";
 import { db } from "./db";
 import { open, seal } from "./adoption/private-data";
 import { mail, notify } from "./adoption/mail";
+import { startJourney } from "./journeys";
+import { monthAnniversary } from "./journey-plan";
 
 const day = 86_400_000;
 const input = z.object({
   wellbeing: z.enum(["SETTLING_IN", "DOING_WELL", "NEEDS_SUPPORT"]),
+  needsHelp: z.boolean().default(false),
+  diet: z.string().trim().max(500).default(""),
+  health: z.string().trim().max(500).default(""),
   note: z.string().trim().max(2000).optional().default(""),
 });
 type User = { id: string; role: string; shelterId: string | null };
@@ -24,17 +29,33 @@ export async function startFollowups(
   applicationId: string,
   handoffAt: Date,
 ) {
-  return tx.adoptionFollowup.upsert({
+  const first = await tx.adoptionFollowup.upsert({
     where: { applicationId_sequence: { applicationId, sequence: 1 } },
     update: {},
     create: {
       applicationId,
-      openApplicationId: applicationId,
       sequence: 1,
       handoffAt,
       dueAt: atDay(handoffAt, 7),
     },
   });
+  for (const [sequence, months] of [
+    [2, 1],
+    [3, 3],
+  ]) {
+    await tx.adoptionFollowup.upsert({
+      where: { applicationId_sequence: { applicationId, sequence } },
+      update: {},
+      create: {
+        applicationId,
+        sequence,
+        handoffAt: first.handoffAt,
+        dueAt: monthAnniversary(first.handoffAt, months),
+      },
+    });
+  }
+  await startJourney(tx, applicationId, first.handoffAt);
+  return first;
 }
 
 export async function listFollowups(
@@ -52,7 +73,7 @@ export async function listFollowups(
     where: {
       applicationId: options.applicationId,
       application: shelter
-        ? { pet: { shelterId: user.shelterId! } }
+        ? { journey: { shelterId: user.shelterId! } }
         : { userId: user.id },
     },
     include: {
@@ -83,6 +104,8 @@ export async function listFollowups(
     remindedAt: r.remindedAt,
     acknowledgedAt: r.acknowledgedAt,
     wellbeing: r.wellbeing as Wellbeing | null,
+    diet: r.dietEncrypted ? open<string>(r.dietEncrypted) : null,
+    health: r.healthEncrypted ? open<string>(r.healthEncrypted) : null,
     note: r.noteEncrypted ? open<string>(r.noteEncrypted) : null,
   }));
 }
@@ -106,10 +129,10 @@ export async function submitFollowup(
     const row = await tx.adoptionFollowup.findFirst({
       where: { id, application: { userId: user.id } },
       include: {
-        application: { select: { pet: { select: { shelterId: true } } } },
+        application: { select: { journey: { select: { shelterId: true } } } },
       },
     });
-    if (!row) return { result: denied, ids: [] };
+    if (!row?.application.journey) return { result: denied, ids: [] };
     if (row.submittedAt)
       return { result: { ok: false, reason: "submitted" } as const, ids: [] };
     if (now < row.dueAt)
@@ -123,7 +146,8 @@ export async function submitFollowup(
       },
       data: {
         submittedAt: now,
-        openApplicationId: null,
+        dietEncrypted: payload.data.diet ? seal(payload.data.diet) : null,
+        healthEncrypted: payload.data.health ? seal(payload.data.health) : null,
         wellbeing: payload.data.wellbeing,
         noteEncrypted: payload.data.note ? seal(payload.data.note) : null,
       },
@@ -131,19 +155,18 @@ export async function submitFollowup(
     if (!changed.count)
       return { result: { ok: false, reason: "submitted" } as const, ids: [] };
     const applicationId = row.applicationId;
-    const dueAt =
-      row.sequence === 1
-        ? atDay(row.handoffAt, 30)
-        : atDay(new Date(Math.max(row.dueAt.getTime(), now.getTime())), 90);
-    await tx.adoptionFollowup.create({
-      data: {
-        applicationId,
-        openApplicationId: applicationId,
-        sequence: row.sequence + 1,
-        handoffAt: row.handoffAt,
-        dueAt,
-      },
-    });
+    if (payload.data.needsHelp || payload.data.wellbeing === "NEEDS_SUPPORT") {
+      await tx.helpRequest.create({
+        data: {
+          applicationId,
+          followupId: id,
+          bodyEncrypted: seal(
+            payload.data.note ||
+              "領養人希望收容所就這次近況回報聯繫。 / Please contact me about this check-in.",
+          ),
+        },
+      });
+    }
     await tx.auditLog.create({
       data: {
         actorId: user.id,
@@ -155,7 +178,7 @@ export async function submitFollowup(
     const staff = await tx.user.findMany({
       where: {
         role: "SHELTER_STAFF",
-        shelterId: row.application.pet.shelterId,
+        shelterId: row.application.journey.shelterId,
       },
       select: { id: true },
     });
@@ -186,7 +209,7 @@ export async function acknowledgeFollowup(
   const shelterId = user.shelterId;
   return db.$transaction(async (tx) => {
     const row = await tx.adoptionFollowup.findFirst({
-      where: { id, application: { pet: { shelterId } } },
+      where: { id, application: { journey: { shelterId } } },
       select: { submittedAt: true, acknowledgedAt: true },
     });
     if (!row) return denied;
@@ -197,7 +220,7 @@ export async function acknowledgeFollowup(
         id,
         acknowledgedAt: null,
         submittedAt: { not: null },
-        application: { pet: { shelterId } },
+        application: { journey: { shelterId } },
       },
       data: { acknowledgedAt: now, acknowledgedById: user.id },
     });
@@ -218,6 +241,7 @@ export async function runFollowupReminders(now = new Date()): Promise<number> {
   let total = 0,
     lastId: string | undefined;
   const due = {
+    sequence: { lte: 3 },
     dueAt: { lte: now },
     remindedAt: null,
     submittedAt: null,

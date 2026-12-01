@@ -1,0 +1,44 @@
+.album-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1.5rem;
+  margin-block: 1rem 2rem;
+  align-items: start;
+}
+.album-grid figure {
+  margin: 0;
+}
+.album-grid img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: var(--paper);
+  border-radius: 0.65rem;
+}
+.album-grid figcaption,
+.album-upload fieldset {
+  overflow-wrap: anywhere;
+}
+.album-upload fieldset {
+  min-width: 0;
+  border: 1px solid var(--line);
+  padding: 1rem;
+  border-radius: 0.5rem;
+}
+.album-upload fieldset label + label {
+  margin-top: 0.6rem;
+}
+.album-grid a {
+  text-underline-offset: 0.2em;
+}
+.album-grid form {
+  margin-top: 0.75rem;
+}
+
+@media (pointer: fine) {
+  .album-upload .album-camera {
+    display: none;
+  }
+}

@@ -1,3 +1,4 @@
+import { privateHistory } from "@/lib/aftercare/history";
 import { requireUser } from "@/server/session";
 import { db } from "@/server/db";
 import { open } from "@/server/adoption/private-data";
@@ -18,6 +19,25 @@ export async function GET() {
       impressions: true,
       applications: {
         include: {
+          journey: { include: { tasks: true } },
+          photos: {
+            where: { deletedAt: null },
+            select: {
+              id: true,
+              caption: true,
+              takenAt: true,
+              visibility: true,
+              createdAt: true,
+            },
+          },
+          helpRequests: {
+            select: {
+              bodyEncrypted: true,
+              replyEncrypted: true,
+              createdAt: true,
+              closedAt: true,
+            },
+          },
           attachments: { select: { kind: true, mime: true, size: true } },
         },
       },
@@ -43,6 +63,8 @@ export async function GET() {
       submittedAt: true,
       remindedAt: true,
       wellbeing: true,
+      dietEncrypted: true,
+      healthEncrypted: true,
       noteEncrypted: true,
       acknowledgedAt: true,
     },
@@ -50,10 +72,15 @@ export async function GET() {
   return Response.json(
     {
       ...data,
-      followups: followups.map(({ noteEncrypted, ...row }) => ({
-        ...row,
-        note: noteEncrypted ? open<string>(noteEncrypted) : null,
-      })),
+      questions: await privateHistory(db, u.id),
+      followups: followups.map(
+        ({ dietEncrypted, healthEncrypted, noteEncrypted, ...row }) => ({
+          ...row,
+          diet: dietEncrypted ? open<string>(dietEncrypted) : null,
+          health: healthEncrypted ? open<string>(healthEncrypted) : null,
+          note: noteEncrypted ? open<string>(noteEncrypted) : null,
+        }),
+      ),
       pledges: data.pledges.map((p) => ({
         ...p,
         availability: open<string>(p.availability),
@@ -61,6 +88,13 @@ export async function GET() {
       })),
       applications: data.applications.map((a) => ({
         ...a,
+        helpRequests: a.helpRequests.map(
+          ({ bodyEncrypted, replyEncrypted, ...r }) => ({
+            ...r,
+            body: open<string>(bodyEncrypted),
+            reply: replyEncrypted ? open<string>(replyEncrypted) : null,
+          }),
+        ),
         answers: open(a.answers),
         reviewerNote: undefined,
       })),

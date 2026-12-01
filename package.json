@@ -19,6 +19,7 @@
     "postinstall": "prisma generate",
     "job:anonymize-applications": "tsx scripts/anonymize-applications.ts",
     "job:cleanup-private-files": "tsx scripts/cleanup-private-files.ts",
+    "job:aftercare-bootstrap": "tsx scripts/aftercare-bootstrap.ts",
     "job:followup-reminders": "tsx scripts/followup-reminders.ts"
   },
   "dependencies": {

@@ -1,3 +1,4 @@
+import { PetStories } from "@/features/photos/PhotoGallery";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -148,6 +149,7 @@ export default async function PetPage({
           </section>
         </div>
       </div>
+      {p.status==="ADOPTED" && <PetStories petId={id}/>}
     </div>
   );
 }

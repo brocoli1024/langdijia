@@ -1,4 +1,5 @@
 import { runFollowupReminders } from "./followups";
+import { runJourneyReminders } from "./journeys";
 
 const processState = globalThis as typeof globalThis & {
   pawmatchFollowupTimer?: NodeJS.Timeout;
@@ -13,6 +14,7 @@ export function startFollowupScheduler() {
     running = true;
     try {
       await runFollowupReminders();
+      await runJourneyReminders();
     } catch {
       console.error(
         "Pet follow-up reminders will retry on the next scheduled run.",

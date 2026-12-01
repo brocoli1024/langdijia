@@ -30,13 +30,17 @@ test("owner requests support and sees the shelter acknowledgement on the submitt
   const history = page.getByRole("article").filter({ hasText: note });
   await expect(history).toContainText("需要協助，希望收容所聯繫");
   await expect(history).toContainText("待收容所閱覽");
-  await expect(page.getByText("尚未開放", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("尚未開放", { exact: true }).first(),
+  ).toBeVisible();
 
   const staffContext = await browser.newContext({ baseURL });
   try {
     const staff = await staffContext.newPage();
     await signIn(staff, "staff");
-    await staff.locator('a[href="/shelter/followups"]').click();
+    const dashboardLink = staff.getByRole("link", { name: "領養後回報管理" });
+    await staff.goto((await dashboardLink.getAttribute("href"))!);
+    await expect(staff).toHaveURL(/\/shelter\/followups$/, { timeout: 60000 });
     const report = staff.getByRole("article").filter({ hasText: note });
     await expect(
       report.getByRole("link", { name: "查看領養申請" }),
@@ -50,8 +54,19 @@ test("owner requests support and sees the shelter acknowledgement on the submitt
     await expect(
       report.getByRole("button", { name: "確認已閱", exact: true }),
     ).toHaveCount(0);
+    const help = staff
+      .locator("#journey-help .help-item")
+      .filter({ hasText: note });
+    await help.locator("textarea").fill("我們可以一起討論日常安排。");
+    await help.locator("[name=close]").check();
+    await help.getByRole("button", { name: "儲存回覆" }).click();
+    await expect(help).toContainText("已結案");
     await page.reload();
     await expect(history).toContainText("收容所已閱");
+    await page.locator("#journey-list a").first().click();
+    await expect(page.locator("#journey-help")).toContainText(
+      "我們可以一起討論日常安排。",
+    );
   } finally {
     await staffContext.close();
   }

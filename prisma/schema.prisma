@@ -8,6 +8,7 @@ datasource db {
 }
 
 model User {
+  aftercareQuestions    AftercareQuestion[]
   acknowledgedFollowups AdoptionFollowup[]
   id                    String                @id @default(cuid())
   email                 String                @unique
@@ -60,6 +61,7 @@ model Shelter {
 }
 
 model Pet {
+  journeys     AdoptionJourney[]
   id           String                @id @default(cuid())
   shelterId    String
   name         String
@@ -180,6 +182,9 @@ model Impression {
 }
 
 model AdoptionApplication {
+  journey          AdoptionJourney?
+  photos           PetUpdatePhoto[]
+  helpRequests     HelpRequest[]
   followups        AdoptionFollowup[]
   id               String                  @id @default(cuid())
   userId           String?
@@ -417,12 +422,13 @@ model FeatureFlag {
 }
 
 model AdoptionFollowup {
+  dietEncrypted     String?
+  healthEncrypted   String?
   id                String              @id @default(cuid())
   applicationId     String
   sequence          Int
   handoffAt         DateTime
   dueAt             DateTime
-  openApplicationId String?             @unique
   submittedAt       DateTime?
   remindedAt        DateTime?
   wellbeing         String?
@@ -434,4 +440,100 @@ model AdoptionFollowup {
 
   @@unique([applicationId, sequence])
   @@index([submittedAt, remindedAt, dueAt])
+}
+
+model AdoptionJourney {
+  id            String              @id @default(cuid())
+  applicationId String              @unique
+  petId         String
+  shelterId     String
+  petName       String
+  handoffAt     DateTime
+  species       String
+  ageMonths     Int
+  neutered      Boolean
+  vaccinated    Boolean
+  microchipped  Boolean
+  application   AdoptionApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  pet           Pet                 @relation(fields: [petId], references: [id], onDelete: Cascade)
+  tasks         JourneyTask[]
+
+  @@index([petId])
+  @@index([shelterId])
+}
+
+model JourneyTask {
+  id             String          @id @default(cuid())
+  journeyId      String
+  key            String
+  kind           String
+  milestone      String
+  dueAt          DateTime
+  completedAt    DateTime?
+  reminderCount  Int             @default(0)
+  lastRemindedAt DateTime?
+  journey        AdoptionJourney @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+
+  @@unique([journeyId, key])
+  @@index([kind, completedAt, dueAt])
+}
+
+model PetUpdatePhoto {
+  id              String              @id @default(cuid())
+  applicationId   String
+  application     AdoptionApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  followupId      String?
+  storageKey      String              @unique
+  thumbnailKey    String              @unique
+  takenAt         DateTime
+  caption         String              @default("")
+  visibility      String              @default("SHELTER")
+  rejectionReason String?
+  promoSuitable   Boolean             @default(false)
+  reviewedAt      DateTime?
+  reviewedById    String?
+  deletedAt       DateTime?
+  createdAt       DateTime            @default(now())
+
+  @@index([followupId])
+  @@index([applicationId, createdAt])
+  @@index([visibility, deletedAt, createdAt])
+}
+
+model FaqItem {
+  id         String @id
+  species    String
+  questionZh String
+  questionEn String
+  answerZh   String
+  answerEn   String
+  keywords   String
+  sourceSlug String
+
+  @@index([species])
+}
+
+model AftercareQuestion {
+  id        String   @id @default(cuid())
+  userId    String
+  question  String
+  outcome   String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model HelpRequest {
+  id             String              @id @default(cuid())
+  applicationId  String
+  application    AdoptionApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  followupId     String?             @unique
+  bodyEncrypted  String
+  replyEncrypted String?
+  closedAt       DateTime?
+  repliedAt      DateTime?
+  createdAt      DateTime            @default(now())
+
+  @@index([applicationId, createdAt])
 }

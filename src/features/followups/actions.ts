@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/server/session";
+import { db } from "@/server/db";
 import { staff } from "@/server/staff";
 import { acknowledgeFollowup, submitFollowup } from "@/server/followups";
 
@@ -10,6 +11,9 @@ const idField = z.string().min(1).max(150);
 const updateFields = z.object({
   id: idField,
   wellbeing: z.enum(["DOING_WELL", "SETTLING_IN", "NEEDS_SUPPORT"]),
+  diet: z.string().trim().max(500),
+  health: z.string().trim().max(500),
+  needsHelp: z.boolean(),
   note: z.string().trim().max(2000),
 });
 function refreshLists() {
@@ -21,12 +25,29 @@ export async function sendUpdate(form: FormData) {
   const fields = updateFields.safeParse({
     id: form.get("id"),
     wellbeing: form.get("wellbeing"),
+    diet: form.get("diet") ?? "",
+    health: form.get("health") ?? "",
+    needsHelp: form.has("needsHelp"),
     note: form.get("note") ?? "",
   });
   if (!fields.success) redirect("/me/followups?result=invalid");
-  const { id, wellbeing, note } = fields.data;
-  const result = await submitFollowup(user, id, { wellbeing, note });
-  if (result.ok) refreshLists();
+  const { id, ...report } = fields.data;
+  const result = await submitFollowup(user, id, report);
+  if (result.ok) {
+    refreshLists();
+    if (form.has("addPhoto")) {
+      const report = await db.adoptionFollowup.findFirstOrThrow({
+        where: { id, application: { userId: user.id } },
+        select: { application: { select: { petId: true } } },
+      });
+      redirect(
+        "/me/adopted/" +
+          encodeURIComponent(report.application.petId) +
+          "/photos?followup=" +
+          encodeURIComponent(id),
+      );
+    }
+  }
   redirect(
     "/me/followups?result=" +
       encodeURIComponent(result.ok ? "sent" : result.reason),

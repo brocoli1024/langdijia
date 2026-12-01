@@ -12,6 +12,17 @@ export default async function Guides() {
     <main className="reading">
       <GuideBack fallback="/" english={locale === "en"} />
       <h1>{m.guide}</h1>
+      <nav className="pm-links">
+        <Link href="/aftercare">
+          {locale === "en" ? "Aftercare library" : "領養後照護知識庫"}
+        </Link>
+        <Link href="/aftercare/ask">
+          {locale === "en" ? "Ask a care question" : "照護問答"}
+        </Link>
+        <Link href="/stories">
+          {locale === "en" ? "Adoption stories" : "後來的故事"}
+        </Link>
+      </nav>
       <GuideQA english={locale === "en"} />
       {articles.map(
         (article, i) =>

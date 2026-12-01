@@ -32,6 +32,13 @@
   "checkin": "第 {n} 次回報",
   "schedulePrompt": "預定回報日起即可填寫。",
   "application": "查看領養申請",
+  "diet": "飲食與飲水狀況",
+  "health": "健康觀察",
+  "help": "需要收容所協助",
+  "attachOnSave": "送出後，為這次回報加一張照片",
+  "photo": "為這次回報補上照片",
+  "journeys": "我的領養旅程",
+  "journey": "領養旅程",
   "responses": {
     "sent": "近況已送出，收容所可以查看。",
     "reviewed": "已記錄閱覽時間。",

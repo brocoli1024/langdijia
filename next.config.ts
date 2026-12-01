@@ -3,7 +3,19 @@ const dev = process.env.NODE_ENV !== "production";
 const config: NextConfig = {
   logging: { serverFunctions: false },
   distDir: process.env.NEXT_DIST_DIR || ".next",
-  experimental: { serverActions: { bodySizeLimit: "5mb" } },
+  images: {
+    localPatterns: [
+      { pathname: "/art/**" },
+      { pathname: "/pets/**" },
+      { pathname: "/videos/**" },
+      { pathname: "/api/pet-art/**" },
+      { pathname: "/_next/static/**" },
+    ],
+  },
+  experimental: {
+    proxyClientMaxBodySize: "41mb",
+    serverActions: { bodySizeLimit: "5mb" },
+  },
   async headers() {
     return [
       {

@@ -21,6 +21,10 @@ export async function erase(f: FormData) {
       where: { application: { userId: u.id } },
       select: { storageKey: true },
     });
+    const photos = await tx.petUpdatePhoto.findMany({
+      where: { application: { userId: u.id } },
+      select: { storageKey: true, thumbnailKey: true },
+    });
     const notices = await tx.notification.findMany({
       where: { userId: u.id },
       select: { id: true },
@@ -31,7 +35,10 @@ export async function erase(f: FormData) {
         entityId: crypto.randomUUID(),
         action: "PENDING",
         meta: JSON.stringify({
-          uploads: files.map((f) => f.storageKey),
+          uploads: [
+            ...files.map((f) => f.storageKey),
+            ...photos.flatMap((p) => [p.storageKey, p.thumbnailKey]),
+          ],
           notices: notices.map((n) => n.id),
         }),
       },

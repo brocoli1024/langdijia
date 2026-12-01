@@ -55,6 +55,7 @@ test("applicant resumes a draft and supplies information before staff approval",
       await page.goto("/adopt/" + id + "/apply");
       if (await page.locator("[name=adult]").count()) break;
     }
+    const petId = new URL(page.url()).pathname.split("/")[2];
     const name = (
       await page.getByRole("heading", { level: 1 }).innerText()
     ).replace("申請領養 ", "");
@@ -97,7 +98,11 @@ test("applicant resumes a draft and supplies information before staff approval",
     await expect(page).toHaveURL(/\/me\/applications/);
     await signIn(staffPage, "staff");
     await staffPage.goto("/shelter/applications");
-    await staffPage.getByRole("link", { name, exact: true }).first().click();
+    const applicationLink = staffPage
+      .getByRole("link", { name, exact: true })
+      .first();
+    const applicationPage = await applicationLink.getAttribute("href");
+    await staffPage.goto(applicationPage!);
     const advance = async (status: string, note?: string) => {
       const form = staffPage.locator("form").filter({
         has: staffPage.locator('input[name=to][value="' + status + '"]'),
@@ -123,8 +128,32 @@ test("applicant resumes a draft and supplies information before staff approval",
     await expect(
       staffPage.getByRole("heading", { name: name + " · 已核准" }),
     ).toBeVisible();
+    await staffPage.getByRole("button", { name: "確認完成交接" }).click();
     await expect(
       staffPage.getByRole("button", { name: "確認完成交接" }),
+    ).toHaveCount(0);
+    await page.goto("/me/adopted/" + petId);
+    await expect(
+      page.getByRole("heading", { name: "到家第 1 天" }),
+    ).toBeVisible();
+    const firstTask = page.locator(".journey-check input").first();
+    await firstTask.click();
+    await expect(firstTask).toBeChecked();
+    await expect(page.getByText(/已完成 1 \/ .*項照護待辦/)).toBeVisible();
+    await page.reload();
+    await expect(firstTask).toBeChecked();
+    const ask = page.locator("#journey-ask");
+    await ask.locator("[name=question]").fill("人用藥怎麼避免被毛孩翻到？");
+    await ask.getByRole("button", { name: "查詢答案" }).click();
+    await expect(
+      ask.getByRole("link", { name: "閱讀答案來源文章" }).first(),
+    ).toBeVisible();
+    await ask.locator("[name=question]").fill("我的狗吃了巧克力");
+    await expect(ask.getByRole("alert")).toContainText("請盡快聯絡獸醫");
+    await ask.locator("[name=question]").fill("股票投資怎麼做");
+    await ask.getByRole("button", { name: "查詢答案" }).click();
+    await expect(
+      ask.getByRole("button", { name: "向收容所求助" }),
     ).toBeVisible();
   } finally {
     await staffContext.close();

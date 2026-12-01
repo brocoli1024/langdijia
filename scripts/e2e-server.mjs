@@ -16,6 +16,7 @@ function run(file, args) {
 }
 run("node_modules/prisma/build/index.js", ["migrate", "deploy"]);
 run("node_modules/tsx/dist/cli.mjs", ["prisma/seed.ts"]);
+run("node_modules/tsx/dist/cli.mjs", ["scripts/e2e-photo-reminder.ts"]);
 const child = spawn(
   process.execPath,
   [

@@ -1,0 +1,52 @@
+.care-reading > h1 {
+  margin-top: 1rem;
+}
+.care-ask {
+  margin-block: 2rem;
+}
+.care-form,
+.care-form label {
+  display: grid;
+  gap: 0.65rem;
+}
+.care-form {
+  margin-block: 1rem;
+}
+.care-form textarea,
+.care-form select {
+  padding: 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: white;
+}
+.care-form button,
+.care-history button {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  color: white;
+  background: #26503c;
+  border-radius: 0.5rem;
+}
+.care-urgent {
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 2px solid #943a35;
+  color: #74221d;
+  background: #fff0ec;
+  border-radius: 0.5rem;
+}
+.care-urgent p,
+.reading .care-urgent p {
+  color: inherit;
+}
+.care-source,
+.care-history,
+.care-reading footer {
+  margin-top: 1rem;
+  border-top: 1px solid var(--line);
+  padding-block: 1rem;
+}
+.care-history summary {
+  cursor: pointer;
+}

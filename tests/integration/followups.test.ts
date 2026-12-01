@@ -140,6 +140,8 @@ beforeAll(async () => {
   await application("anonymous", "APPROVED", "ADOPTED", null);
   await log("anonymous", clock);
   await applyMigration("202611300001_adoption_followups");
+  await applyMigration("202612010001_aftercare");
+  await applyMigration("202612010002_journey_backfill");
 });
 afterAll(async () => {
   await db?.$disconnect();
@@ -153,7 +155,7 @@ const rows = (applicationId: string) =>
 
 it("migrates the earliest historical confirmed handoff; approval or a manual pet status alone never triggers tracking", async () => {
   const existing = await rows("legacy");
-  expect(existing).toHaveLength(1);
+  expect(existing).toHaveLength(3);
   expect(existing[0]).toMatchObject({
     sequence: 1,
     handoffAt: clock,
@@ -174,7 +176,7 @@ it("starts tracking inside confirmed home-shelter handoff exactly once", async (
   await confirmHandoff(form);
   await confirmHandoff(form);
   const records = await rows(app.id);
-  expect(records).toHaveLength(1);
+  expect(records).toHaveLength(3);
   expect(records[0].dueAt.getTime() - records[0].handoffAt.getTime()).toBe(
     7 * 86400000,
   );
@@ -183,7 +185,7 @@ it("starts tracking inside confirmed home-shelter handoff exactly once", async (
   ).toBe(1);
   await db.adoptionApplication.delete({ where: { id: app.id } });
 });
-it("enforces ownership, protects notes, deduplicates reminders and advances one outstanding appointment at a time", async () => {
+it("enforces ownership, protects notes, deduplicates reminders and keeps three appointments anchored to handoff", async () => {
   const [first] = await rows("legacy");
   expect(
     await listFollowups(secondOwner, {
@@ -232,7 +234,7 @@ it("enforces ownership, protects notes, deduplicates reminders and advances one 
   expect(completed.wellbeing).toBe("NEEDS_SUPPORT");
   expect(completed.noteEncrypted).toBeTruthy();
   expect(completed.noteEncrypted).not.toContain(request.note);
-  expect(second.dueAt).toEqual(day(30));
+  expect(second.dueAt).toEqual(day(31));
   expect(
     (
       await listFollowups(reviewer, {
@@ -263,12 +265,12 @@ it("enforces ownership, protects notes, deduplicates reminders and advances one 
         owner,
         second.id,
         { wellbeing: "DOING_WELL", note: "" },
-        day(30),
+        day(31),
       )
     ).ok,
   ).toBe(true);
   const third = (await rows("legacy"))[2];
-  expect(third.dueAt).toEqual(day(120));
+  expect(third.dueAt).toEqual(day(92));
   expect(
     (
       await submitFollowup(
@@ -280,7 +282,31 @@ it("enforces ownership, protects notes, deduplicates reminders and advances one 
     ).ok,
   ).toBe(true);
   const all = await rows("legacy");
-  expect(all.map((row) => row.sequence)).toEqual([1, 2, 3, 4]);
-  expect(all[3].dueAt).toEqual(day(214));
-  expect(all.filter((row) => !row.submittedAt)).toHaveLength(1);
+  expect(all.map((row) => row.sequence)).toEqual([1, 2, 3]);
+
+  expect(all.filter((row) => !row.submittedAt)).toHaveLength(0);
+});
+
+it("keeps requests and replies between the adopter and original shelter", async () => {
+  const { createHelp, respondHelp, helpItems } =
+    await import("../../src/server/journey-help");
+  expect(await createHelp(secondOwner, "legacy", "Someone else")).toBe(false);
+  expect(await createHelp(owner, "legacy", "Can we discuss settling in?")).toBe(
+    true,
+  );
+  const items = await helpItems(owner, "legacy");
+  expect(items.length).toBeGreaterThan(0);
+  const id = items.find((x) => x.body === "Can we discuss settling in?")!.id;
+  expect(await helpItems(elsewhere)).toEqual([]);
+  expect(await helpItems(secondOwner, "legacy")).toEqual([]);
+  expect(await respondHelp(elsewhere, id, "Forbidden", true)).toBe(false);
+  expect(await respondHelp(reviewer, id, "We can arrange a call.", true)).toBe(
+    true,
+  );
+  expect(
+    (await helpItems(owner, "legacy")).find((x) => x.id === id),
+  ).toMatchObject({
+    reply: "We can arrange a call.",
+    closed: expect.any(Date),
+  });
 });

@@ -95,7 +95,7 @@ export async function explainMatches(
     }
   return fallback;
 }
-export function configuredProvider(): AiProvider | undefined {
+export function configuredProvider(systemPrompt = matchPrompt): AiProvider | undefined {
   const { AI_PROVIDER, AI_ENDPOINT, AI_API_KEY, AI_MODEL } = process.env;
   if (AI_PROVIDER !== "llm" || !AI_ENDPOINT || !AI_MODEL || !AI_API_KEY) return;
   return {
@@ -110,7 +110,7 @@ export function configuredProvider(): AiProvider | undefined {
         body: JSON.stringify({
           model: AI_MODEL,
           messages: [
-            { role: "system", content: matchPrompt },
+            { role: "system", content: systemPrompt },
             { role: "user", content: payload },
           ],
           response_format: { type: "json_object" },
