@@ -40,68 +40,72 @@ export default async function Donate({
       </p>
       <form action={pledge}>
         <DonationTarget
+          key={q.petId ?? "general"}
           pets={pets}
           shelters={shelters.map(({ id, name }) => ({ id, name }))}
           favorites={favorites}
           initial={q.petId}
           en={t("zh", "en") === "en"}
-        />
-        <label>
-          {t("捐款金額（新台幣）", "Amount (TWD)")}
-          <input
-            name="amount"
-            type="number"
-            min={50}
-            max={50000}
-            defaultValue={300}
-            list="amounts"
-            required
-          />
-          <datalist id="amounts">
-            {[100, 300, 500, 1000].map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </datalist>
-        </label>
-        <label>
-          {t("指定用途", "Purpose")}
-          <select name="purpose">
-            {["不限", "飼料", "醫療", "絕育與疫苗", "住宿與日用品"].map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <input type="checkbox" name="recurring" />
-          {t("每月定額（示範）", "Monthly pledge (demo)")}
-        </label>
-        <label>
-          <input type="checkbox" name="public" />
-          {t(
-            "在捐款牆顯示這筆捐款",
-            "Display this donation on the public wall",
-          )}
-        </label>
-        <label>
-          <input type="checkbox" name="anonymous" />
-          {t("使用匿名署名", "Use anonymous signature")}
-        </label>
-        <label>
-          {t("暱稱（選填）", "Nickname (optional)")}
-          <input name="donorName" maxLength={50} />
-        </label>
-        <label>
-          {t("加油留言（審核後公開）", "Message (published after review)")}
-          <textarea name="message" maxLength={240} />
-        </label>
-        {q.error && (
-          <p role="alert">
+        >
+          <label>
+            {t("捐款金額（新台幣）", "Amount (TWD)")}
+            <input
+              name="amount"
+              type="number"
+              min={50}
+              max={50000}
+              defaultValue={300}
+              list="amounts"
+              required
+            />
+            <datalist id="amounts">
+              {[100, 300, 500, 1000].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </datalist>
+          </label>
+          <label>
+            {t("指定用途", "Purpose")}
+            <select name="purpose">
+              {["不限", "飼料", "醫療", "絕育與疫苗", "住宿與日用品"].map(
+                (v) => (
+                  <option key={v}>{v}</option>
+                ),
+              )}
+            </select>
+          </label>
+          <label>
+            <input type="checkbox" name="recurring" />
+            {t("每月定額（示範）", "Monthly pledge (demo)")}
+          </label>
+          <label>
+            <input type="checkbox" name="public" />
             {t(
-              "請確認金額與對象，或稍後再試。",
-              "Check the amount and recipient or try again later.",
+              "在捐款牆顯示這筆捐款",
+              "Display this donation on the public wall",
             )}
-          </p>
-        )}
+          </label>
+          <label>
+            <input type="checkbox" name="anonymous" />
+            {t("使用匿名署名", "Use anonymous signature")}
+          </label>
+          <label>
+            {t("暱稱（選填）", "Nickname (optional)")}
+            <input name="donorName" maxLength={50} />
+          </label>
+          <label>
+            {t("加油留言（審核後公開）", "Message (published after review)")}
+            <textarea name="message" maxLength={240} />
+          </label>
+          {q.error && (
+            <p role="alert">
+              {t(
+                "請確認金額與對象，或稍後再試。",
+                "Check the amount and recipient or try again later.",
+              )}
+            </p>
+          )}
+        </DonationTarget>
         <button>{t("前往模擬付款", "Continue to mock payment")}</button>
       </form>
       <h2>{t("捐款牆", "Donation wall")}</h2>

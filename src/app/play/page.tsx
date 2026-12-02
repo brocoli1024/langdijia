@@ -87,7 +87,9 @@ export default async function Play({
       ? lastLike.petId
       : last?.petId;
   const petId =
-    pets.find((p) => p.id === (q.petId || suggested))?.id || pets[0]?.id;
+    q.petId !== undefined
+      ? pets.find((p) => p.id === q.petId)?.id
+      : (pets.find((p) => p.id === suggested)?.id ?? pets[0]?.id);
   const names = await db.user.findMany({
     where: { id: { in: leaders.flatMap((l) => (l.userId ? [l.userId] : [])) } },
     select: { id: true, nickname: true },
@@ -118,96 +120,122 @@ export default async function Play({
         ))}
       </ol>
       {q.result && <p role="status">{notices[q.result]}</p>}
-      <form>
-        <label>
-          {m.choose}
-          <select name="petId" defaultValue={petId}>
-            {pets.map((p) => (
-              <option value={p.id} key={p.id}>
-                {p.name}
-              </option>
+      {!petId && (
+        <p role="alert">
+          {pets.length
+            ? locale === "en"
+              ? "Only pets available for adoption can receive points. Choose another pet to continue."
+              : "飼料積分僅限待領養毛孩。原指定對象目前無法接受積分，請重新選擇。"
+            : locale === "en"
+              ? "No pets are currently available to receive points."
+              : "目前沒有可接受積分的待領養毛孩。"}
+        </p>
+      )}
+      {pets.length > 0 && (
+        <form key={petId ?? "choose"}>
+          <label>
+            {m.choose}
+            <select name="petId" required defaultValue={petId ?? ""}>
+              {!petId && (
+                <option value="" disabled>
+                  {locale === "en" ? "Select a pet" : "請選擇毛孩"}
+                </option>
+              )}
+              {pets.map((p) => (
+                <option value={p.id} key={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button>{m.update}</button>
+        </form>
+      )}
+      {petId && (
+        <>
+          <h2>{m.games}</h2>
+          <nav className="pm-links">
+            {[
+              ["catch", m.gameNames[0]],
+              ["memory-3", m.gameNames[1]],
+              ["memory-5", m.gameNames[2]],
+              ["memory-8", m.gameNames[3]],
+            ].map(([k, title]) => (
+              <Link key={k} href={"/play/games/" + k + "?petId=" + petId}>
+                {title} →
+              </Link>
             ))}
-          </select>
-        </label>
-        <button>{m.update}</button>
-      </form>
-      <h2>{m.games}</h2>
-      <nav className="pm-links">
-        {[
-          ["catch", m.gameNames[0]],
-          ["memory-3", m.gameNames[1]],
-          ["memory-5", m.gameNames[2]],
-          ["memory-8", m.gameNames[3]],
-        ].map(([k, title]) => (
-          <Link key={k} href={"/play/games/" + k + "?petId=" + petId}>
-            {title} →
-          </Link>
-        ))}
-      </nav>
-      <h2>{m.tasks}</h2>
-      {tasks.map((task) => {
-        const hidden = (
-          <>
-            <input type="hidden" name="key" value={task.key} />
-            <input type="hidden" name="petId" value={petId} />
-          </>
-        );
-        return (
-          <article id={task.key} key={task.id} className="pm-task">
-            <h3>
-              {locale === "en"
-                ? m.taskNames[task.key as keyof typeof m.taskNames] ||
-                  task.title
-                : task.title}{" "}
-              <small>
-                +{task.rewardPoints} {m.points}
-              </small>
-            </h3>
-            {task.key === "care_quiz" ? (
-              dailyQuestions(questions, day).map((question) => (
-                <form key={question.id} action={claim}>
-                  {hidden}
-                  <input type="hidden" name="evidence" value={question.id} />
-                  <label>
-                    {questionText(question.question)}
-                    <select name="answer">
-                      {(JSON.parse(question.options) as string[]).map(
-                        (o, i) => (
-                          <option value={i} key={o}>
-                            {questionText(o)}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                  </label>
-                  <button>{m.answer}</button>
-                </form>
-              ))
-            ) : (
-              <form action={claim}>
-                {hidden}
-                {["share_pet", "read_guide"].includes(task.key) && (
-                  <label>
-                    {m.activity}
-                    <select name="evidence">
-                      {Array.from(
-                        new Set(
-                          logs
-                            .filter((l) => l.action === task.key)
-                            .map((l) => l.entityId),
-                        ),
-                      ).map((id) => (
-                        <option key={id}>{id}</option>
-                      ))}
-                    </select>
-                  </label>
+          </nav>
+          <h2>{m.tasks}</h2>
+          {tasks.map((task) => {
+            const hidden = (
+              <>
+                <input type="hidden" name="key" value={task.key} />
+                <input type="hidden" name="petId" value={petId} />
+              </>
+            );
+            return (
+              <article id={task.key} key={task.id} className="pm-task">
+                <h3>
+                  {locale === "en"
+                    ? m.taskNames[task.key as keyof typeof m.taskNames] ||
+                      task.title
+                    : task.title}{" "}
+                  <small>
+                    +{task.rewardPoints} {m.points}
+                  </small>
+                </h3>
+                {task.key === "care_quiz" ? (
+                  dailyQuestions(questions, day).map((question) => (
+                    <form key={question.id} action={claim}>
+                      {hidden}
+                      <input
+                        type="hidden"
+                        name="evidence"
+                        value={question.id}
+                      />
+                      <label>
+                        {questionText(question.question)}
+                        <select name="answer">
+                          {(JSON.parse(question.options) as string[]).map(
+                            (o, i) => (
+                              <option value={i} key={o}>
+                                {questionText(o)}
+                              </option>
+                            ),
+                          )}
+                        </select>
+                      </label>
+                      <button>{m.answer}</button>
+                    </form>
+                  ))
+                ) : (
+                  <form action={claim}>
+                    {hidden}
+                    {["share_pet", "read_guide"].includes(task.key) && (
+                      <label>
+                        {m.activity}
+                        <select name="evidence">
+                          {Array.from(
+                            new Set(
+                              logs
+                                .filter((l) => l.action === task.key)
+                                .map((l) => l.entityId),
+                            ),
+                          ).map((id) => (
+                            <option key={id}>{id}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <button>{m.claim}</button>
+                  </form>
                 )}
-                <button>{m.claim}</button>
-              </form>
-            )}
-          </article>
-        );
-      })}
+              </article>
+            );
+          })}
+        </>
+      )}
       <h2>{m.badges}</h2>
       <p>
         {badges

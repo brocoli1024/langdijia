@@ -18,6 +18,13 @@ describe("aftercare red flags", () => {
     "誤服藥物",
     "狗狗尿不出來",
     "呼吸困難",
+    "貓咪呼吸很困難",
+    "狗狗呼吸起來越來越吃力",
+    "貓吸不到氣",
+    "狗吃了布洛芬",
+    "普拿疼被狗吞了",
+    "我的貓偷吃 Ibuprofen",
+    "my dog swallowed paracetamol",
     "持續嘔吐",
     "一直拉肚子",
     "反覆腹瀉",
@@ -33,6 +40,8 @@ describe("aftercare red flags", () => {
   test.each([
     "怎麼迎接毛孩回家？",
     "窗戶要怎麼固定？",
+    "布洛芬要收在哪裡？",
+    "我很難記錄貓咪的呼吸頻率",
     "Which treats can I store in the cupboard?",
   ])("allows %s", (q) => expect(isRedFlag(q)).toBe(false));
 });

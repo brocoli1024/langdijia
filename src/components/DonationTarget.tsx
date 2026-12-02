@@ -6,6 +6,7 @@ type Props = {
   favorites: string[];
   initial?: string;
   en: boolean;
+  children: React.ReactNode;
 };
 export function DonationTarget({
   pets,
@@ -13,10 +14,22 @@ export function DonationTarget({
   favorites,
   initial,
   en,
+  children,
 }: Props) {
   const [search, setSearch] = useState(""),
     [liked, setLiked] = useState(false),
-    [target, setTarget] = useState(initial ? "PET:" + initial : "GENERAL");
+    [target, setTarget] = useState(
+      initial === undefined ? "GENERAL" : "PET:" + initial,
+    );
+  const general = en ? "All shelters, by animal count" : "全站依動物數分配";
+  const pet = pets.find((p) => "PET:" + p.id === target);
+  const shelter = shelters.find((s) => "SHELTER:" + s.id === target);
+  const recipient =
+    target === "GENERAL"
+      ? general
+      : pet
+        ? pet.name + " · " + pet.breed
+        : shelter?.name;
   const list = pets.filter(
     (p) =>
       (!liked || favorites.includes(p.id)) &&
@@ -33,7 +46,6 @@ export function DonationTarget({
           value={search}
           onChange={(e) => {
             setSearch(e.target.value);
-            setTarget("GENERAL");
           }}
         />
       </label>
@@ -44,7 +56,6 @@ export function DonationTarget({
             checked={liked}
             onChange={(e) => {
               setLiked(e.target.checked);
-              setTarget("GENERAL");
             }}
           />
           {en ? "Only my favorites" : "只看我喜歡的毛孩"}
@@ -54,12 +65,21 @@ export function DonationTarget({
         {en ? "Recipient" : "捐款對象"}
         <select
           name="target"
-          value={target}
+          required
+          value={recipient ? target : ""}
           onChange={(e) => setTarget(e.target.value)}
         >
-          <option value="GENERAL">
-            {en ? "All shelters, by animal count" : "全站依動物數分配"}
-          </option>
+          {!recipient && (
+            <option disabled value="">
+              {en ? "Choose a recipient" : "請重新選擇捐款對象"}
+            </option>
+          )}
+          {pet && !list.includes(pet) && (
+            <optgroup label={en ? "Current selection" : "目前選擇"}>
+              <option value={target}>{recipient}</option>
+            </optgroup>
+          )}
+          <option value="GENERAL">{general}</option>
           <optgroup label={en ? "Shelters" : "收容所"}>
             {shelters.map((s) => (
               <option key={s.id} value={"SHELTER:" + s.id}>
@@ -76,6 +96,22 @@ export function DonationTarget({
           </optgroup>
         </select>
       </label>
+      {!list.length && (
+        <p>{en ? "No pets match this filter." : "沒有符合篩選條件的毛孩。"}</p>
+      )}
+      {children}
+      <p aria-live="polite">
+        {recipient ? (
+          <>
+            {en ? "Donation to " : "本次捐款對象　"}
+            <strong>{recipient}</strong>
+          </>
+        ) : en ? (
+          "Choose a valid recipient before continuing."
+        ) : (
+          "請先重新選擇有效的捐款對象。"
+        )}
+      </p>
     </>
   );
 }
