@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { db } from "@/server/db";
 import Link from "next/link";
 import { requireUser } from "@/server/session";
@@ -66,3 +67,5 @@ export default async function Me() {
     </section>
   );
 }
+
+export const generateMetadata = pageTitle("我的帳戶", "My account");

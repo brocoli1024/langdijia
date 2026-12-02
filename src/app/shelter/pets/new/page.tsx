@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
 import { staff } from "@/server/staff";
 import { shelterLabels } from "@/features/shelter/labels";
@@ -117,3 +118,5 @@ export default async function NewPet({
     </section>
   );
 }
+
+export const generateMetadata = pageTitle("新增毛孩", "Add pet");

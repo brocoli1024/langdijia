@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/server/db";
@@ -34,7 +35,7 @@ export default async function Journey({
   });
   if (!app) notFound();
   return (
-    <main className="pm-panel flow-wrap">
+    <div className="pm-panel flow-wrap">
       <Link href="/me/followups">
         {t("返回領養後近況", "Back to check-ins")}
       </Link>
@@ -69,6 +70,8 @@ export default async function Journey({
         />
       </section>
       <JourneyHelp applicationId={app.id} status={(await searchParams).help} />
-    </main>
+    </div>
   );
 }
+
+export const generateMetadata = pageTitle("領養旅程", "Adoption journey");

@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/server/db";
@@ -34,7 +35,7 @@ export default async function Applications({
         : { submittedAt: "desc" },
   });
   return (
-    <main className="flow-wrap">
+    <div className="flow-wrap">
       <h1>{t("領養申請審核", "Application review")}</h1>
       <form className="flow-panel flow-fields">
         <label>
@@ -80,6 +81,11 @@ export default async function Applications({
           {label(a.status, lang)} · {a.suitabilityScore}/100
         </article>
       ))}
-    </main>
+    </div>
   );
 }
+
+export const generateMetadata = pageTitle(
+  "領養申請管理",
+  "Adoption applications",
+);

@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { shelterLabels } from "@/features/shelter/labels";
 import Link from "next/link";
 import { staff } from "@/server/staff";
@@ -77,3 +78,5 @@ export default async function Donations({
     </section>
   );
 }
+
+export const generateMetadata = pageTitle("捐款管理", "Shelter donations");

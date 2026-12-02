@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { mergeAnonymous } from "@/server/merge";
 import { currentUser } from "@/server/session";
+import { returnPath } from "@/lib/returnPath";
 import { AuthError } from "next-auth";
 import { Prisma } from "@prisma/client";
 export async function authenticate(f: FormData) {
@@ -18,7 +19,11 @@ export async function authenticate(f: FormData) {
   try {
     await signIn("credentials", { email, password, redirect: false });
   } catch (err) {
-    if (err instanceof AuthError) redirect("/auth/login?error=1");
+    if (err instanceof AuthError)
+      redirect(
+        "/auth/login?error=1&next=" +
+          encodeURIComponent(returnPath(f.get("next"))),
+      );
     throw err;
   }
   const user = await db.user.findUniqueOrThrow({
@@ -31,6 +36,8 @@ export async function authenticate(f: FormData) {
     await mergeAnonymous(user.id, anon);
     jar.delete("paw_anon");
   }
+  const next = returnPath(f.get("next"));
+  if (next) redirect(next);
   redirect(
     user.role === "ADMIN"
       ? "/admin"
@@ -53,7 +60,10 @@ export async function register(f: FormData) {
     !allow("registration:" + r.data.email, 5) ||
     !allow("registration-total", 300)
   )
-    redirect("/auth/register?error=1");
+    redirect(
+      "/auth/register?error=1&next=" +
+        encodeURIComponent(returnPath(f.get("next"))),
+    );
   const { email, password, name } = r.data;
   try {
     await db.user.create({
@@ -72,7 +82,10 @@ export async function register(f: FormData) {
       err instanceof Prisma.PrismaClientKnownRequestError &&
       err.code === "P2002"
     )
-      redirect("/auth/register?error=1");
+      redirect(
+        "/auth/register?error=1&next=" +
+          encodeURIComponent(returnPath(f.get("next"))),
+      );
     throw err;
   }
   await authenticate(f);

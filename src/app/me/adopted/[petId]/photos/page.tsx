@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/server/db";
@@ -40,7 +41,7 @@ export default async function Album({
     },
   });
   return (
-    <main className="pm-panel">
+    <div className="pm-panel">
       <Link href={"/me/adopted/" + petId}>
         {t("返回領養旅程", "Back to adoption journey")}
       </Link>
@@ -136,6 +137,8 @@ export default async function Album({
           ))}
         </div>
       </section>
-    </main>
+    </div>
   );
 }
+
+export const generateMetadata = pageTitle("成長相簿", "Photo album");

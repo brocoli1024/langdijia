@@ -1,3 +1,5 @@
+import { pageTitle } from "@/server/pageTitle";
+import { returnPath } from "@/lib/returnPath";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { authenticate, register } from "../actions";
@@ -7,8 +9,9 @@ export default async function Account({
   searchParams,
 }: {
   params: Promise<{ mode: string }>;
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; next?: string }>;
 }) {
+  const next = returnPath((await searchParams).next);
   const mode = (await params).mode;
   if (!["register", "login"].includes(mode)) notFound();
   const create = mode === "register",
@@ -21,6 +24,7 @@ export default async function Account({
           : t("登入浪抵家", "Sign in to 浪抵家")}
       </h1>
       <form action={create ? register : authenticate}>
+        <input type="hidden" name="next" value={next} />
         {create && (
           <label>
             {t("暱稱", "Nickname")}
@@ -65,7 +69,12 @@ export default async function Account({
           {create ? t("建立帳號", "Register") : t("登入", "Sign in")}
         </button>
       </form>
-      <Link href={create ? "/auth/login" : "/auth/register"}>
+      <Link
+        href={
+          (create ? "/auth/login" : "/auth/register") +
+          (next ? "?next=" + encodeURIComponent(next) : "")
+        }
+      >
         {create
           ? t("已有帳號？登入", "Already registered? Sign in")
           : t("第一次來？建立帳號", "New here? Create account")}
@@ -85,4 +94,14 @@ export default async function Account({
       )}
     </section>
   );
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ mode: string }>;
+}) {
+  return (await params).mode === "login"
+    ? pageTitle("登入", "Sign in")()
+    : pageTitle("建立帳號", "Register")();
 }

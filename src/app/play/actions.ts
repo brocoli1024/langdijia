@@ -19,9 +19,20 @@ export async function claim(f: FormData) {
     p.petId,
     p.key,
     String(f.get("evidence") || ""),
-    Number(f.get("answer") ?? -1),
+    Number(f.get("answer") || -1),
   );
-  redirect("/play?result=" + result + "&petId=" + encodeURIComponent(p.petId));
+  redirect(
+    "/play?result=" +
+      result +
+      "&petId=" +
+      encodeURIComponent(p.petId) +
+      (p.key === "care_quiz"
+        ? "&quiz=" +
+          encodeURIComponent(String(f.get("evidence"))) +
+          "#quiz-" +
+          encodeURIComponent(String(f.get("evidence")))
+        : ""),
+  );
 }
 export async function startGame(game: string) {
   const u = await requireUser();
@@ -42,7 +53,7 @@ export async function startGame(game: string) {
 export async function abandonGame(id: string) {
   const u = await requireUser();
   await db.gameSession.updateMany({
-    where: { id, userId: u.id, endedAt: null, game: "catch" },
+    where: { id, userId: u.id, endedAt: null },
     data: { endedAt: new Date(), valid: false, verifiedScore: 0 },
   });
 }
@@ -112,6 +123,7 @@ export async function evidence(
   await db.auditLog.create({
     data: { actorId: u.id, action, entity: "Activity", entityId: id },
   });
+  return true;
 }
 export async function board(f: FormData) {
   const u = await requireUser();

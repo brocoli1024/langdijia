@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/server/session";
 import { db } from "@/server/db";
@@ -26,7 +27,7 @@ export default async function Apply({
   const lang = await formLocale();
   const en = lang === "en";
   return (
-    <main className="flow-wrap">
+    <div className="flow-wrap">
       <h1>
         {en ? "Apply to adopt " : "申請領養 "}
         {pet.name}
@@ -48,6 +49,8 @@ export default async function Apply({
           {en ? "View your applications" : "查看我的申請"}
         </Link>
       )}
-    </main>
+    </div>
   );
 }
+
+export const generateMetadata = pageTitle("領養申請", "Apply to adopt");

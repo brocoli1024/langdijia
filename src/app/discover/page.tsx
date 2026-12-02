@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { cookies } from "next/headers";
 import { db } from "@/server/db";
 import { swipeText } from "@/features/swipe/messages";
@@ -17,3 +18,5 @@ export default async function Page() {
     </section>
   );
 }
+
+export const generateMetadata = pageTitle("認識毛孩", "Discover pets");

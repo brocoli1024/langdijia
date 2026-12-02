@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { Wizard } from "@/features/forms/Wizard";
 import { formLocale } from "@/features/forms/locale";
 import { requireUser } from "@/server/session";
@@ -10,7 +11,7 @@ export default async function Match() {
     orderBy: { version: "desc" },
   });
   return (
-    <main className="flow-wrap">
+    <div className="flow-wrap">
       <h1>{lang === "en" ? "Lifestyle matching" : "生活習慣配對"}</h1>
       <p>
         {lang === "en"
@@ -18,7 +19,8 @@ export default async function Match() {
           : "請回答五題標示「必填」的問題，讓我們依你的作息、空間與照護條件配對。其他題目可依意願填寫。"}
       </p>
       <Wizard lang={lang} initial={prev ? JSON.parse(prev.answers) : {}} />
-    </main>
+    </div>
   );
 }
 
+export const generateMetadata = pageTitle("生活配對", "Lifestyle match");

@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { shelterLabels } from "@/features/shelter/labels";
 import quiz from "../../../messages/quiz.en.json";
 import play from "../../../messages/play.en.json";
@@ -130,3 +131,5 @@ export default async function Admin() {
     </section>
   );
 }
+
+export const generateMetadata = pageTitle("管理後台", "Administration");

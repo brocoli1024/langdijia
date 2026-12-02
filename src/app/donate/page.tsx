@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { DonationTarget } from "@/components/DonationTarget";
 import { currentUser } from "@/server/session";
 import { db } from "@/server/db";
@@ -128,3 +129,5 @@ export default async function Donate({
     </section>
   );
 }
+
+export const generateMetadata = pageTitle("捐款支持", "Donate");

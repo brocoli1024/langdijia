@@ -23,6 +23,7 @@
   "reward": "Earn virtual kibble points for {pet}",
   "return": "Back to tasks",
   "exitGame": "Exit game",
+  "pairs": "Pairs matched",
   "exitHint": "Leaving early earns no kibble points.",
   "exitError": "Play has stopped. Return to the kibble tasks.",
   "catchRules": "Move with the arrow keys or lane buttons. Catch kibble 🦴. Each grape 🍇, onion 🧅 or chocolate 🍫 costs two seconds.",

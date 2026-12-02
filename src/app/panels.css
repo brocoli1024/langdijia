@@ -222,3 +222,26 @@
   font-size: 1rem;
   font-weight: bold;
 }
+
+.task-feedback {
+  margin-block: 1.25rem;
+  padding: 1rem 1.25rem;
+  background: #e8eee1;
+  color: #234637;
+  border-radius: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.task-feedback p {
+  margin-block: 0.5rem;
+}
+.task-feedback progress {
+  width: 100%;
+  accent-color: #285641;
+}
+.task-feedback .primary {
+  margin-top: 0.75rem;
+}
+.pm-task,
+[id^="quiz-"] {
+  scroll-margin-top: 6rem;
+}

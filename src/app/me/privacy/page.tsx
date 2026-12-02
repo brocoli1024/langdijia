@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
 import { requireUser } from "@/server/session";
 import { erase } from "./actions";
@@ -56,3 +57,5 @@ export default async function PrivacyCenter({
     </section>
   );
 }
+
+export const generateMetadata = pageTitle("隱私設定", "Privacy settings");

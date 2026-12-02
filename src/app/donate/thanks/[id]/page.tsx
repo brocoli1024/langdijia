@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { db } from "@/server/db";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -37,3 +38,5 @@ export default async function Receipt({
     </section>
   );
 }
+
+export const generateMetadata = pageTitle("捐款結果", "Donation result");

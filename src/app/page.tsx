@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
 import { HomeExtras } from "../features/promo/HomeExtras";
 import Image from "next/image";
@@ -16,7 +17,7 @@ const features: [string, SiteIconName][] = [
 export default async function Home() {
   const { m } = await siteLanguage();
   return (
-    <main className="home">
+    <div className="home">
       <section className="hero container">
         <div className="hero-copy">
           <h1>
@@ -78,6 +79,8 @@ export default async function Home() {
         </div>
       </section>
       <HomeExtras />
-    </main>
+    </div>
   );
 }
+
+export const generateMetadata = pageTitle("首頁", "Home");

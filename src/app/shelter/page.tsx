@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { followupLabels } from "@/features/followups/labels";
 import { shelterLabels } from "@/features/shelter/labels";
 import { label } from "@/features/adoption/labels";
@@ -101,3 +102,5 @@ export default async function Shelter({
     </section>
   );
 }
+
+export const generateMetadata = pageTitle("收容所後台", "Shelter dashboard");

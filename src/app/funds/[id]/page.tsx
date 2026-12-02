@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { shelterLabels } from "@/features/shelter/labels";
 import { FundChart } from "@/components/FundChart";
 import { db } from "@/server/db";
@@ -42,3 +43,5 @@ export default async function Funds({
     </section>
   );
 }
+
+export const generateMetadata = pageTitle("募款專案", "Fundraiser");

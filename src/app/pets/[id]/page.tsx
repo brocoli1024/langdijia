@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { PetStories } from "@/features/photos/PhotoGallery";
 import Image from "next/image";
 import Link from "next/link";
@@ -149,7 +150,9 @@ export default async function PetPage({
           </section>
         </div>
       </div>
-      {p.status==="ADOPTED" && <PetStories petId={id}/>}
+      {p.status === "ADOPTED" && <PetStories petId={id} />}
     </div>
   );
 }
+
+export const generateMetadata = pageTitle("毛孩介紹", "Pet profile");

@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { preferenceWindows } from "@/server/personalization";
 import { cookies } from "next/headers";
 import { requireUser } from "@/server/session";
@@ -75,3 +76,5 @@ export default async function Preferences() {
     </section>
   );
 }
+
+export const generateMetadata = pageTitle("我的偏好", "Preferences");

@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { db } from "@/server/db";
@@ -34,7 +35,7 @@ export default async function Review({
   const data = open<{ answers?: Answers; supplement?: string }>(a.answers);
   const flags = JSON.parse(a.flags) as { hard?: string[]; soft?: string[] };
   return (
-    <main className="flow-wrap">
+    <div className="flow-wrap">
       <Link href="/shelter/applications">
         {t("返回申請清單", "All applications")}
       </Link>
@@ -157,6 +158,8 @@ export default async function Review({
           <button>{t("確認完成交接", "Confirm handoff")}</button>
         </form>
       )}
-    </main>
+    </div>
   );
 }
+
+export const generateMetadata = pageTitle("申請詳情", "Application details");

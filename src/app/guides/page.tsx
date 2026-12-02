@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { GuideBack } from "@/features/guides/GuideBack";
 import { GuideQA } from "@/features/guides/GuideQA";
 import Link from "next/link";
@@ -9,7 +10,7 @@ export default async function Guides() {
     guideSlugs.map((slug) => readGuide(slug, locale)),
   );
   return (
-    <main className="reading adoption-guide">
+    <div className="reading adoption-guide">
       <GuideBack fallback="/" english={locale === "en"} />
       <h1>{m.guide}</h1>
       <nav className="pm-links">
@@ -35,6 +36,8 @@ export default async function Guides() {
             </section>
           ),
       )}
-    </main>
+    </div>
   );
 }
+
+export const generateMetadata = pageTitle("領養指南", "Adoption guides");

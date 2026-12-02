@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/server/session";
@@ -28,7 +29,7 @@ export default async function Result({
   const species = (s: string) =>
     s === "CAT" ? t("貓", "cat") : t("狗", "dog");
   return (
-    <main className="flow-wrap">
+    <div className="flow-wrap">
       <h1>{t("你的配對結果", "Your matches")}</h1>
       <p>
         {t("第", "Version ")} {row.lifestyleProfile.version} ·{" "}
@@ -127,6 +128,8 @@ export default async function Result({
               )}
         </p>
       </section>
-    </main>
+    </div>
   );
 }
+
+export const generateMetadata = pageTitle("配對結果", "Match results");

@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
 import { siteLanguage } from "@/components/site-messages";
 import { getArticles } from "@/lib/aftercare/articles";
@@ -9,7 +10,7 @@ export default async function CareLibrary() {
   ]);
   const en = locale === "en";
   return (
-    <main className="reading care-reading">
+    <div className="reading care-reading">
       <Link href="/guides">
         {en ? "Back to adoption guides" : "返回領養指南"}
       </Link>
@@ -43,6 +44,8 @@ export default async function CareLibrary() {
           </ul>
         </section>
       ))}
-    </main>
+    </div>
   );
 }
+
+export const generateMetadata = pageTitle("照護知識庫", "Aftercare");

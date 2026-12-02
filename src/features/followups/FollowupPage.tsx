@@ -226,7 +226,7 @@ export async function FollowupPage({
       : null;
   const now = requestTimestamp();
   return (
-    <main className="flow-wrap followups">
+    <div className="flow-wrap followups">
       <Link href={isStaff ? "/shelter" : "/me/applications"}>
         {isStaff ? m.backStaff : m.backOwner}
       </Link>
@@ -283,6 +283,6 @@ export async function FollowupPage({
           <StaffPhotos result={photoReview} />
         </>
       )}
-    </main>
+    </div>
   );
 }

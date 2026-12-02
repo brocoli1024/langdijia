@@ -1,5 +1,8 @@
+import notes from "../../../messages/quiz-notes.json";
+import { pageTitle } from "@/server/pageTitle";
 import { playLabels } from "@/features/play/labels";
 import quiz from "../../../messages/quiz.en.json";
+import { readGuide, guideSlugs } from "@/features/guides/articles";
 import Link from "next/link";
 import { requireUser } from "@/server/session";
 import { db } from "@/server/db";
@@ -9,7 +12,12 @@ import { dailyQuestions } from "@/server/points";
 export default async function Play({
   searchParams,
 }: {
-  searchParams: Promise<{ petId?: string; result?: string }>;
+  searchParams: Promise<{
+    petId?: string;
+    result?: string;
+    quiz?: string;
+    guide?: string;
+  }>;
 }) {
   const { m, locale } = await playLabels();
   const questionText = (value: string) =>
@@ -82,6 +90,20 @@ export default async function Play({
       select: { createdAt: true, petId: true },
     }),
   ]);
+  const guideTitles = new Map(
+    await Promise.all(
+      [
+        ...new Set(
+          logs
+            .filter(
+              (l) =>
+                l.action === "read_guide" && guideSlugs.includes(l.entityId),
+            )
+            .map((l) => l.entityId),
+        ),
+      ].map(async (id) => [id, (await readGuide(id, locale))?.title] as const),
+    ),
+  );
   const suggested =
     lastLike && (!last || lastLike.createdAt > last.createdAt)
       ? lastLike.petId
@@ -185,37 +207,91 @@ export default async function Play({
                     +{task.rewardPoints} {m.points}
                   </small>
                 </h3>
+                {task.key === "read_guide" && (
+                  <Link href="/guides">
+                    {locale === "en" ? "Read a guide" : "前往閱讀領養指南"}
+                  </Link>
+                )}
                 {task.key === "care_quiz" ? (
-                  dailyQuestions(questions, day).map((question) => (
-                    <form key={question.id} action={claim}>
-                      {hidden}
-                      <input
-                        type="hidden"
-                        name="evidence"
-                        value={question.id}
-                      />
-                      <label>
-                        {questionText(question.question)}
-                        <select name="answer">
-                          {(JSON.parse(question.options) as string[]).map(
-                            (o, i) => (
-                              <option value={i} key={o}>
-                                {questionText(o)}
-                              </option>
-                            ),
+                  dailyQuestions(questions, day).map((question) =>
+                    completed.some(
+                      (c) =>
+                        c.idempotencyKey ===
+                        u.id + ":care_quiz:" + day + ":" + question.id,
+                    ) ? (
+                      <div
+                        key={question.id}
+                        id={"quiz-" + question.id}
+                        className="task-feedback"
+                      >
+                        <strong>{questionText(question.question)}</strong>
+                        <p role="status">
+                          {q.quiz === question.id && q.result
+                            ? notices[q.result]
+                            : locale === "en"
+                              ? "Answered today"
+                              : "今日已作答"}
+                        </p>
+                        <b>
+                          {locale === "en" ? "Correct answer" : "正解"} ·{" "}
+                          {questionText(
+                            JSON.parse(question.options)[question.answerIndex],
                           )}
-                        </select>
-                      </label>
-                      <button>{m.answer}</button>
-                    </form>
-                  ))
+                        </b>
+                        <p>
+                          {locale === "en" ? "Explanation" : "解析"} ·{" "}
+                          {question.explanation.replace(/。$/, "") ===
+                          JSON.parse(question.options)[question.answerIndex]
+                            ? (notes[question.topic as keyof typeof notes]?.[
+                                locale === "en" ? 1 : 0
+                              ] ?? questionText(question.explanation))
+                            : questionText(question.explanation)}
+                        </p>
+                      </div>
+                    ) : (
+                      <form
+                        id={"quiz-" + question.id}
+                        key={question.id}
+                        action={claim}
+                      >
+                        {hidden}
+                        <input
+                          type="hidden"
+                          name="evidence"
+                          value={question.id}
+                        />
+                        <label>
+                          {questionText(question.question)}
+                          <select name="answer" required defaultValue="">
+                            <option disabled value="">
+                              {locale === "en" ? "Select an answer" : "請選擇"}
+                            </option>
+                            {(JSON.parse(question.options) as string[]).map(
+                              (o, i) => (
+                                <option value={i} key={o}>
+                                  {questionText(o)}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                        </label>
+                        <button>{m.answer}</button>
+                      </form>
+                    ),
+                  )
                 ) : (
                   <form action={claim}>
                     {hidden}
                     {["share_pet", "read_guide"].includes(task.key) && (
                       <label>
                         {m.activity}
-                        <select name="evidence">
+                        <select
+                          name="evidence"
+                          defaultValue={
+                            task.key === "read_guide" ? q.guide : undefined
+                          }
+                          required
+                        >
                           {Array.from(
                             new Set(
                               logs
@@ -223,7 +299,11 @@ export default async function Play({
                                 .map((l) => l.entityId),
                             ),
                           ).map((id) => (
-                            <option key={id}>{id}</option>
+                            <option key={id} value={id}>
+                              {task.key === "read_guide"
+                                ? guideTitles.get(id) || id
+                                : id}
+                            </option>
                           ))}
                         </select>
                       </label>
@@ -278,3 +358,5 @@ export default async function Play({
     </section>
   );
 }
+
+export const generateMetadata = pageTitle("飼料任務", "Kibble tasks");

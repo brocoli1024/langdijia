@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 export function proxy(req: NextRequest) {
+  if (!req.nextUrl.pathname.startsWith("/api/")) {
+    const headers = new Headers(req.headers);
+    headers.set("x-return-path", req.nextUrl.pathname + req.nextUrl.search);
+    return NextResponse.next({ request: { headers } });
+  }
   if (
     !["GET", "HEAD", "OPTIONS"].includes(req.method) &&
     req.nextUrl.pathname !== "/api/payment/webhook"
@@ -15,4 +20,16 @@ export function proxy(req: NextRequest) {
   }
   return NextResponse.next();
 }
-export const config = { matcher: "/api/:path*" };
+export const config = {
+  matcher: [
+    "/api/:path*",
+    "/play/:path*",
+    "/match/:path*",
+    "/me/:path*",
+    "/shelter/:path*",
+    "/adopt/:path*",
+    "/admin",
+    "/volunteer",
+    "/donate/:path*",
+  ],
+};

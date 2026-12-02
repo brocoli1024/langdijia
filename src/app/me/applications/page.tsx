@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { followupLabels } from "@/features/followups/labels";
 import Link from "next/link";
 import { db } from "@/server/db";
@@ -27,7 +28,7 @@ export default async function MyApplications() {
     orderBy: { createdAt: "asc" },
   });
   return (
-    <main className="flow-wrap">
+    <div className="flow-wrap">
       <h1>{t("我的領養申請", "My applications")}</h1>
       <nav className="form-links">
         <Link href="/me/followups">{followupLabels(lang).owner}</Link>
@@ -90,6 +91,8 @@ export default async function MyApplications() {
           {a.status === "REJECTED" && <Alternatives lang={lang} />}
         </article>
       ))}
-    </main>
+    </div>
   );
 }
+
+export const generateMetadata = pageTitle("我的申請", "My applications");

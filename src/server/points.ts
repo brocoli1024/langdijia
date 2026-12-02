@@ -154,7 +154,13 @@ export async function claimTask(
           day,
         );
         const q = qs.find((x) => x.id === evidence);
-        if (!q) return "incomplete";
+        if (
+          !q ||
+          !Number.isInteger(answer) ||
+          answer < 0 ||
+          answer >= JSON.parse(q.options).length
+        )
+          return "incomplete";
         ref = day + ":" + q.id;
         reward = answer === q.answerIndex ? reward : 0;
         break;

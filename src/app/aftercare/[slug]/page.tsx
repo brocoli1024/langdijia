@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { siteLanguage } from "@/components/site-messages";
@@ -17,7 +18,7 @@ export default async function CareArticle({
   const en = locale === "en",
     content = en ? article.en : article.zh;
   return (
-    <main className="reading care-reading">
+    <div className="reading care-reading">
       <Link href="/aftercare">
         {en ? "Back to the care library" : "返回照護知識庫"}
       </Link>
@@ -51,6 +52,8 @@ export default async function CareArticle({
             : "一般資訊，不能取代獸醫診斷。"}
         </p>
       </footer>
-    </main>
+    </div>
   );
 }
+
+export const generateMetadata = pageTitle("照護文章", "Aftercare article");

@@ -6,7 +6,7 @@ export async function InfoPage({ page }: { page: keyof typeof en }) {
   const { locale, m } = await siteLanguage();
   const sections = (locale === "en" ? en : zh)[page];
   return (
-    <main className="reading">
+    <div className="reading">
       {sections.map(([title, body], i) => (
         <section key={title}>
           {i === 0 ? <h1>{title}</h1> : <h2>{title}</h2>}
@@ -19,6 +19,6 @@ export async function InfoPage({ page }: { page: keyof typeof en }) {
       >
         {page === "privacy" ? m.privacy : m.primary}
       </Link>
-    </main>
+    </div>
   );
 }

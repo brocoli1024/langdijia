@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { playLabels } from "@/features/play/labels";
 import { requireUser } from "@/server/session";
 import { db } from "@/server/db";
@@ -28,4 +29,14 @@ export default async function GamePage({
       <Game m={m} game={game} petId={p.id} />
     </section>
   );
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ game: string }>;
+}) {
+  return (await params).game === "catch"
+    ? pageTitle("餐食接飯", "Food catch")()
+    : pageTitle("記憶配對", "Memory match")();
 }

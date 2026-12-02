@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/server/db";
@@ -29,3 +30,5 @@ export default async function Pay() {
     </section>
   );
 }
+
+export const generateMetadata = pageTitle("確認付款", "Payment");

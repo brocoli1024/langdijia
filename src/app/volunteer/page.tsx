@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import { db } from "@/server/db";
 import { requireUser } from "@/server/session";
 import { language } from "@/server/language";
@@ -15,7 +16,7 @@ export default async function Volunteer({
     (await searchParams).sent === "1" &&
     (await db.volunteerPledge.findFirst({ where: { userId: u.id } }));
   return (
-    <main className="flow-wrap">
+    <div className="flow-wrap">
       <h1>{t("志工與中途寄養", "Volunteer or foster")}</h1>
       <p>
         {t(
@@ -59,6 +60,8 @@ export default async function Volunteer({
         </label>
         <button>{t("送出意願", "Send pledge")}</button>
       </form>
-    </main>
+    </div>
   );
 }
+
+export const generateMetadata = pageTitle("志工服務", "Volunteer");

@@ -1,3 +1,4 @@
+import { MoreMenu } from "@/components/MoreMenu";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { NextIntlClientProvider } from "next-intl";
@@ -78,7 +79,7 @@ export default async function RootLayout({
                   </Link>
                 ))}
               </nav>
-              <details className="more-nav">
+              <MoreMenu>
                 <summary>
                   {m.resources}
                   <SiteIcon name="down" size={14} />
@@ -90,7 +91,7 @@ export default async function RootLayout({
                     </Link>
                   ))}
                 </div>
-              </details>
+              </MoreMenu>
               <div className="account-tools">
                 <LanguageSwitch locale={locale} label={m.language} />
                 <Link
@@ -106,9 +107,9 @@ export default async function RootLayout({
             </div>
           </header>
           <div className="demo-banner">{m.paymentNotice}</div>
-          <div id="main-content" tabIndex={-1}>
+          <main id="main-content" tabIndex={-1}>
             {children}
-          </div>
+          </main>
           <footer className="site-footer">
             <div className="container footer-inner">
               <div>

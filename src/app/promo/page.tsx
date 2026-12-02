@@ -51,7 +51,7 @@ export default async function PromoPage() {
     uploadDate: media?.uploadedAt,
   };
   return (
-    <main>
+    <div>
       <PromoVideo media={media} locale={locale} />
       {structured && (
         <script
@@ -61,6 +61,6 @@ export default async function PromoPage() {
           }}
         />
       )}
-    </main>
+    </div>
   );
 }

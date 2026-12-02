@@ -1,3 +1,4 @@
+import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
 import Image from "next/image";
 import { cookies } from "next/headers";
@@ -61,3 +62,5 @@ export default async function Favorites({
     </section>
   );
 }
+
+export const generateMetadata = pageTitle("我的收藏", "Favorites");

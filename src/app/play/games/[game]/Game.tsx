@@ -192,27 +192,43 @@ export function Game({
         </button>
       </div>
     );
+  const exitControls = (
+    <div className="pm-game-exit">
+      <button type="button" disabled={leaving} onClick={exitGame}>
+        {m.exitGame}
+      </button>
+      <small>{m.exitHint}</small>
+    </div>
+  );
   if (!isCatch)
     return (
-      <div className="pm-memory" data-cards={cards.length}>
-        {cards.map((v, i) => {
-          const matched = done.includes(i);
-          const visible = matched || first === i || second === i;
-          const position = m.position + " " + (i + 1);
-          return (
-            <button
-              type="button"
-              key={i}
-              aria-label={visible ? position + " · " + m.faces[v] : position}
-              data-revealed={visible}
-              disabled={matched}
-              onClick={() => void flip(i)}
-            >
-              <span aria-hidden="true">{visible ? memoryFaces[v] : "🐾"}</span>
-            </button>
-          );
-        })}
-      </div>
+      <>
+        <p role="status">
+          {m.pairs} {done.length / 2} / {cards.length / 2}
+        </p>
+        <div className="pm-memory" data-cards={cards.length}>
+          {cards.map((v, i) => {
+            const matched = done.includes(i);
+            const visible = matched || first === i || second === i;
+            const position = m.position + " " + (i + 1);
+            return (
+              <button
+                type="button"
+                key={i}
+                aria-label={visible ? position + " · " + m.faces[v] : position}
+                data-revealed={visible}
+                disabled={matched || leaving}
+                onClick={() => void flip(i)}
+              >
+                <span aria-hidden="true">
+                  {visible ? memoryFaces[v] : "🐾"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {exitControls}
+      </>
     );
   const f = food(session.seed, tick);
   return (
@@ -247,12 +263,7 @@ export function Game({
           🥣
         </div>
       </div>
-      <div className="pm-game-exit">
-        <button type="button" disabled={leaving} onClick={exitGame}>
-          {m.exitGame}
-        </button>
-        <small>{m.exitHint}</small>
-      </div>
+      {exitControls}
     </div>
   );
 }
