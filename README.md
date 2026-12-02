@@ -1,18 +1,22 @@
-# 浪抵家
+# 浪抵家（LangDiJia）
 
 台灣寵物領養互動網站。訪客可以滑卡認識貓狗，登入後能依生活習慣配對、申請領養、替毛孩的飯碗累積虛擬點數。首頁與毛孩使用原創插畫。預設所有資料和金流皆為示範。
 
 ## 本機啟動
 
-使用 Node.js 24、pnpm 11。在本資料夾執行：
+使用 Node.js 24。第一次啟動請在專案根目錄執行以下指令。
+
+**注意，只有建立示範資料時才需要執行 `db:reset`。若已有資料，請先備份並參考下方升級說明。**
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm db:reset
-pnpm dev
+npm ci --legacy-peer-deps
+npm run db:reset
+npm run dev
 ```
 
-開啟 http://localhost:3000 。第一次執行 db:reset 會從 .env.example 建立 .env，建立 SQLite 資料庫、插畫、推薦相似度和偏好索引。**db:reset 會清除設定指向的本機示範資料庫**。下次只需執行 pnpm dev。在 Windows 若套件管理器因系統符號連結權限受阻，可使用 npm ci --legacy-peer-deps、npm run db:reset、npm run dev。
+開啟 http://localhost:3000 。第一次執行 db:reset 會從 .env.example 建立 .env，建立 SQLite 資料庫、插畫、推薦相似度和偏好索引。**db:reset 會清除設定指向的本機示範資料庫**。日後啟動只需執行 `npm run dev`。
+
+若使用 pnpm 11，首次安裝請依序執行 `pnpm install --frozen-lockfile`、`pnpm db:reset`、`pnpm dev`。下方維護指令以 pnpm 為例。
 
 | 角色 | 登入信箱 | 建議體驗 |
 |---|---|---|
@@ -86,4 +90,4 @@ flowchart LR
 長時間運行的 Next.js 伺服器啟動時會掃描到期回報，之後每小時再掃描一次，每期只建立一次站內提醒。「我的」顯示近期通知。預設信件寫入本機模擬信箱。若部署在無常駐程序的環境，請設定 FOLLOWUP_SCHEDULER_ENABLED=false，使用主機排程定期執行 pnpm job:followup-reminders。
 
 ### 從先前版本升級
-在原資料庫和 .local 金鑰仍可用的專案內執行 pnpm install --frozen-lockfile 與 pnpm exec prisma migrate deploy，再執行 pnpm job:aftercare-bootstrap 以載入 FAQ 並補建照護待辦，接著重建並重啟。此 migration 保留舊資料，從已記錄的成功交接補建追蹤。DB 檔名、Cookie 與儲存位置沿用舊設定。db:reset 僅供重建示範環境時使用。
+在原資料庫和 .local 金鑰仍可用的專案內執行 pnpm ci --legacy-peer-deps 與 pnpm exec prisma migrate deploy，再執行 pnpm job:aftercare-bootstrap 以載入 FAQ 並補建照護待辦，接著重建並重啟。此 migration 保留舊資料，從已記錄的成功交接補建追蹤。DB 檔名、Cookie 與儲存位置沿用舊設定。db:reset 僅供重建示範環境時使用。
