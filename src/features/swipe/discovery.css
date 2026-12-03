@@ -286,3 +286,35 @@
 .gesture-label[data-action="SUPERLIKE"] {
   background: #574184;
 }
+
+.deck-layout .session-note,
+.deck-layout .saved-options {
+  grid-column: 1 / -1;
+  color: var(--quiet);
+}
+.deck-layout .session-note {
+  display: block;
+  margin-top: 0.5rem;
+}
+.deck-layout .saved-options {
+  margin-top: 1.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+.deck-layout .saved-options h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.saved-options a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.swipe-instructions {
+  color: var(--quiet);
+  font-size: 0.875rem;
+  margin: 0.5rem 0;
+}

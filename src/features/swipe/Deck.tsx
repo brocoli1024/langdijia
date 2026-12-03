@@ -186,8 +186,6 @@ export default function Deck({
     <div className="deck-layout">
       <aside>
         <h2>{t.filters}</h2>
-        <Link href="/adoption-preferences">{t.optionsTitle}</Link>
-        <small>{t.sessionFilters}</small>
         {(Object.keys(options) as (keyof typeof options)[]).map((k) => (
           <label key={k}>
             {t[k]}
@@ -213,7 +211,15 @@ export default function Deck({
             </select>
           </label>
         ))}
-        <p>{t.hint}</p>
+        <small className="session-note">{t.sessionFilters}</small>
+        <section className="saved-options">
+          <h2>
+            <Link href="/adoption-preferences">
+              {t.optionsTitle} <span aria-hidden="true">→</span>
+            </Link>
+          </h2>
+          <small>{t.savedOptionsHint}</small>
+        </section>
       </aside>
       <div className="deck-main">
         <nav className="pet-actions">
@@ -222,6 +228,7 @@ export default function Deck({
           </Link>
           <Link href="/me/favorites">{t.favs}</Link>
         </nav>
+        <p className="swipe-instructions">{t.hint}</p>
         {first ? (
           <>
             <div className="deck-stack" data-count={Math.min(3, cards.length)}>
