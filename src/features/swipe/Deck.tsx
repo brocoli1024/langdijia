@@ -8,6 +8,10 @@ import type { SwipeText } from "./messages";
 import FavoriteButton from "./FavoriteButton";
 
 type Action = "PASS" | "LIKE" | "SUPERLIKE";
+function direction(x: number, y: number): Action | null {
+  if (Math.abs(y) > Math.abs(x)) return y < -65 ? "SUPERLIKE" : null;
+  return Math.abs(x) > 65 ? (x > 0 ? "LIKE" : "PASS") : null;
+}
 export default function Deck({
   cities,
   t,
@@ -15,6 +19,7 @@ export default function Deck({
   cities: string[];
   t: SwipeText;
 }) {
+  const [gesture, setGesture] = useState<Action | null>(null);
   const [filter, setFilter] = useState({
       species: "",
       city: "",
@@ -200,6 +205,12 @@ export default function Deck({
         <p>{t.hint}</p>
       </aside>
       <div className="deck-main">
+        <nav className="pet-actions">
+          <Link prefetch={false} className="secondary" href="/me/likes">
+            {t.history}
+          </Link>
+          <Link href="/me/favorites">{t.favs}</Link>
+        </nav>
         {first ? (
           <>
             <div className="deck-stack" data-count={Math.min(3, cards.length)}>
@@ -207,18 +218,34 @@ export default function Deck({
                 key={first.id}
                 drag={busy ? false : true}
                 dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
-                dragElastic={reduced ? 0 : 0.15}
+                dragElastic={reduced ? 0 : 0.42}
+                dragMomentum={false}
+                dragTransition={{ bounceStiffness: 500, bounceDamping: 34 }}
+                initial={reduced ? false : { opacity: 0.7, scale: 0.985 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.15 }}
+                onDrag={(_, i) => setGesture(direction(i.offset.x, i.offset.y))}
+                onPointerCancel={() => setGesture(null)}
                 onDragEnd={(_, i) => {
-                  if (
-                    i.offset.y < -65 &&
-                    Math.abs(i.offset.y) > Math.abs(i.offset.x)
-                  )
-                    void swipe("SUPERLIKE");
-                  else if (Math.abs(i.offset.x) > 65)
-                    void swipe(i.offset.x > 0 ? "LIKE" : "PASS");
+                  setGesture(null);
+                  const action = direction(i.offset.x, i.offset.y);
+                  if (action) void swipe(action);
                 }}
               >
                 <div className="deck-portrait">
+                  {gesture && (
+                    <strong
+                      aria-hidden="true"
+                      className="gesture-label"
+                      data-action={gesture}
+                    >
+                      {gesture === "LIKE"
+                        ? t.like
+                        : gesture === "PASS"
+                          ? t.pass
+                          : t.super}
+                    </strong>
+                  )}
                   <Image
                     src={first.photos[photo % first.photos.length]}
                     alt={first.name}

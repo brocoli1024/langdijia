@@ -28,6 +28,9 @@ export default async function Favorites({
   return (
     <section className="discovery-shell">
       <h1>{t.favs}</h1>
+      <Link prefetch={false} className="secondary" href="/me/likes">
+        {t.history}
+      </Link>
       {rows.length ? (
         <div className="fav-list">
           {rows.slice(0, 18).map(({ pet }) => (

@@ -257,3 +257,32 @@
     animation: none;
   }
 }
+
+.deck-main {
+  min-width: 0;
+  overflow-x: clip;
+  padding-inline: 5px;
+}
+.deck-main > nav {
+  margin-bottom: 1rem;
+}
+.gesture-label {
+  position: absolute;
+  z-index: 2;
+  top: 1rem;
+  left: 1rem;
+  background: #21543e;
+  color: white;
+  border-radius: 12px;
+  padding: 0.45rem 1rem;
+  font-size: 1.25rem;
+  pointer-events: none;
+}
+.gesture-label[data-action="PASS"] {
+  left: auto;
+  right: 1rem;
+  background: #93401f;
+}
+.gesture-label[data-action="SUPERLIKE"] {
+  background: #574184;
+}
