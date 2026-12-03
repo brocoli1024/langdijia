@@ -78,6 +78,13 @@ test("applicant resumes a draft and supplies information before staff approval",
                     : "Demo care plan",
           );
       }
+      if (i === 8) {
+        const signature = page.locator("[name=signature]");
+        await signature.fill("Different name");
+        await page.getByRole("button", { name: "送出申請" }).click();
+        await expect(page.getByRole("status")).toContainText("電子簽名必須");
+        await signature.fill("Demo Applicant");
+      }
       if (i === 1) {
         await page
           .getByRole("button", { name: "儲存草稿", exact: true })

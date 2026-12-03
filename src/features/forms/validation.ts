@@ -46,10 +46,23 @@ export const draftSchema = z
     ),
   )
   .strict();
-export const adoptionSchema = schema(applicationGroups).refine(
-  (a) =>
-    ["adult", "housing", "updates"].every((k) => a[k] === "1") &&
-    a.signature === a.name,
+export const adoptionSchema = schema(applicationGroups).superRefine(
+  (answers, ctx) => {
+    for (const key of ["adult", "housing", "updates"]) {
+      if (answers[key] !== "1")
+        ctx.addIssue({
+          code: "custom",
+          path: [key],
+          message: "Eligibility required",
+        });
+    }
+    if (answers.signature !== answers.name)
+      ctx.addIssue({
+        code: "custom",
+        path: ["signature"],
+        message: "Signature mismatch",
+      });
+  },
 );
 export const lifestyleSchema = schema(lifestyleGroups, requiredLifestyleKeys);
 export function clean(input: Answers) {

@@ -67,6 +67,58 @@ export function Wizard({
       setScreened(true);
       return;
     }
+    if (petId) {
+      const result = adoptionSchema.safeParse(data);
+      if (!result.success) {
+        const keys = new Set(result.error.issues.map((issue) => issue.path[0]));
+        const finalStep = step === groups.length - 1;
+        const index = groups.findIndex(
+          (group, i) =>
+            (finalStep || i === step) &&
+            group.fields.some((field) => keys.has(field.key)),
+        );
+        if (index >= 0) {
+          const field = groups[index].fields.find((field) =>
+            keys.has(field.key),
+          )!;
+          const message =
+            field.key === "signature"
+              ? t(
+                  "電子簽名必須與第 3 步的姓名完全相同。",
+                  "Enter the exact name from step 3.",
+                )
+              : field.input === "tel"
+                ? t(
+                    "電話需為 6 至 24 字元，可包含數字、空格、加號、括號及連字號。",
+                    "Enter a phone number with 6–24 characters.",
+                  )
+                : field.input === "email"
+                  ? t("請確認電子郵件格式。", "Check the email address.")
+                  : t("請確認此欄位已正確填寫。", "Check this field.");
+          setStep(index);
+          setNotice(tr(field.label, lang) + " · " + message);
+          requestAnimationFrame(() => {
+            const element = form.current?.elements.namedItem(field.key);
+            if (
+              element instanceof HTMLInputElement ||
+              element instanceof HTMLTextAreaElement ||
+              element instanceof HTMLSelectElement
+            ) {
+              element.focus();
+              element.scrollIntoView({ block: "center" });
+              element.setCustomValidity(message);
+              element.reportValidity();
+              element.setCustomValidity("");
+            }
+          });
+          return;
+        }
+        if (finalStep) {
+          setNotice(t("請重新載入草稿。", "Reload the draft."));
+          return;
+        }
+      }
+    }
     if (step < groups.length - 1) {
       setStep(step + 1);
       setDirty(true);
@@ -76,15 +128,6 @@ export function Wizard({
     stopping.current = true;
     try {
       if (petId) {
-        if (!adoptionSchema.safeParse(data).success) {
-          setNotice(
-            t(
-              "請檢查必填資料、時數與簽名。",
-              "Check required answers, hours, and signature.",
-            ),
-          );
-          return;
-        }
         if (!(await save(true))) {
           setNotice(
             t(
@@ -206,7 +249,10 @@ export function Wizard({
       <h2>{tr(current.title, lang)}</h2>
       <form
         ref={form}
-        onChange={() => setDirty(true)}
+        onChange={() => {
+          setDirty(true);
+          if (petId) setNotice("");
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           void next();
@@ -227,6 +273,12 @@ export function Wizard({
                 ))}
             </dl>
           </details>
+        )}
+        {petId && step === groups.length - 1 && (
+          <p>
+            {t("請親自輸入第 3 步的姓名", "Sign using the name from step 3")}{" "}
+            <strong>{values.name}</strong>
+          </p>
         )}
         <div className="flow-fields">
           {current.fields.map((f) => (
