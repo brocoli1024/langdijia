@@ -30,9 +30,6 @@
 .album-upload fieldset label + label {
   margin-top: 0.6rem;
 }
-.album-grid a {
-  text-underline-offset: 0.2em;
-}
 .album-grid form {
   margin-top: 0.75rem;
 }

@@ -142,8 +142,7 @@
 .pet-actions > a,
 .deck-last a,
 .prefs nav button {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  font-weight: 650;
   color: var(--accent);
   padding: 8px;
 }

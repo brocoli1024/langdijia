@@ -76,15 +76,28 @@
   border-bottom: 1px solid var(--line);
 }
 .demo-counts dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(8px, 3vw, 44px);
+  width: min(100%, 28rem);
+  text-align: center;
+}
+.demo-counts dl > div {
   display: flex;
-  gap: clamp(12px, 4vw, 60px);
-  flex-wrap: wrap;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.demo-counts dd small {
+  margin-inline-start: 0.3em;
+  font-size: 14px;
+  font-weight: 500;
 }
 .demo-counts dt {
   font-size: 14px;
   color: var(--quiet);
 }
 .demo-counts dd {
+  white-space: nowrap;
   margin: 0;
   font-weight: 800;
   font-size: 25px;

@@ -100,8 +100,7 @@
 }
 .flow-actions a,
 .flow-panel a {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-weight: 650;
 }
 .flow-panel li {
   margin-block: 0.35rem;

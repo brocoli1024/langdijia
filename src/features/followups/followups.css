@@ -3,8 +3,7 @@
 }
 .followups a,
 .followup-entry a {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+  font-weight: 650;
 }
 .followup-group {
   margin-top: 2.5rem;

@@ -165,8 +165,7 @@ textarea:focus-visible {
 .more-nav a:hover,
 .locale:hover,
 .footer-inner nav a:hover {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  color: var(--accent);
 }
 .more-nav {
   position: relative;
@@ -404,8 +403,7 @@ textarea:focus-visible {
   color: var(--quiet);
 }
 .reading a {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  font-weight: 650;
   color: var(--accent);
 }
 .reading.adoption-guide a {
