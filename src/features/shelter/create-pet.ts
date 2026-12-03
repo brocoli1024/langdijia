@@ -59,6 +59,8 @@ export async function createShelterPet(
     await tx.pet.create({
       data: {
         ...fields,
+        childFit: f.get("childFit") === "on" ? true : null,
+        petFit: f.get("petFit") === "on" ? true : null,
         id,
         shelterId,
         photoUrls,

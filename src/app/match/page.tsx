@@ -3,6 +3,9 @@ import { Wizard } from "@/features/forms/Wizard";
 import { formLocale } from "@/features/forms/locale";
 import { requireUser } from "@/server/session";
 import { db } from "@/server/db";
+import { readOptions } from "@/server/adoption-options";
+import { life } from "@/lib/adoption-options";
+import Link from "next/link";
 export default async function Match() {
   const u = await requireUser();
   const lang = await formLocale();
@@ -10,6 +13,12 @@ export default async function Match() {
     where: { userId: u.id },
     orderBy: { version: "desc" },
   });
+  const o = await readOptions(u.id);
+  const shared = Object.fromEntries(
+    life
+      .filter((f) => !["activity", "companionship"].includes(f.key) && o[f.key])
+      .map((f) => [f.key, o[f.key]]),
+  );
   return (
     <div className="flow-wrap">
       <h1>{lang === "en" ? "Lifestyle matching" : "生活習慣配對"}</h1>
@@ -18,7 +27,13 @@ export default async function Match() {
           ? "Answer the five required questions so we can match a pet to your routine and home. The other questions are optional."
           : "請回答五題標示「必填」的問題，讓我們依你的作息、空間與照護條件配對。其他題目可依意願填寫。"}
       </p>
-      <Wizard lang={lang} initial={prev ? JSON.parse(prev.answers) : {}} />
+      <Link href="/adoption-preferences">
+        {lang === "en" ? "My adoption preferences" : "我的領養偏好"}
+      </Link>
+      <Wizard
+        lang={lang}
+        initial={{ ...(prev ? JSON.parse(prev.answers) : {}), ...shared }}
+      />
     </div>
   );
 }

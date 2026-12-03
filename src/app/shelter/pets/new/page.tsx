@@ -18,7 +18,7 @@ export default async function NewPet({
   searchParams: Promise<{ error?: string }>;
 }) {
   await staff();
-  const { m } = await shelterLabels();
+  const { m, locale } = await shelterLabels();
   const { error } = await searchParams;
   return (
     <section className="pm-panel">
@@ -91,6 +91,18 @@ export default async function NewPet({
         </fieldset>
         <fieldset>
           <legend>{m.health}</legend>
+          <label>
+            <input type="checkbox" name="childFit" />
+            {locale === "en"
+              ? "Assessed as suitable with young children"
+              : "已評估適合與幼兒相處"}
+          </label>
+          <label>
+            <input type="checkbox" name="petFit" />
+            {locale === "en"
+              ? "Assessed as suitable with other pets"
+              : "已評估適合與其他寵物相處"}
+          </label>
           {health.map((k) => (
             <label key={k}>
               <input type="checkbox" name={k} />

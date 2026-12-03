@@ -90,6 +90,26 @@ export default async function Shelter({
               ))}
             </select>
           </label>
+          <label>
+            <input
+              type="checkbox"
+              name="childFit"
+              defaultChecked={p.childFit === true}
+            />
+            {locale === "en"
+              ? "Assessed as suitable with young children"
+              : "已評估適合與幼兒相處"}
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              name="petFit"
+              defaultChecked={p.petFit === true}
+            />
+            {locale === "en"
+              ? "Assessed as suitable with other pets"
+              : "已評估適合與其他寵物相處"}
+          </label>
           <button>{m.save}</button>
         </form>
       ))}

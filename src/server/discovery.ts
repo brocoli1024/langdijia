@@ -4,8 +4,10 @@ import { db } from "./db";
 import { item, profile, popularity, rank } from "../lib/recommender";
 import { z } from "zod";
 import { preferenceWindows, inWindows } from "./personalization";
+import { sameCity, allowed, bonus, type Options } from "@/lib/adoption-options";
 export const filters = z.object({
   count: z.coerce.number().int().min(1).max(20).default(10),
+  sex: z.enum(["M", "F"]).optional(),
   species: z.enum(["CAT", "DOG"]).optional(),
   size: z.enum(["S", "M", "L"]).optional(),
   city: z.string().max(24).optional(),
@@ -67,7 +69,11 @@ function popularGroups() {
     };
   return cachedGroups.value;
 }
-export async function discover(who: Owner, f: z.infer<typeof filters>) {
+export async function discover(
+  who: Owner,
+  f: z.infer<typeof filters>,
+  options: Options = {},
+) {
   const [history, settings, all, groups, windows] = await Promise.all([
     db.swipeEvent.findMany({
       where: { ...who, undo: null },
@@ -91,9 +97,11 @@ export async function discover(who: Owner, f: z.infer<typeof filters>) {
     (p) =>
       p.status === "AVAILABLE" &&
       !seen.has(p.id) &&
+      allowed(p, options) &&
+      (!f.sex || f.sex === p.sex) &&
       (!f.species || f.species === p.species) &&
       (!f.size || f.size === p.size) &&
-      (!f.city || p.shelter.city === f.city) &&
+      (!f.city || sameCity(p.shelter.city, f.city)) &&
       (!f.age ||
         f.age ===
           (p.ageMonths < 6
@@ -159,6 +167,16 @@ export async function discover(who: Owner, f: z.infer<typeof filters>) {
           popular,
           f.count,
         );
+  const byId = new Map(eligible.map((p) => [p.id, p]));
+  if (Object.keys(options).length) {
+    const scores = sorted.map((r) => bonus(byId.get(r.item.id)!, options));
+    if (new Set(scores).size > 1) {
+      sorted.forEach((r, i) => {
+        r.score += scores[i];
+      });
+      sorted.sort((a, b) => b.score - a.score);
+    }
+  }
   if (sorted.length)
     await db.impression.createMany({
       data: sorted.map((r) => ({
@@ -169,7 +187,6 @@ export async function discover(who: Owner, f: z.infer<typeof filters>) {
         reasons: JSON.stringify(r.reasons),
       })),
     });
-  const byId = new Map(eligible.map((p) => [p.id, p]));
   return sorted.map((r) => {
     const p = byId.get(r.item.id)!;
     return {

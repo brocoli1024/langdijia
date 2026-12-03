@@ -8,6 +8,7 @@ datasource db {
 }
 
 model User {
+  adoptionOptions String?
   aftercareQuestions    AftercareQuestion[]
   acknowledgedFollowups AdoptionFollowup[]
   id                    String                @id @default(cuid())
@@ -61,6 +62,8 @@ model Shelter {
 }
 
 model Pet {
+  childFit Boolean?
+  petFit Boolean?
   journeys     AdoptionJourney[]
   id           String                @id @default(cuid())
   shelterId    String

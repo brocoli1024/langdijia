@@ -33,7 +33,12 @@ export async function updatePet(f: FormData) {
   await db.$transaction(async (tx) => {
     const row = await tx.pet.updateMany({
       where: { id: p.id, shelterId: u.shelterId },
-      data: { name: p.name, status: p.status },
+      data: {
+        name: p.name,
+        status: p.status,
+        childFit: f.get("childFit") === "on" ? true : null,
+        petFit: f.get("petFit") === "on" ? true : null,
+      },
     });
     if (!row.count) throw Error("找不到毛孩");
     await tx.auditLog.create({

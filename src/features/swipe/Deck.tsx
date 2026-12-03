@@ -13,19 +13,24 @@ function direction(x: number, y: number): Action | null {
   return Math.abs(x) > 65 ? (x > 0 ? "LIKE" : "PASS") : null;
 }
 export default function Deck({
+  initial,
+  lockedCity,
   cities,
   t,
 }: {
+  initial: {
+    species: string;
+    age: string;
+    size: string;
+    sex: string;
+    city: string;
+  };
+  lockedCity: boolean;
   cities: string[];
   t: SwipeText;
 }) {
   const [gesture, setGesture] = useState<Action | null>(null);
-  const [filter, setFilter] = useState({
-      species: "",
-      city: "",
-      size: "",
-      age: "",
-    }),
+  const [filter, setFilter] = useState(initial),
     [cards, setCards] = useState<Card[]>([]),
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true),
@@ -160,6 +165,10 @@ export default function Deck({
       ["CAT", t.cat],
       ["DOG", t.dog],
     ],
+    sex: [
+      ["M", t.male],
+      ["F", t.female],
+    ],
     city: cities.map((v) => [v, v]),
     size: [
       ["S", t.small],
@@ -177,12 +186,14 @@ export default function Deck({
     <div className="deck-layout">
       <aside>
         <h2>{t.filters}</h2>
+        <Link href="/adoption-preferences">{t.optionsTitle}</Link>
+        <small>{t.sessionFilters}</small>
         {(Object.keys(options) as (keyof typeof options)[]).map((k) => (
           <label key={k}>
             {t[k]}
             <select
               value={filter[k]}
-              disabled={busy}
+              disabled={busy || (k === "city" && lockedCity)}
               onChange={(e) => {
                 setFilter({ ...filter, [k]: e.target.value });
                 setCards([]);

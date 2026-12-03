@@ -6,15 +6,21 @@ import { formLocale } from "@/features/forms/locale";
 import type { Answers } from "@/features/forms/fields";
 import { rankPets } from "@/lib/matching/engine";
 import { configuredProvider, explainMatches } from "@/server/ai/matching";
+import { allowed } from "@/lib/adoption-options";
+import { readOptions } from "./adoption-options";
 export async function saveMatch(userId: string, a: Answers) {
+  const o = await readOptions(userId);
   const lang = await formLocale();
   const [pets, preferences] = await Promise.all([
-    db.pet.findMany({ where: { status: "AVAILABLE" } }),
+    db.pet.findMany({
+      include: { shelter: { select: { city: true } } },
+      where: { status: "AVAILABLE" },
+    }),
     db.preferenceProfile.findUnique({ where: { userId: userId } }),
   ]);
   const ranked = rankPets(
     a,
-    pets,
+    pets.filter((p) => allowed(p, o)),
     preferences?.personalizationEnabled ? JSON.parse(preferences.weights) : {},
     lang,
   );

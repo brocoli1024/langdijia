@@ -1,5 +1,8 @@
 {
   "heading": "遇見等家的毛孩",
+  "optionsTitle": "我的領養偏好",
+  "sex": "性別",
+  "sessionFilters": "這裡的調整只限本次探索。要修改必要條件，請點上方偏好設定。",
   "filters": "篩選條件",
   "species": "物種",
   "cat": "貓",

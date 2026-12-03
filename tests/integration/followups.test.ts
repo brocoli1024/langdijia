@@ -105,6 +105,7 @@ beforeAll(async () => {
   directory = await mkdtemp(path.resolve(".data", "followup-check-"));
   filename = path.join(directory, "test.db");
   await applyMigration("202611270001_init");
+  await applyMigration("202612030001_options");
   db = new PrismaClient({
     datasourceUrl: "file:" + filename.replaceAll("\\", "/"),
   });

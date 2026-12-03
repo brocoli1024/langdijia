@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { requireUser } from "@/server/session";
 import { db } from "@/server/db";
 import { swipeText } from "@/features/swipe/messages";
+import Link from "next/link";
 import Analysis from "@/features/swipe/Analysis";
 import "@/features/swipe/discovery.css";
 export default async function Preferences() {
@@ -56,6 +57,7 @@ export default async function Preferences() {
       <p>
         {t.history} <strong>{p?.swipeCount ?? 0}</strong> {t.unit}
       </p>
+      <Link href="/adoption-preferences">{t.optionsTitle}</Link>
       <Analysis
         t={t}
         enabled={p?.personalizationEnabled ?? true}
