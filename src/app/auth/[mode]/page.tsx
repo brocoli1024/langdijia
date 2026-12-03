@@ -79,7 +79,7 @@ export default async function Account({
           ? t("已有帳號？登入", "Already registered? Sign in")
           : t("第一次來？建立帳號", "New here? Create account")}
       </Link>
-      {!create && (
+      {!create && process.env.RENDER !== "true" && (
         <details>
           <summary>{t("試用示範帳號", "Try a demo account")}</summary>
           <p>

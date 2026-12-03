@@ -8,7 +8,9 @@ export const dynamic = "force-dynamic";
 function absoluteUrl(asset: string) {
   return new URL(
     asset,
-    process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
+    process.env.RENDER_EXTERNAL_URL ||
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      "http://localhost:3000",
   ).href;
 }
 export async function generateMetadata(): Promise<Metadata> {

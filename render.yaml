@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: langdijia
+    runtime: docker
+    region: singapore
+    plan: free
+    branch: main
+    healthCheckPath: /auth/login
+    envVars:
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: FIELD_ENCRYPTION_KEY
+        generateValue: true
+      - key: MOCK_PAYMENT_KEY
+        generateValue: true
+      - key: PAYMENT_PROVIDER
+        value: mock
+      - key: STORAGE_PROVIDER
+        value: local

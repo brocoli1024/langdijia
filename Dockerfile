@@ -5,8 +5,8 @@ COPY package*.json ./
 COPY prisma ./prisma
 RUN npm ci --legacy-peer-deps
 COPY . .
-RUN npm run db:reset && npm run build && rm -rf .local
+RUN npm run db:reset && npm run build && rm -rf .local && rm -f .env
 ENV NODE_ENV=production NEXT_PUBLIC_DEMO_MODE=true DATABASE_URL=file:./pawmatch.db
 EXPOSE 3000
-CMD ["npm","start"]
+CMD ["npm","start","--","-H","0.0.0.0"]
 

@@ -48,7 +48,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const u = await db.user.findUnique({
           where: { email: parsed.data.email },
         });
-        if (!u || !(await compare(parsed.data.password, u.passwordHash)))
+        if (
+          !u ||
+          (process.env.RENDER === "true" && u.isDemo) ||
+          !(await compare(parsed.data.password, u.passwordHash))
+        )
           return null;
         return { id: u.id, name: u.name, email: u.email };
       },

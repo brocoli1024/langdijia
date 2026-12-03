@@ -106,7 +106,16 @@ export default async function RootLayout({
               </div>
             </div>
           </header>
-          <div className="demo-banner">{m.paymentNotice}</div>
+          <div className="demo-banner">
+            {m.paymentNotice}
+            {process.env.RENDER === "true" && (
+              <div>
+                {locale === "en"
+                  ? "Temporary demo. Use fictional details, a unique test password and sample photos only. Data may reset on restart."
+                  : "限展示使用，請填虛構資料、使用專用測試密碼及範例照片。服務重啟後資料可能清除。"}
+              </div>
+            )}
+          </div>
           <main id="main-content" tabIndex={-1}>
             {children}
           </main>
