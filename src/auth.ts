@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { operation } from "@/server/log";
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
@@ -48,12 +49,23 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const u = await db.user.findUnique({
           where: { email: parsed.data.email },
         });
-        if (
-          !u ||
-          (process.env.RENDER === "true" && u.isDemo) ||
-          !(await compare(parsed.data.password, u.passwordHash))
-        )
-          return null;
+        if (!u) return null;
+        const hostedDemo = process.env.RENDER === "true" && u.isDemo;
+        if (hostedDemo && u.id === "demo-staff" && u.role === "SHELTER_STAFF") {
+          const password = process.env.DEMO_STAFF_PASSWORD;
+          const digest = (value: string) =>
+            createHash("sha256").update(value).digest();
+          if (
+            !password ||
+            !timingSafeEqual(digest(password), digest(parsed.data.password))
+          )
+            return null;
+        } else {
+          if (hostedDemo && (u.id !== "demo-adopter" || u.role !== "ADOPTER"))
+            return null;
+          if (!(await compare(parsed.data.password, u.passwordHash)))
+            return null;
+        }
         return { id: u.id, name: u.name, email: u.email };
       },
     }),

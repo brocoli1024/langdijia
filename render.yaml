@@ -17,3 +17,5 @@ services:
         value: mock
       - key: STORAGE_PROVIDER
         value: local
+      - key: DEMO_STAFF_PASSWORD
+        generateValue: true

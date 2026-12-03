@@ -79,6 +79,27 @@ export default async function Account({
           ? t("已有帳號？登入", "Already registered? Sign in")
           : t("第一次來？建立帳號", "New here? Create account")}
       </Link>
+      {!create && process.env.RENDER === "true" && (
+        <details>
+          <summary>{t("試用示範帳號", "Try a demo account")}</summary>
+          <p>
+            {t(
+              "共用領養人帳號，其他訪客也能查看資料。請只填虛構資料。",
+              "Shared adopter account. Other visitors can see its data. Use fictional details only.",
+            )}
+          </p>
+          <code>adopter@example.com</code>
+          <br />
+          <code>Passw0rd!demo</code>
+          <p>
+            {t(
+              "收容所請使用專用密碼",
+              "Shelter staff need a separate password",
+            )}{" "}
+            · staff@example.com
+          </p>
+        </details>
+      )}
       {!create && process.env.RENDER !== "true" && (
         <details>
           <summary>{t("試用示範帳號", "Try a demo account")}</summary>
