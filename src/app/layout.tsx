@@ -7,6 +7,7 @@ import { LanguageSwitch } from "../components/LanguageSwitch";
 import { SiteIcon, type SiteIconName } from "../components/SiteIcon";
 import "./globals.css";
 import "./panels.css";
+import "./journal.css";
 
 export const metadata: Metadata = {
   title: { default: "浪抵家", template: "%s | 浪抵家" },

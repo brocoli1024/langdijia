@@ -20,6 +20,9 @@ export default async function Home() {
     <div className="home">
       <section className="hero container">
         <div className="hero-copy">
+          <span className="mast" aria-hidden="true">
+            LANG DI JIA &nbsp; / &nbsp; ADOPTION JOURNAL
+          </span>
           <h1>
             {m.hero1}
             <br />
@@ -46,6 +49,25 @@ export default async function Home() {
             priority
             unoptimized
           />
+          <svg className="seal" viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="59" fill="#ff753e" />
+            <defs>
+              <path
+                id="ring"
+                d="M60 60m-43 0a43 43 0 1 1 86 0a43 43 0 1 1-86 0"
+              />
+            </defs>
+            <text>
+              <textPath href="#ring" textLength="270">
+                FIND A FRIEND • GIVE A HOME •{" "}
+              </textPath>
+            </text>
+            <path fill="currentColor" d="M32 57 60 32l28 25h-7v28H39V57z" />
+            <path
+              fill="#ff753e"
+              d="M60 76 49 65c-7-9 5-16 11-8 7-8 18-1 11 8z"
+            />
+          </svg>
           <figcaption>
             <SiteIcon name="paw" size={13} />
             {m.caption}
