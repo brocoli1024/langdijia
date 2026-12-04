@@ -8,6 +8,8 @@ import { SiteIcon, type SiteIconName } from "../components/SiteIcon";
 import "./globals.css";
 import "./panels.css";
 import "./journal.css";
+import "./world.css";
+import { Chapter } from "../components/Chapter";
 
 export const metadata: Metadata = {
   title: { default: "浪抵家", template: "%s | 浪抵家" },
@@ -118,6 +120,7 @@ export default async function RootLayout({
             )}
           </div>
           <main id="main-content" tabIndex={-1}>
+            <Chapter english={locale === "en"} />
             {children}
           </main>
           <footer className="site-footer">
