@@ -1,4 +1,5 @@
 "use client";
+import { providerTypes } from "@/lib/provider";
 import { useState, useRef, useEffect, useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -19,6 +20,7 @@ export default function Deck({
   t,
 }: {
   initial: {
+    providerType: string;
     species: string;
     age: string;
     size: string;
@@ -161,6 +163,7 @@ export default function Deck({
     }
   }
   const options = {
+    providerType: providerTypes.map((k) => [k, t.providers[k]]),
     species: [
       ["CAT", t.cat],
       ["DOG", t.dog],

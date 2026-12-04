@@ -1,4 +1,5 @@
 "use server";
+import { providerTypes } from "@/lib/provider";
 import { createShelterPet } from "@/features/shelter/create-pet";
 import { storage } from "@/server/adoption/attachments";
 import { reallocatePetGifts } from "@/server/reallocate-pet-gifts";
@@ -20,6 +21,7 @@ export async function updatePet(f: FormData) {
     .object({
       id: z.string().min(1),
       name: z.string().trim().min(1).max(60),
+      providerType: z.enum(providerTypes).optional(),
       status: z.enum([
         "AVAILABLE",
         "PENDING",
@@ -35,6 +37,7 @@ export async function updatePet(f: FormData) {
       where: { id: p.id, shelterId: u.shelterId },
       data: {
         name: p.name,
+        providerType: p.providerType,
         status: p.status,
         childFit: f.get("childFit") === "on" ? true : null,
         petFit: f.get("petFit") === "on" ? true : null,

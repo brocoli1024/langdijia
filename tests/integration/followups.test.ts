@@ -106,6 +106,7 @@ beforeAll(async () => {
   filename = path.join(directory, "test.db");
   await applyMigration("202611270001_init");
   await applyMigration("202612030001_options");
+  await applyMigration("202612040001_provider");
   db = new PrismaClient({
     datasourceUrl: "file:" + filename.replaceAll("\\", "/"),
   });

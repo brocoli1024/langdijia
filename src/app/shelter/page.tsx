@@ -1,3 +1,4 @@
+import { ProviderSelect } from "@/features/shelter/ProviderSelect";
 import { pageTitle } from "@/server/pageTitle";
 import { followupLabels } from "@/features/followups/labels";
 import { shelterLabels } from "@/features/shelter/labels";
@@ -73,6 +74,7 @@ export default async function Shelter({
             {m.name}
             <input name="name" defaultValue={p.name} required />
           </label>
+          <ProviderSelect english={locale === "en"} value={p.providerType} />
           <label>
             {m.status}
             <select name="status" defaultValue={p.status}>

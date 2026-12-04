@@ -1,3 +1,4 @@
+import { ProviderSelect } from "@/features/shelter/ProviderSelect";
 import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
 import { staff } from "@/server/staff";
@@ -27,6 +28,7 @@ export default async function NewPet({
       <p>{m.intro}</p>
       {error && <p role="alert">{m.failed}</p>}
       <form action={createPet}>
+        <ProviderSelect english={locale === "en"} />
         {(["name", "breed", "breedGroup"] as const).map((k) => (
           <label key={k}>
             {m[k]}

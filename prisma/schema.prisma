@@ -62,6 +62,7 @@ model Shelter {
 }
 
 model Pet {
+  providerType String @default("UNKNOWN")
   childFit Boolean?
   petFit Boolean?
   journeys     AdoptionJourney[]

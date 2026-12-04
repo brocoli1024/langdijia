@@ -1,3 +1,4 @@
+import { providerTypes } from "@/lib/provider";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
@@ -19,6 +20,7 @@ const name = z.string().trim().min(1).max(60);
 const trait = z.coerce.number().int().min(1).max(5);
 const schema = z.object({
   name,
+  providerType: z.enum(providerTypes).default("UNKNOWN"),
   breed: name,
   breedGroup: name,
   species: z.enum(species),

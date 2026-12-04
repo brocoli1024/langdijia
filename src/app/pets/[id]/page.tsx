@@ -1,3 +1,4 @@
+import { providerTypes } from "@/lib/provider";
 import { pageTitle } from "@/server/pageTitle";
 import { PetStories } from "@/features/photos/PhotoGallery";
 import Image from "next/image";
@@ -79,6 +80,14 @@ export default async function PetPage({
           <p>
             {p.breed} / {p.sex === "F" ? t.female : t.male} / {p.ageMonths}{" "}
             {t.months}
+          </p>
+          <p>
+            {t.providerType} ·{" "}
+            {
+              t.providers[
+                providerTypes.find((k) => k === p.providerType) ?? "UNKNOWN"
+              ]
+            }
           </p>
           <div className="pet-tags">
             {[...JSON.parse(p.coatColors), p.coatPattern, p.coatLength].map(

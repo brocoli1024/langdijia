@@ -307,9 +307,13 @@ it("creates pets only for their staff member’s shelter and rejects adopters or
   expect(
     await createShelterPet(client, { ...actor, shelterId: null }, f),
   ).toBeNull();
+  f.set("providerType", "INVALID");
+  expect(await createShelterPet(client, actor, f)).toBeNull();
+  f.set("providerType", "FOSTER");
   const id = await createShelterPet(client, actor, f);
   expect(id).toBeTruthy();
   const pet = await client.pet.findUniqueOrThrow({ where: { id: id! } });
+  expect(pet.providerType).toBe("FOSTER");
   expect(pet.shelterId).toBe("a");
   expect(JSON.parse(pet.photoUrls)).toEqual([
     "/api/pet-art/" + id + "/0",

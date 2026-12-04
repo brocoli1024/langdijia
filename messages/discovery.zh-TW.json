@@ -1,4 +1,12 @@
 {
+  "providerType": "送養者類型",
+  "providers": {
+    "UNKNOWN": "未提供",
+    "PERSON": "個人送養者",
+    "SHELTER": "收容所",
+    "FOSTER": "中途之家",
+    "RESCUER": "愛媽愛爸"
+  },
   "heading": "遇見等家的毛孩",
   "optionsTitle": "我的領養偏好",
   "sex": "性別",

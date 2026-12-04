@@ -1,4 +1,12 @@
 {
+  "providerType": "Adoption provider type",
+  "providers": {
+    "UNKNOWN": "Not provided",
+    "PERSON": "Individual",
+    "SHELTER": "Shelter",
+    "FOSTER": "Foster home",
+    "RESCUER": "Independent animal rescuer"
+  },
   "heading": "Meet your next companion",
   "optionsTitle": "My adoption preferences",
   "sex": "Sex",
