@@ -23,22 +23,24 @@ export default async function RootLayout({
 }) {
   const { m, locale } = await siteLanguage();
   const mainLinks = [
-    ["/discover", m.discover],
-    ["/match", m.match],
+    ["/adopt", locale === "en" ? "Adopt" : "我要領養"],
+    ["/rehome", locale === "en" ? "Rehome" : "我要送養"],
+
     ["/donate", m.donate],
     ["/play", m.play],
   ];
   const more = [
     ["/guides", m.guide],
-    ["/discover", m.adoption],
+    ["/discover", m.discover],
+    ["/match", m.match],
     ["/promo", m.promo],
     ["/volunteer", m.volunteer],
     ["/about", m.about],
     ["/me", m.mine],
   ];
   const bottom: [string, string, SiteIconName][] = [
-    ["/discover", m.swipe, "paw"],
-    ["/match", m.match, "match"],
+    ["/adopt", locale === "en" ? "Adopt" : "領養", "paw"],
+    ["/rehome", locale === "en" ? "Rehome" : "送養", "match"],
     ["/donate", m.donate, "heart"],
     ["/play", m.play, "play"],
     ["/me", m.mine, "user"],

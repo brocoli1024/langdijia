@@ -1,3 +1,4 @@
+import { basicFor } from "@/server/member-basic";
 import { pageTitle } from "@/server/pageTitle";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/server/session";
@@ -16,6 +17,8 @@ export default async function Apply({
   const { petId } = await params;
   const pet = await db.pet.findUnique({ where: { id: petId } });
   if (!pet) notFound();
+  const listing = await db.rehome.findUnique({ where: { petId } });
+  if (listing?.ownerId === u.id) notFound();
   const row = await db.adoptionApplication.findFirst({
     where: { userId: u.id, petId },
     orderBy: { createdAt: "desc" },
@@ -34,16 +37,29 @@ export default async function Apply({
       </h1>
       <p>
         {en
-          ? "The shelter reviews every submitted application. You can return to your draft anytime."
-          : "送出後由收容所人員審核，填寫途中可隨時儲存草稿。"}
+          ? "The shelter or listing owner reviews each application. You can return to your draft anytime."
+          : "送出後由收容所或送養人審核，填寫途中可隨時儲存草稿。"}
       </p>
       {pet.status === "AVAILABLE" && (!row || row.status === "DRAFT") ? (
-        <Wizard
-          lang={lang}
-          petId={petId}
-          initial={{ name: u.name, email: u.email, ...data.answers }}
-          start={data.step ?? 0}
-        />
+        <>
+          <p>
+            {listing &&
+              (en
+                ? "The listing owner can review your interview answers and contact details after submission."
+                : "送出後，這隻毛孩的送養人可查看你的問答與聯絡資料。")}
+          </p>
+          <Wizard
+            lang={lang}
+            petId={petId}
+            initial={{
+              name: u.name,
+              email: u.email,
+              ...(await basicFor(u.id)),
+              ...data.answers,
+            }}
+            start={data.step ?? 0}
+          />
+        </>
       ) : (
         <Link href="/me/applications">
           {en ? "View your applications" : "查看我的申請"}

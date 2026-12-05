@@ -1,0 +1,101 @@
+.placement {
+  max-width: 48rem;
+  margin: 2rem auto 5rem;
+  padding: 0 1rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.placement nav {
+  display: grid;
+  gap: 0.5rem;
+}
+.placement nav a,
+.placement article,
+.placement fieldset {
+  display: block;
+  padding: 1.2rem;
+  border: 1px solid var(--line, #bbc8c1);
+  border-radius: 1rem;
+  background: var(--panel, #fff);
+  margin: 1rem 0;
+  min-width: 0;
+}
+.placement nav a {
+  margin: 0;
+  font-weight: 700;
+}
+.placement a {
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.placement legend {
+  font-size: 1.18rem;
+  font-weight: 700;
+  padding: 0 0.35rem;
+}
+.placement label {
+  display: grid;
+  margin: 0.8rem 0;
+  gap: 0.25rem;
+}
+.placement :is(input, select, textarea) {
+  box-sizing: border-box;
+  max-width: 100%;
+  width: 100%;
+  min-width: 0;
+  padding: 0.7rem;
+  border: 1px solid #77877e;
+  border-radius: 0.65rem;
+  font: inherit;
+  background: Canvas;
+  color: CanvasText;
+}
+.placement small {
+  text-align: right;
+}
+.placement .tick {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+.placement .tick input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  accent-color: #24634c;
+}
+.placement button {
+  background: #225841;
+  color: white;
+  border: 0;
+  border-radius: 0.7rem;
+  padding: 0.85rem 1.3rem;
+  font: inherit;
+  cursor: pointer;
+}
+.placement button:disabled {
+  opacity: 0.65;
+}
+.placement :focus-visible {
+  outline: 3px solid #b76821;
+  outline-offset: 3px;
+}
+.listingDetails dd {
+  margin: 0 0 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.listingDetails dt {
+  font-weight: 700;
+}
+.listingDetails :is(img, video) {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0.5rem 0;
+}
+.placement [role="alert"] {
+  color: #a32621;
+}

@@ -67,13 +67,15 @@ export const sameCity = (a: string, b: string) =>
   a.replace("臺", "台") === b.replace("臺", "台");
 export function allowed(p: P, o: Options) {
   const age =
-    p.ageMonths < 6
-      ? "baby"
-      : p.ageMonths < 24
-        ? "young"
-        : p.ageMonths < 84
-          ? "adult"
-          : "senior";
+    p.ageMonths < 0
+      ? "unknown"
+      : p.ageMonths < 6
+        ? "baby"
+        : p.ageMonths < 24
+          ? "young"
+          : p.ageMonths < 84
+            ? "adult"
+            : "senior";
   return (
     (!o.species || o.species === p.species) &&
     (!o.sex || o.sex === p.sex) &&

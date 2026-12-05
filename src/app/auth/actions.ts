@@ -1,4 +1,6 @@
 "use server";
+import { basicSchema } from "@/lib/member-basic";
+import { seal } from "@/server/adoption/private-data";
 import { z } from "zod";
 import { hash } from "bcryptjs";
 import { signIn, signOut } from "@/auth";
@@ -47,6 +49,7 @@ export async function authenticate(f: FormData) {
   );
 }
 export async function register(f: FormData) {
+  const basic = basicSchema.safeParse(Object.fromEntries(f));
   const r = z
     .object({
       email: z.email().toLowerCase(),
@@ -56,6 +59,7 @@ export async function register(f: FormData) {
     })
     .safeParse(Object.fromEntries(f));
   if (
+    !basic.success ||
     !r.success ||
     !allow("registration:" + r.data.email, 5) ||
     !allow("registration-total", 300)
@@ -69,6 +73,7 @@ export async function register(f: FormData) {
     await db.user.create({
       data: {
         email,
+        basic: { create: { encrypted: seal(basic.data) } },
         passwordHash: await hash(password, 12),
         name,
         role: "ADOPTER",

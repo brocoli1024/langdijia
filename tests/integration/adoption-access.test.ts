@@ -333,3 +333,112 @@ it("creates pets only for their staff member’s shelter and rejects adopters or
   f.set("energy", "99");
   expect(await createShelterPet(client, actor, f)).toBeNull();
 });
+
+it("keeps member media private until an independent admin publishes once", async () => {
+  const { review, submit } = await import("@/app/rehome/actions");
+  const { GET } = await import("@/app/api/rehoming/[id]/route");
+  const sharp = (await import("sharp")).default;
+  context.actor = { id: "owner", role: "ADOPTER", shelterId: null };
+  const f = new FormData();
+  for (const [k, v] of Object.entries({
+    name: "Test cat",
+    species: "CAT",
+    chip: "known",
+    chipNumber: "123456789",
+    address: "Private address",
+    city: "Taipei",
+    phone: "00000000",
+    visit: "weekends",
+    reason: "moving",
+    intro: "Friendly",
+    consent: "on",
+  }))
+    f.set(k, v);
+  const image = await sharp({
+    create: { width: 12, height: 12, channels: 3, background: "white" },
+  })
+    .png()
+    .toBuffer();
+  f.set(
+    "photos",
+    new File([new Uint8Array(image)], "cat.png", { type: "image/png" }),
+  );
+  await expect(submit("", f)).rejects.toThrow(/NEXT_REDIRECT/);
+  const row = await client.rehome.findFirstOrThrow({
+    include: { media: true },
+  });
+  expect(row.petId).toBeNull();
+  expect(row.encrypted).not.toContain("Private address");
+  const get = () =>
+    GET(new Request("http://localhost/"), {
+      params: Promise.resolve({ id: row.media[0].id }),
+    });
+  expect((await get()).status).toBe(200);
+  const decision = new FormData();
+  decision.set("id", row.id);
+  decision.set("decision", "approve");
+  await expect(review(decision)).rejects.toThrow();
+  context.actor = null;
+  expect((await get()).status).toBe(404);
+  await client.user.create({
+    data: {
+      id: "reviewer",
+      role: "ADMIN",
+      email: "reviewer@example.org",
+      name: "Review",
+      passwordHash: "demo",
+    },
+  });
+  context.actor = { id: "reviewer", role: "ADMIN", shelterId: null };
+  await review(decision);
+  await review(decision);
+  expect(await client.pet.count({ where: { name: "Test cat" } })).toBe(1);
+  context.actor = null;
+  expect((await get()).status).toBe(200);
+  const rejected = await client.rehome.create({
+    data: { ownerId: "owner", encrypted: row.encrypted },
+  });
+  context.actor = { id: "reviewer", role: "ADMIN", shelterId: null };
+  decision.set("id", rejected.id);
+  decision.set("decision", "reject");
+  decision.set("note", "Please clarify");
+  await review(decision);
+  expect(
+    await client.rehome.findUnique({ where: { id: rejected.id } }),
+  ).toMatchObject({ status: "REJECTED", petId: null });
+  const pet = await client.pet.findFirstOrThrow({
+    where: { name: "Test cat" },
+  });
+  const applicant = await client.user.create({
+    data: {
+      name: "Applicant",
+      email: "applicant@example.org",
+      role: "ADOPTER",
+      passwordHash: "demo",
+    },
+  });
+  const application = await client.adoptionApplication.create({
+    data: { petId: pet.id, userId: applicant.id, status: "SUBMITTED" },
+  });
+  const step = new FormData();
+  step.set("id", application.id);
+  step.set("to", "IN_REVIEW");
+  context.actor = { id: applicant.id, role: "ADOPTER", shelterId: null };
+  await transitionApplication(step);
+  expect(
+    (
+      await client.adoptionApplication.findUniqueOrThrow({
+        where: { id: application.id },
+      })
+    ).status,
+  ).toBe("SUBMITTED");
+  context.actor = { id: "owner", role: "ADOPTER", shelterId: null };
+  await transitionApplication(step);
+  expect(
+    (
+      await client.adoptionApplication.findUniqueOrThrow({
+        where: { id: application.id },
+      })
+    ).status,
+  ).toBe("IN_REVIEW");
+});

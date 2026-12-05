@@ -8,6 +8,8 @@ datasource db {
 }
 
 model User {
+  basic MemberBasic?
+  listings Rehome[]
   adoptionOptions String?
   aftercareQuestions    AftercareQuestion[]
   acknowledgedFollowups AdoptionFollowup[]
@@ -62,6 +64,7 @@ model Shelter {
 }
 
 model Pet {
+  listing Rehome?
   providerType String @default("UNKNOWN")
   childFit Boolean?
   petFit Boolean?
@@ -540,4 +543,35 @@ model HelpRequest {
   createdAt      DateTime            @default(now())
 
   @@index([applicationId, createdAt])
+}
+
+model MemberBasic {
+ userId String @id
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ encrypted String
+}
+model Rehome {
+ id String @id @default(cuid())
+ ownerId String
+ owner User @relation(fields:[ownerId],references:[id])
+ encrypted String
+ status String @default("PENDING")
+ note String @default("")
+ createdAt DateTime @default(now())
+ reviewedAt DateTime?
+ reviewerId String?
+ petId String? @unique
+ pet Pet? @relation(fields:[petId],references:[id])
+ media RehomeMedia[]
+ @@index([ownerId,createdAt])
+ @@index([status,createdAt])
+}
+model RehomeMedia {
+ id String @id @default(cuid())
+ listingId String
+ listing Rehome @relation(fields:[listingId],references:[id],onDelete:Cascade)
+ mime String
+ bytes Bytes
+ position Int
+ @@unique([listingId,position])
 }

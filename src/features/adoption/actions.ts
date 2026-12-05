@@ -44,6 +44,12 @@ export async function saveApplication(
       where: { id: petId, status: "AVAILABLE" },
     });
     if (!pet) return null;
+    const listing = await tx.rehome.findUnique({ where: { petId } });
+    if (
+      listing &&
+      (listing.ownerId === user.id || listing.status !== "PUBLISHED")
+    )
+      return null;
     const draft = await tx.adoptionApplication.upsert({
       where: { id },
       update: {},
@@ -87,7 +93,7 @@ export async function saveApplication(
       select: { id: true },
     });
     return Promise.all(
-      [user, ...staff].map((u) =>
+      [user, ...staff, ...(listing ? [{ id: listing.ownerId }] : [])].map((u) =>
         notify(
           tx,
           u.id,
@@ -120,7 +126,13 @@ export async function transitionApplication(data: FormData) {
       include: { pet: true },
     });
     if (!a) return [];
-    const staff = canReview(u, a.pet.shelterId);
+    const listing = await tx.rehome.findUnique({ where: { petId: a.petId } });
+    const staff =
+      canReview(u, a.pet.shelterId) ||
+      (u.role === "ADOPTER" &&
+        listing?.status === "PUBLISHED" &&
+        listing.ownerId === u.id &&
+        a.userId !== u.id);
     const owner = a.userId === u.id;
     const actor =
       to === "WITHDRAWN" || a.status === "NEED_INFO" ? "owner" : "staff";
@@ -180,6 +192,7 @@ export async function transitionApplication(data: FormData) {
     const ids = new Set<string>();
     if (a.userId) ids.add(a.userId);
     if (actor === "owner") {
+      if (listing) ids.add(listing.ownerId);
       const staffList = await tx.user.findMany({
         where: { role: "SHELTER_STAFF", shelterId: a.pet.shelterId },
         select: { id: true },
@@ -197,12 +210,6 @@ export async function transitionApplication(data: FormData) {
       ),
     );
     if (to === "APPROVED") {
-      if (
-        await tx.adoptionApplication.findFirst({
-          where: { petId: a.petId, status: "APPROVED" },
-        })
-      )
-        return [];
       const others = await tx.adoptionApplication.findMany({
         where: {
           petId: a.petId,
@@ -227,6 +234,8 @@ export async function transitionApplication(data: FormData) {
   revalidatePath("/me/applications");
   revalidatePath("/shelter/applications");
   revalidatePath("/shelter/applications/" + id);
+  revalidatePath("/rehome");
+  revalidatePath("/rehome/applications/" + id);
 }
 export async function confirmHandoff(fd: FormData) {
   const u = await requireUser();
@@ -236,7 +245,18 @@ export async function confirmHandoff(fd: FormData) {
       where: { id },
       include: { pet: true },
     });
-    if (!a || !canReview(u, a.pet.shelterId) || a.status !== "APPROVED") return;
+    if (!a || a.status !== "APPROVED") return;
+    const listing = await tx.rehome.findUnique({ where: { petId: a.petId } });
+    if (
+      !canReview(u, a.pet.shelterId) &&
+      !(
+        u.role === "ADOPTER" &&
+        listing?.status === "PUBLISHED" &&
+        listing.ownerId === u.id &&
+        a.userId !== u.id
+      )
+    )
+      return;
     const changed = await tx.pet.updateMany({
       where: { id: a.petId, status: "PENDING" },
       data: { status: "ADOPTED" },
@@ -255,6 +275,8 @@ export async function confirmHandoff(fd: FormData) {
     }
   });
   revalidatePath("/shelter/applications/" + id);
+  revalidatePath("/rehome");
+  revalidatePath("/rehome/applications/" + id);
 }
 export async function attachPhoto(petId: string, fd: FormData) {
   const u = await requireUser();

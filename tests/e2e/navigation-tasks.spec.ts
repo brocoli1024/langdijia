@@ -1,3 +1,4 @@
+import { fillMemberBasic } from "./member-basic";
 import { test, expect } from "@playwright/test";
 
 for (const width of [390, 1280])
@@ -12,6 +13,7 @@ for (const width of [390, 1280])
       .locator("[name=email]")
       .fill("ux" + crypto.randomUUID() + "@example.com");
     await page.locator("[name=password]").fill("Demo1234!abc");
+    await fillMemberBasic(page);
     await page.locator("[name=consent]").check();
     await page.locator("form button").click();
     await expect(page).toHaveURL(/play\?petId=pet-002/);

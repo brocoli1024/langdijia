@@ -37,7 +37,15 @@ export type Ranked = {
   reasons: string[];
 };
 export const ageGroup = (m: number) =>
-  m < 6 ? "幼年" : m < 24 ? "青年" : m < 84 ? "成年" : "熟齡";
+  m < 0
+    ? "未提供"
+    : m < 6
+      ? "幼年"
+      : m < 24
+        ? "青年"
+        : m < 84
+          ? "成年"
+          : "熟齡";
 const level = (v: number) => (v < 3 ? "低" : v === 3 ? "中" : "高");
 export function item(p: PetData, now = Date.now()): Item {
   const colors: string[] = JSON.parse(p.coatColors);

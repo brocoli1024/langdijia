@@ -9,12 +9,13 @@ const config: NextConfig = {
       { pathname: "/pets/**" },
       { pathname: "/videos/**" },
       { pathname: "/api/pet-art/**" },
+      { pathname: "/api/rehoming/**" },
       { pathname: "/_next/static/**" },
     ],
   },
   experimental: {
     proxyClientMaxBodySize: "41mb",
-    serverActions: { bodySizeLimit: "5mb" },
+    serverActions: { bodySizeLimit: "40mb" },
   },
   async headers() {
     return [

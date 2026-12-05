@@ -1,3 +1,7 @@
+import { Details } from "@/app/rehome/Details";
+import "@/app/rehome/flow.css";
+import { open } from "@/server/adoption/private-data";
+import type { Data } from "@/lib/rehoming";
 import { providerTypes } from "@/lib/provider";
 import { pageTitle } from "@/server/pageTitle";
 import { PetStories } from "@/features/photos/PhotoGallery";
@@ -41,6 +45,13 @@ export default async function PetPage({
     who ? db.favorite.findFirst({ where: { ...who, petId: id } }) : null,
   ]);
   if (!p) notFound();
+  const listing = await db.rehome.findUnique({
+    where: { petId: id },
+    include: {
+      media: { select: { id: true, mime: true }, orderBy: { position: "asc" } },
+    },
+  });
+  if (listing?.status === "WITHDRAWN") notFound();
   const value = points._sum.delta ?? 0,
     raised = fund._sum.amount ?? 0,
     goal = p.fundGoal,
@@ -78,8 +89,16 @@ export default async function PetPage({
         </div>
         <div>
           <p>
-            {p.breed} / {p.sex === "F" ? t.female : t.male} / {p.ageMonths}{" "}
-            {t.months}
+            {p.breed} /{" "}
+            {p.sex === "F"
+              ? t.female
+              : p.sex === "M"
+                ? t.male
+                : t.providers.UNKNOWN}{" "}
+            /{" "}
+            {p.ageMonths < 0
+              ? t.providers.UNKNOWN
+              : p.ageMonths + " " + t.months}
           </p>
           <p>
             {t.providerType} ·{" "}
@@ -97,6 +116,14 @@ export default async function PetPage({
             )}
           </div>
           <p>{p.description}</p>
+          {listing?.status === "PUBLISHED" &&
+            ["AVAILABLE", "PENDING"].includes(p.status) && (
+              <Details
+                en={jar.get("NEXT_LOCALE")?.value === "en"}
+                a={open<Data>(listing.encrypted)}
+                media={listing.media}
+              />
+            )}
           <p>
             {t.status}　<strong>{status}</strong>
           </p>

@@ -9,7 +9,7 @@ export function returnPath(value: unknown) {
     const url = new URL(value, "https://local.invalid");
     if (
       url.origin !== "https://local.invalid" ||
-      !/^\/(play|adopt|me|shelter|admin|match|volunteer|guides|donate|aftercare)(\/|$)/.test(
+      !/^\/(play|adopt|rehome|me|shelter|admin|match|volunteer|guides|donate|aftercare)(\/|$)/.test(
         url.pathname,
       )
     )

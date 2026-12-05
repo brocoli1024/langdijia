@@ -30,6 +30,9 @@ export default async function Admin() {
     <section className="pm-panel">
       <Link href="/me">{m.back}</Link>
       <h1>{m.admin}</h1>
+      <Link href="/admin/rehoming">
+        {locale === "en" ? "Review rehoming requests" : "審核會員送養申請"}
+      </Link>
       <h2>{m.tasks}</h2>
       {tasks.map((t) => (
         <form key={t.id} action={configure} className="pm-task">

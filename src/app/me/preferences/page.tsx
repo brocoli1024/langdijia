@@ -37,6 +37,7 @@ export default async function Preferences() {
   const colors: Record<string, number> = {},
     breeds: Record<string, number> = {};
   let size = 0,
+    knownAges = 0,
     age = 0,
     energy = 0;
   for (const { pet } of history) {
@@ -44,7 +45,10 @@ export default async function Preferences() {
       colors[k] = (colors[k] ?? 0) + 1;
     breeds[pet.breed] = (breeds[pet.breed] ?? 0) + 1;
     size += { S: 1, M: 3, L: 5 }[pet.size] ?? 3;
-    age += Math.min(5, pet.ageMonths / 24);
+    if (pet.ageMonths >= 0) {
+      knownAges++;
+      age += Math.min(5, pet.ageMonths / 24);
+    }
     energy += pet.energy;
   }
   const array = (obj: Record<string, number>) =>
@@ -72,7 +76,12 @@ export default async function Preferences() {
           },
         ].map((v) => ({
           ...v,
-          value: Number((v.value / Math.max(1, history.length)).toFixed(1)),
+          value: Number(
+            (
+              v.value /
+              Math.max(1, v.name === t.age ? knownAges : history.length)
+            ).toFixed(1),
+          ),
         }))}
       />
     </section>

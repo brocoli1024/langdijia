@@ -1,3 +1,4 @@
+import { fillMemberBasic } from "./member-basic";
 import { test, expect } from "@playwright/test";
 test("guest swipes, saves a favorite and carries both into registration", async ({
   page,
@@ -21,6 +22,7 @@ test("guest swipes, saves a favorite and carries both into registration", async 
     .locator("[name=email]")
     .fill("discovery-" + Date.now() + "@example.test");
   await page.locator("[name=password]").fill("Valid-test-729!");
+  await fillMemberBasic(page);
   await page.locator("[name=consent]").check();
   await page.getByRole("button", { name: "建立帳號" }).click();
   await expect(page).toHaveURL(/\/me$/);

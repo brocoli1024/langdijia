@@ -51,8 +51,22 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         });
         if (!u) return null;
         const hostedDemo = process.env.RENDER === "true" && u.isDemo;
-        if (hostedDemo && u.id === "demo-staff" && u.role === "SHELTER_STAFF") {
-          const password = process.env.DEMO_STAFF_PASSWORD;
+        const hostedAdmin =
+          hostedDemo && u.id === "demo-admin" && u.role === "ADMIN";
+        if (
+          hostedAdmin ||
+          (hostedDemo && u.id === "demo-staff" && u.role === "SHELTER_STAFF")
+        ) {
+          const password = hostedAdmin
+            ? process.env.DEMO_ADMIN_PASSWORD
+            : process.env.DEMO_STAFF_PASSWORD;
+          if (
+            hostedAdmin &&
+            (!password ||
+              password.length < 24 ||
+              password === process.env.DEMO_STAFF_PASSWORD)
+          )
+            return null;
           const digest = (value: string) =>
             createHash("sha256").update(value).digest();
           if (

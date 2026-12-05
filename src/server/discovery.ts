@@ -1,4 +1,3 @@
-import { providerTypes } from "@/lib/provider";
 import { cookies } from "next/headers";
 import { currentUser } from "./session";
 import { db } from "./db";
@@ -7,7 +6,6 @@ import { z } from "zod";
 import { preferenceWindows, inWindows } from "./personalization";
 import { sameCity, allowed, bonus, type Options } from "@/lib/adoption-options";
 export const filters = z.object({
-  providerType: z.enum(providerTypes).optional(),
   count: z.coerce.number().int().min(1).max(20).default(10),
   sex: z.enum(["M", "F"]).optional(),
   species: z.enum(["CAT", "DOG"]).optional(),
@@ -101,19 +99,20 @@ export async function discover(
       !seen.has(p.id) &&
       allowed(p, options) &&
       (!f.sex || f.sex === p.sex) &&
-      (!f.providerType || f.providerType === p.providerType) &&
       (!f.species || f.species === p.species) &&
       (!f.size || f.size === p.size) &&
       (!f.city || sameCity(p.shelter.city, f.city)) &&
       (!f.age ||
         f.age ===
-          (p.ageMonths < 6
-            ? "baby"
-            : p.ageMonths < 24
-              ? "young"
-              : p.ageMonths < 84
-                ? "adult"
-                : "senior")),
+          (p.ageMonths < 0
+            ? "unknown"
+            : p.ageMonths < 6
+              ? "baby"
+              : p.ageMonths < 24
+                ? "young"
+                : p.ageMonths < 84
+                  ? "adult"
+                  : "senior")),
   );
   const active =
     settings?.personalizationEnabled === false
@@ -211,7 +210,7 @@ export async function discover(
       source:
         r.strategy === "explore"
           ? "explore"
-          : f.providerType || f.species || f.city || f.size || f.age
+          : f.species || f.city || f.size || f.age
             ? "filter"
             : "ranked",
     };

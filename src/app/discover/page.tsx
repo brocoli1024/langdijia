@@ -15,7 +15,6 @@ export default async function Page() {
   });
   const o = await readOptions((await currentUser())?.id);
   const initial = {
-    providerType: "",
     species: o.species || "",
     age: o.age || "",
     size: o.size || "",

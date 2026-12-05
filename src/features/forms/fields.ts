@@ -61,8 +61,26 @@ export const applicationGroups: Group[] = [
     select("updates", "願意定期回報近況", "I agree to follow-up updates"),
   ),
   group(
-    "領養前想一想",
-    "Before adopting",
+    "領養問答",
+    "Adoption interview",
+    input(
+      "motivation",
+      "為什麼想領養這隻毛孩？",
+      "Why would you like to adopt this pet?",
+      "textarea",
+    ),
+    input(
+      "behavior",
+      "若毛孩亂尿尿或破壞家具，你會如何處理？",
+      "How would you handle accidents or damaged furniture?",
+      "textarea",
+    ),
+    input(
+      "routine",
+      "你會怎麼安排每天的陪伴與照護？",
+      "How will you arrange daily care and companionship?",
+      "textarea",
+    ),
     ...(
       [
         [

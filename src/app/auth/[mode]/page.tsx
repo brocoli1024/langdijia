@@ -1,3 +1,4 @@
+import { basicFields } from "@/lib/member-basic";
 import { pageTitle } from "@/server/pageTitle";
 import { returnPath } from "@/lib/returnPath";
 import Link from "next/link";
@@ -27,13 +28,8 @@ export default async function Account({
         <input type="hidden" name="next" value={next} />
         {create && (
           <label>
-            {t("暱稱", "Nickname")}
-            <input
-              name="name"
-              maxLength={50}
-              required
-              autoComplete="nickname"
-            />
+            {t("姓名", "Name")}
+            <input name="name" maxLength={50} required autoComplete="name" />
           </label>
         )}
         <label>
@@ -50,6 +46,41 @@ export default async function Account({
             required
           />
         </label>
+        {create && (
+          <fieldset>
+            <legend>{t("基本資料", "Basic details")}</legend>
+            <p>
+              {t(
+                "資料會帶入申請表，送出前可以修改。示範網站請填虛構資料。",
+                "These details prefill your applications. Use fictional data on this demo.",
+              )}
+            </p>
+            {basicFields.map((f) => (
+              <label key={f.key}>
+                {t(...f.label)}
+                {f.values ? (
+                  <select required name={f.key} defaultValue="">
+                    <option value="">{t("請選擇", "Select")}</option>
+                    {f.values.map((v, i) => (
+                      <option key={i} value={i}>
+                        {t(...v)}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    required
+                    name={f.key}
+                    type={f.input === "textarea" ? "text" : f.input}
+                    min={f.key === "people" ? 1 : 0}
+                    max={100}
+                    maxLength={f.key === "phone" ? 24 : 120}
+                  />
+                )}
+              </label>
+            ))}
+          </fieldset>
+        )}
         {create && (
           <label>
             <input type="checkbox" name="consent" required />{" "}

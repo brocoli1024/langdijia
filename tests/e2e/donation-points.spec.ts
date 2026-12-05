@@ -1,3 +1,4 @@
+import { fillMemberBasic } from "./member-basic";
 import { test, expect } from "@playwright/test";
 test("mock pet donation produces a printable receipt and updates its allocated funds", async ({
   page,
@@ -38,6 +39,7 @@ test("registered adopter earns check-in points exactly once", async ({
     .locator("[name=email]")
     .fill("points-" + Date.now() + "@example.test");
   await page.locator("[name=password]").fill("Valid-test-729!");
+  await fillMemberBasic(page);
   await page.locator("[name=consent]").check();
   await page.getByRole("button", { name: "建立帳號" }).click();
   await expect(page).toHaveURL(/\/me$/);
