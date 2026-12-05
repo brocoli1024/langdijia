@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { MoreMenu } from "@/components/MoreMenu";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -8,13 +9,11 @@ import { SiteIcon, type SiteIconName } from "../components/SiteIcon";
 import "./globals.css";
 import "./panels.css";
 import "./journal.css";
-import "./world.css";
-import { Chapter } from "../components/Chapter";
 
 export const metadata: Metadata = {
   title: { default: "浪抵家", template: "%s | 浪抵家" },
   description: "認識正在等家的貓狗，找到與你生活步調相合的毛孩。",
-  icons: { icon: "/art/paw.svg" },
+  icons: { icon: "/art/home-mark.svg" },
 };
 
 export default async function RootLayout({
@@ -70,31 +69,25 @@ export default async function RootLayout({
                 className="brand"
                 aria-label={m.footer}
               >
-                <i>
-                  <SiteIcon name="paw" size={25} />
-                </i>
+                <Image
+                  src="/art/home-mark.svg"
+                  alt=""
+                  width={52}
+                  height={52}
+                  unoptimized
+                />
                 <span>{m.brand}</span>
               </Link>
-              <nav className="top-nav" aria-label={m.nav}>
-                {mainLinks.map(([href, label]) => (
-                  <Link prefetch={false} href={href} key={href}>
-                    {label}
-                  </Link>
-                ))}
-              </nav>
-              <MoreMenu>
-                <summary>
-                  {m.resources}
-                  <SiteIcon name="down" size={14} />
-                </summary>
-                <div>
-                  {more.map(([href, label]) => (
-                    <Link prefetch={false} key={label} href={href}>
-                      {label}
-                    </Link>
-                  ))}
-                </div>
-              </MoreMenu>
+              <div className="demo-banner">
+                {m.paymentNotice}
+                {process.env.RENDER === "true" && (
+                  <div>
+                    {locale === "en"
+                      ? "Temporary demo. Use fictional details, a unique test password and sample photos only. Data may reset on restart."
+                      : "限展示使用，請填虛構資料、使用專用測試密碼及範例照片。服務重啟後資料可能清除。"}
+                  </div>
+                )}
+              </div>
               <div className="account-tools">
                 <LanguageSwitch locale={locale} label={m.language} />
                 <Link
@@ -108,19 +101,32 @@ export default async function RootLayout({
                 </Link>
               </div>
             </div>
-          </header>
-          <div className="demo-banner">
-            {m.paymentNotice}
-            {process.env.RENDER === "true" && (
-              <div>
-                {locale === "en"
-                  ? "Temporary demo. Use fictional details, a unique test password and sample photos only. Data may reset on restart."
-                  : "限展示使用，請填虛構資料、使用專用測試密碼及範例照片。服務重啟後資料可能清除。"}
+            <div className="directory">
+              <div className="container directory-inner">
+                <nav className="top-nav" aria-label={m.nav}>
+                  {mainLinks.map(([href, label]) => (
+                    <Link prefetch={false} href={href} key={href}>
+                      {label}
+                    </Link>
+                  ))}
+                </nav>
+                <MoreMenu>
+                  <summary>
+                    {m.resources}
+                    <SiteIcon name="down" size={14} />
+                  </summary>
+                  <div>
+                    {more.map(([href, label]) => (
+                      <Link prefetch={false} key={label} href={href}>
+                        {label}
+                      </Link>
+                    ))}
+                  </div>
+                </MoreMenu>
               </div>
-            )}
-          </div>
+            </div>
+          </header>
           <main id="main-content" tabIndex={-1}>
-            <Chapter english={locale === "en"} />
             {children}
           </main>
           <footer className="site-footer">

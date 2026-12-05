@@ -217,6 +217,22 @@
   .hero-figure:hover .seal {
     rotate: 18deg;
   }
+  @supports (animation-timeline: view()) {
+    @keyframes drift {
+      from {
+        object-position: 50% 35%;
+      }
+      to {
+        object-position: 50% 65%;
+      }
+    }
+    .hero-figure > img {
+      animation: drift linear both;
+      animation-timeline: view();
+      animation-range: entry exit;
+      object-fit: cover;
+    }
+  }
 }
 main .discovery-shell h1,
 main .pet-detail h1 {
@@ -231,4 +247,141 @@ main .pet-detail h2 {
   font-size: clamp(26px, 3vw, 42px);
   letter-spacing: -0.04em;
   line-height: 1.22;
+}
+@media (prefers-reduced-motion: no-preference) and (min-width: 761px) {
+  @supports (animation-timeline: view()) {
+    .hero-figure > img {
+      height: 110%;
+      top: -5%;
+      clip-path: inset(var(--crop, 5%) 0 calc(9.091% - var(--crop, 5%)) 0);
+    }
+    @keyframes drift {
+      from {
+        transform: translateY(-3%);
+        clip-path: inset(7.545% 0 1.546% 0);
+      }
+      to {
+        transform: translateY(3%);
+        clip-path: inset(1.545% 0 7.546% 0);
+      }
+    }
+  }
+}
+/* The notice remains visible alongside the brand, separate from navigation. */
+.header-inner {
+  justify-content: space-between;
+}
+.brand img {
+  width: 52px;
+  height: auto;
+}
+.header-inner .demo-banner {
+  background: transparent;
+  color: var(--quiet);
+  max-width: 48%;
+  line-height: 1.55;
+}
+.directory {
+  background: #886009;
+  color: white;
+}
+.directory-inner,
+.directory .top-nav {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  margin-inline: auto;
+}
+.directory-inner {
+  justify-content: flex-start;
+}
+.directory .top-nav {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 550;
+}
+.directory .top-nav:before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  background: radial-gradient(circle, white 1.3px, transparent 1.7px) 0 0/6.66px
+    6.66px;
+  margin-right: 12px;
+}
+.directory .top-nav a,
+.directory summary {
+  padding: 12px 22px;
+  position: relative;
+  line-height: 1.4;
+}
+.directory .top-nav a + a:before,
+.directory summary:before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 1.15em;
+  top: 50%;
+  transform: translateY(-50%);
+  border-left: 1px solid #fff9e9;
+}
+.directory .more-nav {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 550;
+}
+.directory .more-nav > div {
+  color: var(--ink);
+}
+.directory .top-nav a:hover,
+.directory summary:hover {
+  background: #654605;
+  color: white;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.directory :is(.top-nav a, summary):focus-visible {
+  outline: 2px solid white;
+  outline-offset: -4px;
+}
+@media (max-width: 900px) {
+  .header-inner {
+    flex-wrap: wrap;
+    gap: 0 10px;
+    padding-block: 8px;
+  }
+  .header-inner .demo-banner {
+    order: 3;
+    max-width: none;
+    width: 100%;
+    padding: 3px 0 0;
+  }
+  .brand img {
+    width: 42px;
+  }
+  .directory-inner {
+    padding-inline: 6px;
+    justify-content: center;
+  }
+  .directory .top-nav:before {
+    display: none;
+  }
+  .directory .top-nav,
+  .directory .more-nav {
+    font-size: clamp(12px, 3.4vw, 15px);
+  }
+  .directory .top-nav a,
+  .directory summary {
+    padding: 14px clamp(5px, 1.6vw, 15px);
+  }
+  .directory .top-nav {
+    min-width: 0;
+  }
+  .directory .top-nav a {
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .directory summary {
+    gap: 1px;
+    white-space: nowrap;
+  }
 }

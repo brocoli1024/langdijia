@@ -15,13 +15,13 @@ const features: [string, SiteIconName][] = [
 ];
 
 export default async function Home() {
-  const { m, locale } = await siteLanguage();
+  const { m } = await siteLanguage();
   return (
     <div className="home">
       <section className="hero container">
         <div className="hero-copy">
           <span className="mast" aria-hidden="true">
-            01　 /　 ADOPTION JOURNAL
+            LANG DI JIA &nbsp; / &nbsp; ADOPTION JOURNAL
           </span>
           <h1>
             {m.hero1}
@@ -42,14 +42,10 @@ export default async function Home() {
         </div>
         <figure className="hero-figure">
           <Image
-            src="/art/hello.svg"
-            alt={
-              locale === "en"
-                ? "A smiling dog and calico cat in the afternoon sun"
-                : "午後陽光下，米克斯和三花貓靠在一起微笑"
-            }
-            width={800}
-            height={730}
+            src="/art/companions.jpg"
+            alt={m.art}
+            width={1920}
+            height={1130}
             priority
             unoptimized
           />
@@ -78,34 +74,8 @@ export default async function Home() {
           </figcaption>
         </figure>
       </section>
-      <section className="encounter container">
-        <Image
-          src="/art/companions.svg"
-          alt={m.art}
-          width={620}
-          height={400}
-          unoptimized
-        />
-        <div>
-          <span className="mast">02　 /　 LIFE TOGETHER</span>
-          <h2>
-            {locale === "en"
-              ? "What does a day together look like?"
-              : "如果一起生活，會是什麼樣子？"}
-          </h2>
-          <p>
-            {locale === "en"
-              ? "A long walk at dusk, or a quiet afternoon by the window? Start with the rhythms of your own day."
-              : "傍晚一起走很長的路，還是在窗邊安靜度過午後？從你的日常作息，找出適合一起生活的夥伴。"}
-          </p>
-          <Link className="secondary" href="/match">
-            {m.secondary} <SiteIcon name="arrow" size={18} />
-          </Link>
-        </div>
-      </section>
       <section className="features">
         <div className="container">
-          <span className="mast">03　 /　 TAKE PART</span>
           <h2>{m.featured}</h2>
           <div className="feature-grid">
             {features.map(([href, icon], i) => (
