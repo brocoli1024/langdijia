@@ -1,3 +1,5 @@
+import { accountName } from "@/lib/display";
+import { noticeBody, noticeTitle } from "@/lib/notice-display";
 import { pageTitle } from "@/server/pageTitle";
 import { db } from "@/server/db";
 import Link from "next/link";
@@ -7,6 +9,7 @@ import { logout } from "../auth/actions";
 export default async function Me() {
   const u = await requireUser(),
     t = await language();
+  const en = t("zh", "en") === "en";
   const notices = await db.notification.findMany({
     where: { userId: u.id },
     orderBy: { createdAt: "desc" },
@@ -15,7 +18,7 @@ export default async function Me() {
   });
   return (
     <section className="pm-panel">
-      <h1>{u.name}</h1>
+      <h1>{accountName(u.id, u.name, en)}</h1>
       <nav className="pm-links">
         {[
           ["preferences", "偏好分析", "Preferences"],
@@ -28,8 +31,12 @@ export default async function Me() {
             {t(zh, en)} →
           </Link>
         ))}
-        {u.role === "ADMIN" && <Link href="/admin">平台管理</Link>}
-        {u.role === "SHELTER_STAFF" && <Link href="/shelter">收容所管理</Link>}
+        {u.role === "ADMIN" && (
+          <Link href="/admin">{t("平台管理", "Platform administration")}</Link>
+        )}
+        {u.role === "SHELTER_STAFF" && (
+          <Link href="/shelter">{t("收容所管理", "Shelter dashboard")}</Link>
+        )}
       </nav>
       {notices.length > 0 && (
         <section>
@@ -41,8 +48,13 @@ export default async function Me() {
               )?.[1];
               return (
                 <li key={n.id}>
-                  <strong>{n.title}</strong>
-                  <p>{path ? n.message.replace(path, "").trim() : n.message}</p>
+                  <strong>{noticeTitle(n.title, en)}</strong>
+                  <p>
+                    {noticeBody(
+                      path ? n.message.replace(path, "").trim() : n.message,
+                      en,
+                    )}
+                  </p>
                   {path && (
                     <Link href={path}>
                       {path.includes("/photos?")

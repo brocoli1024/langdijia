@@ -1,3 +1,4 @@
+import { matchText } from "@/lib/matching/copy";
 import { z } from "zod";
 import { lifestyleGroups } from "@/features/forms/lifestyle";
 import type { Answers, Lang } from "@/features/forms/fields";
@@ -49,10 +50,10 @@ export async function explainMatches(
     provider: "rules",
     rankings: candidates.slice(0, 5),
     speciesAdvice: "",
-    overallSummary:
-      lang === "en"
-        ? "Matches reflect the care needs you can meet."
-        : "依照你能提供的空間、時間與照護條件進行配對。",
+    overallSummary: matchText(
+      "Matches reflect the care needs you can meet.",
+      lang === "en",
+    ),
   };
   if (!provider || !candidates.length) return fallback;
   const payload = JSON.stringify({
@@ -95,7 +96,9 @@ export async function explainMatches(
     }
   return fallback;
 }
-export function configuredProvider(systemPrompt = matchPrompt): AiProvider | undefined {
+export function configuredProvider(
+  systemPrompt = matchPrompt,
+): AiProvider | undefined {
   const { AI_PROVIDER, AI_ENDPOINT, AI_API_KEY, AI_MODEL } = process.env;
   if (AI_PROVIDER !== "llm" || !AI_ENDPOINT || !AI_MODEL || !AI_API_KEY) return;
   return {

@@ -1,3 +1,4 @@
+import { recordLabel } from "@/server/recordLabel";
 import { ProviderSelect } from "@/features/shelter/ProviderSelect";
 import { pageTitle } from "@/server/pageTitle";
 import { followupLabels } from "@/features/followups/labels";
@@ -13,6 +14,7 @@ export default async function Shelter({
 }: {
   searchParams: Promise<{ page?: string; created?: string }>;
 }) {
+  const localize = await recordLabel();
   const { m, locale } = await shelterLabels();
   const q = await searchParams;
   const u = await staff(),
@@ -43,7 +45,7 @@ export default async function Shelter({
         <p role="status">
           {m.published}{" "}
           <Link href={"/pets/" + created.id}>
-            {created.name} · {m.view}
+            {localize(created.name)} · {m.view}
           </Link>
         </p>
       )}
@@ -58,7 +60,7 @@ export default async function Shelter({
         apps.map((a) => (
           <p key={a.id}>
             <Link href={"/shelter/applications/" + a.id}>
-              {a.pet.name} · {label(a.status, locale)} →
+              {localize(a.pet.name)} · {label(a.status, locale)} →
             </Link>
           </p>
         ))

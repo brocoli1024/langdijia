@@ -1,3 +1,4 @@
+import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
 import { DonationTarget } from "@/components/DonationTarget";
 import { currentUser } from "@/server/session";
@@ -10,6 +11,7 @@ export default async function Donate({
 }: {
   searchParams: Promise<{ petId?: string; error?: string }>;
 }) {
+  const localize = await recordLabel();
   const [t, q, shelters, pets, wall] = await Promise.all([
     language(),
     searchParams,
@@ -61,7 +63,9 @@ export default async function Donate({
             />
             <datalist id="amounts">
               {[100, 300, 500, 1000].map((v) => (
-                <option key={v}>{v}</option>
+                <option key={v} value={v}>
+                  {v}
+                </option>
               ))}
             </datalist>
           </label>
@@ -70,7 +74,9 @@ export default async function Donate({
             <select name="purpose">
               {["不限", "飼料", "醫療", "絕育與疫苗", "住宿與日用品"].map(
                 (v) => (
-                  <option key={v}>{v}</option>
+                  <option key={v} value={v}>
+                    {localize(v)}
+                  </option>
                 ),
               )}
             </select>
@@ -113,8 +119,10 @@ export default async function Donate({
       {wall.length ? (
         wall.map((d) => (
           <p key={d.id}>
-            {d.isAnonymous ? "一位愛心人士" : d.donorName || "一位愛心人士"} ·
-            NT$ {d.amount} {d.messageApproved && !d.isAnonymous && d.message}
+            {!d.isAnonymous && d.donorName
+              ? d.donorName
+              : t("一位愛心人士", "Anonymous donor")}{" "}
+            · NT$ {d.amount} {d.messageApproved && !d.isAnonymous && d.message}
           </p>
         ))
       ) : (
@@ -123,7 +131,7 @@ export default async function Donate({
       <h2>{t("查看資金流向", "Fund transparency")}</h2>
       {shelters.map((s) => (
         <p key={s.id}>
-          <Link href={"/funds/" + s.id}>{s.name} →</Link>
+          <Link href={"/funds/" + s.id}>{localize(s.name)} →</Link>
         </p>
       ))}
     </section>

@@ -1,3 +1,4 @@
+import { display } from "@/lib/display";
 import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -53,7 +54,8 @@ export default async function Album({
         </p>
       )}
       <h1>
-        {app.journey.petName} · {t("成長相簿", "Photo album")}
+        {display(app.journey.petName, t("zh", "en") === "en")} ·{" "}
+        {t("成長相簿", "Photo album")}
       </h1>
       <h2>
         {query.followup

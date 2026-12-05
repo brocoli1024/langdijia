@@ -1,4 +1,5 @@
 "use client";
+import { display } from "@/lib/display";
 import { useState } from "react";
 type Props = {
   pets: { id: string; name: string; breed: string }[];
@@ -24,16 +25,26 @@ export function DonationTarget({
   const general = en ? "All shelters, by animal count" : "全站依動物數分配";
   const pet = pets.find((p) => "PET:" + p.id === target);
   const shelter = shelters.find((s) => "SHELTER:" + s.id === target);
+  const petLabel = (p: Props["pets"][number]) =>
+    display(p.name, en) + " · " + display(p.breed, en);
   const recipient =
     target === "GENERAL"
       ? general
       : pet
-        ? pet.name + " · " + pet.breed
-        : shelter?.name;
+        ? petLabel(pet)
+        : shelter && display(shelter.name, en);
   const list = pets.filter(
     (p) =>
       (!liked || favorites.includes(p.id)) &&
-      (p.name + p.breed)
+      (
+        p.name +
+        " " +
+        p.breed +
+        " " +
+        display(p.name, true) +
+        " " +
+        display(p.breed, true)
+      )
         .toLocaleLowerCase()
         .includes(search.trim().toLocaleLowerCase()),
   );
@@ -83,14 +94,14 @@ export function DonationTarget({
           <optgroup label={en ? "Shelters" : "收容所"}>
             {shelters.map((s) => (
               <option key={s.id} value={"SHELTER:" + s.id}>
-                {s.name}
+                {display(s.name, en)}
               </option>
             ))}
           </optgroup>
           <optgroup label={en ? "Pets" : "毛孩"}>
             {list.map((p) => (
               <option key={p.id} value={"PET:" + p.id}>
-                {p.name} · {p.breed}
+                {petLabel(p)}
               </option>
             ))}
           </optgroup>

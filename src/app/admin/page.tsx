@@ -1,3 +1,5 @@
+import { accountName } from "@/lib/display";
+import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
 import { shelterLabels } from "@/features/shelter/labels";
 import quiz from "../../../messages/quiz.en.json";
@@ -7,6 +9,7 @@ import { admin } from "@/server/staff";
 import { db } from "@/server/db";
 import { configure } from "./actions";
 export default async function Admin() {
+  const localize = await recordLabel();
   await admin();
   const { m, locale } = await shelterLabels();
   const qText = (s: string) =>
@@ -90,7 +93,7 @@ export default async function Admin() {
           <select name="id">
             {users.map((v) => (
               <option key={v.id} value={v.id}>
-                {v.name}
+                {accountName(v.id, v.name, locale === "en")}
               </option>
             ))}
           </select>
@@ -100,7 +103,7 @@ export default async function Admin() {
           <select name="shelterId">
             {shelters.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name}
+                {localize(s.name)}
               </option>
             ))}
           </select>

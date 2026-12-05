@@ -1,3 +1,4 @@
+import { display } from "@/lib/display";
 import { cache } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -84,7 +85,7 @@ export async function PetStories({ petId }: { petId?: string } = {}) {
           if (!j) return null;
           const user = p.application.user;
           const nickname = user?.nickname?.trim();
-          const display =
+          const authorName =
             nickname && !nickname.includes(user!.name.trim())
               ? nickname
               : t("領養夥伴", "Adopter");
@@ -93,11 +94,16 @@ export async function PetStories({ petId }: { petId?: string } = {}) {
               key={p.id}
               id={p.id}
               caption={p.caption}
-              alt={j.petName + t(" 的生活照", " at home")}
+              alt={
+                display(j.petName, t("zh", "en") === "en") +
+                t(" 的生活照", " at home")
+              }
             >
               <p>
-                <Link href={"/pets/" + p.application.petId}>{j.petName}</Link> ·{" "}
-                {display}
+                <Link href={"/pets/" + p.application.petId}>
+                  {display(j.petName, t("zh", "en") === "en")}
+                </Link>{" "}
+                · {authorName}
               </p>
               <small>
                 {t("領養日", "Adopted")}{" "}
@@ -170,7 +176,7 @@ export async function StaffPhotos({ result }: { result?: string } = {}) {
             requestTime() - photos[0].createdAt.getTime() >= 30 * 86400000);
         return (
           <section key={j.id}>
-            <h3>{j.petName}</h3>
+            <h3>{display(j.petName, t("zh", "en") === "en")}</h3>
             {concern && (
               <p>
                 {t(
@@ -193,7 +199,10 @@ export async function StaffPhotos({ result }: { result?: string } = {}) {
                   id={p.id}
                   key={p.id}
                   caption={p.caption}
-                  alt={j.petName + t(" 的生活照", " at home")}
+                  alt={
+                    display(j.petName, t("zh", "en") === "en") +
+                    t(" 的生活照", " at home")
+                  }
                 >
                   <p>
                     {visibilityName(p.visibility, t)} ·{" "}

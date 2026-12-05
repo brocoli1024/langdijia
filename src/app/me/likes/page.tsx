@@ -1,3 +1,4 @@
+import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
 import Image from "next/image";
@@ -12,6 +13,7 @@ export default async function Likes({
 }: {
   searchParams: Promise<{ page?: string }>;
 }) {
+  const localize = await recordLabel();
   const user = await currentUser(),
     page = Math.max(
       1,
@@ -82,12 +84,12 @@ export default async function Likes({
                   src={JSON.parse(pet.photoUrls)[0]}
                   width={256}
                   height={234}
-                  alt={pet.name}
+                  alt={localize(pet.name)}
                   unoptimized
                 />
-                <h2>{pet.name}</h2>
+                <h2>{localize(pet.name)}</h2>
               </Link>
-              <p>{pet.breed}</p>
+              <p>{localize(pet.breed)}</p>
               <FavoriteButton
                 refresh
                 initial={saved.some((row) => row.petId === pet.id)}

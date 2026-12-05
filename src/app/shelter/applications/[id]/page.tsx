@@ -1,3 +1,4 @@
+import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -23,6 +24,7 @@ export default async function Review({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const localize = await recordLabel();
   const u = await requireUser();
   const { id } = await params;
   const a = await db.adoptionApplication.findUnique({
@@ -40,7 +42,7 @@ export default async function Review({
         {t("返回申請清單", "All applications")}
       </Link>
       <h1>
-        {a.pet.name} · {label(a.status, lang)}
+        {localize(a.pet.name)} · {label(a.status, lang)}
       </h1>
       <section className="flow-panel">
         <h2>

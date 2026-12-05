@@ -1,3 +1,5 @@
+import { matchText } from "@/lib/matching/copy";
+import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -11,9 +13,11 @@ export default async function Result({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const localize = await recordLabel();
   const { id } = await params;
   const u = await requireUser();
   const t = await language();
+  const en = t("zh", "en") === "en";
   const row = await db.matchResult.findFirst({
     where: { id, userId: u.id },
     include: { lifestyleProfile: true },
@@ -37,11 +41,13 @@ export default async function Result({
           ? t("規則配對", "Rules-based matching")
           : t("AI 輔助說明", "AI-assisted explanations")}
       </p>
-      <p>{r.overallSummary}</p>
+      <p>{matchText(r.overallSummary, en)}</p>
       {top && (
         <p>
           {t("優先認識", "Consider meeting")} {top.size} ·{" "}
-          {species(top.species)}。{r.speciesAdvice}
+          {species(top.species)}
+          {en ? ". " : "。"}
+          {matchText(r.speciesAdvice, en)}
         </p>
       )}
       <p>
@@ -80,10 +86,10 @@ export default async function Result({
               </b>
             </div>
             <h2>
-              <Link href={"/pets/" + p.id}>{p.name}</Link>
+              <Link href={"/pets/" + p.id}>{localize(p.name)}</Link>
             </h2>
             <p>
-              {species(p.species)} · {p.size} · {p.breed}
+              {species(p.species)} · {p.size} · {localize(p.breed)}
             </p>
             {[
               [t("適合之處", "Strengths"), item.reasons],
@@ -95,7 +101,7 @@ export default async function Result({
                 <ul>
                   {(lines as string[]).length ? (
                     (lines as string[]).map((line) => (
-                      <li key={line}>{line}</li>
+                      <li key={line}>{matchText(line, en)}</li>
                     ))
                   ) : (
                     <li>

@@ -1,3 +1,4 @@
+import { matchText } from "./copy";
 import type { Answers, Lang } from "../../features/forms/fields";
 export interface Candidate {
   id: string;
@@ -20,7 +21,7 @@ export function rankPets(
   weights: Record<string, number> = {},
   lang: Lang = "zh-TW",
 ) {
-  const t = (z: string, e: string) => (lang === "en" ? e : z);
+  const t = (text: string) => matchText(text, lang === "en");
   const value = (key: string, neutral: number) =>
     answers[key] === undefined || answers[key] === ""
       ? neutral
@@ -41,18 +42,18 @@ export function rankPets(
       const area = value("area", 1);
       assess(
         Math.max(0, 4 - time * 1.5 - p.independence) * 6,
-        t("陪伴需求與作息接近", "Companionship fits your schedule"),
-        t("需要安排更多陪伴", "Plan more companionship"),
+        t("陪伴需求與作息接近"),
+        t("需要安排更多陪伴"),
       );
       assess(
         Math.max(0, p.energy - 1.5 - play * 1.5) * 7,
-        t("活動量相近", "Activity levels align"),
-        t("需安排更多散步與遊戲", "Allow extra walks and play"),
+        t("活動量相近"),
+        t("需安排更多散步與遊戲"),
       );
       assess(
         p.size === "L" && area === 0 ? 15 : 0,
-        t("居住空間相合", "Fits your space"),
-        t("空間較小，需規劃動線", "Plan room for movement"),
+        t("居住空間相合"),
+        t("空間較小，需規劃動線"),
       );
       const highShed = p.grooming >= 4;
       const allergy = value("allergy", 0);
@@ -66,30 +67,25 @@ export function rankPets(
               Math.max(0, 2 - value("shed", 2)) * 2 +
               (value("money", 1) === 0 ? 2 : 0)
           : 0,
-        t("日常整理負擔相合", "Grooming routine fits"),
-        allergy
-          ? t(
-              "過敏與毛髮照護需要先討論",
-              "Discuss allergies and coat care first",
-            )
-          : t("需要較頻繁的梳理", "Plan more frequent grooming"),
+        t("日常整理負擔相合"),
+        allergy ? t("過敏與毛髮照護需要先討論") : t("需要較頻繁的梳理"),
       );
       assess(
         Math.max(0, p.noise - 1 - value("noise", 2)) * 3,
-        t("聲量與生活偏好相合", "Noise level fits"),
-        t("可能較常發出聲音", "May be vocal"),
+        t("聲量與生活偏好相合"),
+        t("可能較常發出聲音"),
       );
       assess(
         (value("experience", 0) === 0
           ? Math.max(0, 3 - p.trainability) * 3
           : 0) + (p.specialNeeds && !value("skill2", 0) ? 4 : 0),
-        t("照護技能與需求相合", "Care skills align"),
-        t("請先與收容所討論照護支持", "Discuss care support with the shelter"),
+        t("照護技能與需求相合"),
+        t("請先與收容所討論照護支持"),
       );
       assess(
         (value("kids", 0) || value("other", 0)) && p.friendliness < 4 ? 9 : 0,
-        t("家庭互動需求相近", "Household fit aligns"),
-        t("建議安排家庭互動評估", "Arrange a supervised introduction"),
+        t("家庭互動需求相近"),
+        t("建議安排家庭互動評估"),
       );
       if (value("independent", 0) === 1)
         score -= Math.max(0, 4 - p.independence);
@@ -106,12 +102,7 @@ export function rankPets(
         hard,
         reasons: reasons.slice(0, 3),
         cautions: cautions.slice(0, 3),
-        firstWeekTips: [
-          t(
-            "先準備固定休息處，依照毛孩的步調認識新家。",
-            "Prepare a quiet resting place and let your companion explore at their own pace.",
-          ),
-        ],
+        firstWeekTips: [t("先準備固定休息處，依照毛孩的步調認識新家。")],
       };
     })
     .sort((a, b) => b.fitScore - a.fitScore || a.petId.localeCompare(b.petId));

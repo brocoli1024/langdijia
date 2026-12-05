@@ -1,3 +1,4 @@
+import { recordLabel } from "@/server/recordLabel";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/server/session";
@@ -17,6 +18,7 @@ export default async function Review({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const localize = await recordLabel();
   const u = await requireUser(),
     { id } = await params,
     lang = await formLocale(),
@@ -39,7 +41,7 @@ export default async function Review({
     <section className="placement">
       <Link href="/rehome">← {t("我的送養案件", "My listings")}</Link>
       <h1>
-        {a.pet.name} · {label(a.status, lang)}
+        {localize(a.pet.name)} · {label(a.status, lang)}
       </h1>
       {active && (
         <>

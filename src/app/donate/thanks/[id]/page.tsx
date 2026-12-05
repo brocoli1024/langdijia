@@ -1,3 +1,4 @@
+import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
 import { db } from "@/server/db";
 import { notFound } from "next/navigation";
@@ -8,6 +9,7 @@ export default async function Receipt({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const localize = await recordLabel();
   const t = await language(),
     d = await db.donation.findUnique({
       where: { id: (await params).id },
@@ -29,7 +31,7 @@ export default async function Receipt({
       <h2>NT$ {d.amount}</h2>
       {d.allocations.map((s) => (
         <p key={s.id}>
-          {s.shelter.name} · NT$ {s.amount}
+          {localize(s.shelter.name)} · NT$ {s.amount}
         </p>
       ))}
       <Link href={d.petId ? "/pets/" + d.petId : "/donate"}>

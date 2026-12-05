@@ -1,3 +1,4 @@
+import { display } from "@/lib/display";
 import Link from "next/link";
 import { db } from "@/server/db";
 import { currentUser } from "@/server/session";
@@ -41,7 +42,7 @@ export default async function Page() {
     age: [t.baby, t.young, t.adult, t.senior],
     size: [t.small, t.medium, t.large],
     sex: [t.male, t.female],
-    city: cities,
+    city: cities.map((v) => display(v, en)),
   };
   const checks = en
     ? [

@@ -1,3 +1,4 @@
+import { display } from "@/lib/display";
 import { JourneyHelp } from "./JourneyHelp";
 import { StaffPhotos } from "@/features/photos/PhotoGallery";
 import { cache } from "react";
@@ -18,12 +19,14 @@ type Mode = "owner" | "shelter";
 type Labels = ReturnType<typeof followupLabels>;
 
 function Report({
+  en,
   item,
   mode,
   m,
   date,
   now,
 }: {
+  en: boolean;
   item: Followup;
   mode: Mode;
   m: Labels;
@@ -44,7 +47,7 @@ function Report({
     <article className="flow-panel followup-card" aria-labelledby={titleId}>
       <header>
         <div>
-          <h3 id={titleId}>{item.petName}</h3>
+          <h3 id={titleId}>{display(item.petName, en)}</h3>
           <p>
             {item.shelterName} ·{" "}
             {m.checkin.replace("{n}", String(item.sequence))}
@@ -241,7 +244,7 @@ export async function FollowupPage({
               .map((r) => (
                 <li key={r.id} id={"pet-" + r.petId}>
                   <Link href={"/me/adopted/" + r.petId}>
-                    {r.petName} · {m.journey}
+                    {display(r.petName, locale === "en")} · {m.journey}
                   </Link>
                 </li>
               ))}
@@ -267,6 +270,7 @@ export async function FollowupPage({
               {items.map((item) => (
                 <Report
                   key={item.id}
+                  en={locale === "en"}
                   item={item}
                   mode={mode}
                   m={m}

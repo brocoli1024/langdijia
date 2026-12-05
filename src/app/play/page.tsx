@@ -1,3 +1,4 @@
+import { recordLabel } from "@/server/recordLabel";
 import notes from "../../../messages/quiz-notes.json";
 import { pageTitle } from "@/server/pageTitle";
 import { playLabels } from "@/features/play/labels";
@@ -19,6 +20,7 @@ export default async function Play({
     guide?: string;
   }>;
 }) {
+  const localize = await recordLabel();
   const { m, locale } = await playLabels();
   const questionText = (value: string) =>
     locale === "en" ? quiz[value as keyof typeof quiz] || value : value;
@@ -165,7 +167,7 @@ export default async function Play({
               )}
               {pets.map((p) => (
                 <option value={p.id} key={p.id}>
-                  {p.name}
+                  {localize(p.name)}
                 </option>
               ))}
             </select>

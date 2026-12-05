@@ -1,3 +1,4 @@
+import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -12,6 +13,7 @@ export default async function Applications({
 }: {
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
+  const localize = await recordLabel();
   const u = await requireUser();
   if (!u.shelterId || u.role !== "SHELTER_STAFF") notFound();
   const lang = await formLocale();
@@ -76,7 +78,9 @@ export default async function Applications({
       {rows.map((a) => (
         <article key={a.id} className="flow-panel">
           <h2>
-            <Link href={"/shelter/applications/" + a.id}>{a.pet.name}</Link>
+            <Link href={"/shelter/applications/" + a.id}>
+              {localize(a.pet.name)}
+            </Link>
           </h2>
           {label(a.status, lang)} · {a.suitabilityScore}/100
         </article>

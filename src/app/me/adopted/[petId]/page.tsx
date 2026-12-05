@@ -1,3 +1,4 @@
+import { display } from "@/lib/display";
 import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -40,8 +41,8 @@ export default async function Journey({
         {t("返回領養後近況", "Back to check-ins")}
       </Link>
       <h1>
-        {app.journey?.petName ?? app.pet.name} ·{" "}
-        {t("領養旅程", "Adoption journey")}
+        {display(app.journey?.petName ?? app.pet.name, t("zh", "en") === "en")}{" "}
+        · {t("領養旅程", "Adoption journey")}
       </h1>
       <nav className="pm-links">
         <Link href="#care-timeline">{t("照護時間軸", "Care timeline")}</Link>

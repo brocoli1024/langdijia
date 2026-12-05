@@ -1,3 +1,4 @@
+import { recordLabel } from "@/server/recordLabel";
 import { basicFor } from "@/server/member-basic";
 import { pageTitle } from "@/server/pageTitle";
 import { notFound } from "next/navigation";
@@ -13,6 +14,7 @@ export default async function Apply({
 }: {
   params: Promise<{ petId: string }>;
 }) {
+  const localize = await recordLabel();
   const u = await requireUser();
   const { petId } = await params;
   const pet = await db.pet.findUnique({ where: { id: petId } });
@@ -33,7 +35,7 @@ export default async function Apply({
     <div className="flow-wrap">
       <h1>
         {en ? "Apply to adopt " : "申請領養 "}
-        {pet.name}
+        {localize(pet.name)}
       </h1>
       <p>
         {en

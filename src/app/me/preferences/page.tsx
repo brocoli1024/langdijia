@@ -1,3 +1,4 @@
+import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
 import { preferenceWindows } from "@/server/personalization";
 import { cookies } from "next/headers";
@@ -8,6 +9,7 @@ import Link from "next/link";
 import Analysis from "@/features/swipe/Analysis";
 import "@/features/swipe/discovery.css";
 export default async function Preferences() {
+  const localize = await recordLabel();
   const user = await requireUser(),
     p = await db.preferenceProfile.findUnique({ where: { userId: user.id } }),
     t = swipeText((await cookies()).get("NEXT_LOCALE")?.value === "en");
@@ -54,7 +56,7 @@ export default async function Preferences() {
   const array = (obj: Record<string, number>) =>
     Object.entries(obj)
       .sort((a, b) => b[1] - a[1])
-      .map(([name, value]) => ({ name, value }));
+      .map(([name, value]) => ({ name: localize(name), value }));
   return (
     <section className="discovery-shell prefs">
       <h1>{t.prefs}</h1>

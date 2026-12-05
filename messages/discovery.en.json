@@ -1,5 +1,5 @@
 {
-  "providerType": "Adoption provider type",
+  "providerType": "Listed by",
   "providers": {
     "UNKNOWN": "Not provided",
     "PERSON": "Individual",
@@ -27,7 +27,7 @@
   "young": "Young",
   "adult": "Adult",
   "senior": "Senior",
-  "save": "Save favorite",
+  "save": "Add to favorites",
   "saved": "Saved",
   "remove": "Remove favorite",
   "like": "Like",

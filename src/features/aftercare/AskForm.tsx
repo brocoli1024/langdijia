@@ -1,4 +1,5 @@
 "use client";
+import { display } from "@/lib/display";
 import Link from "next/link";
 import { useState } from "react";
 import { isRedFlag } from "@/lib/aftercare/redflags";
@@ -96,7 +97,7 @@ export function AskForm({
                 <select name="applicationId">
                   {choices.map((p) => (
                     <option value={p.id} key={p.id}>
-                      {p.name}
+                      {display(p.name, en)}
                     </option>
                   ))}
                 </select>

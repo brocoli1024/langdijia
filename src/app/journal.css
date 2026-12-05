@@ -385,3 +385,51 @@ main .pet-detail h2 {
     white-space: nowrap;
   }
 }
+@media (max-width: 480px) {
+  .directory-inner:lang(en) {
+    padding-inline: 0;
+  }
+  .directory .top-nav:lang(en) {
+    flex: 1;
+    justify-content: space-evenly;
+  }
+  .directory .top-nav:lang(en) a,
+  .directory summary:lang(en) {
+    padding-inline: 4px;
+    font-size: clamp(12px, 3.55vw, 15px);
+  }
+  .directory .more-nav:lang(en) {
+    margin-right: 4px;
+  }
+  .hero h1:lang(en) {
+    font-size: 12vw;
+    letter-spacing: -0.045em;
+  }
+  .hero .mast:lang(en) {
+    font-size: 10px;
+    letter-spacing: 0.09em;
+  }
+}
+main :is(h1, h2, h3, .pm-links a) {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 360px) {
+  .directory-inner:lang(en) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .directory .top-nav:lang(en) {
+    display: grid;
+    grid-template-columns: 1fr 1.2fr 1.1fr 1.65fr;
+    width: 100%;
+  }
+  .directory .top-nav:lang(en) a {
+    padding-inline: 1px;
+  }
+}
+.pet-detail h1:lang(en),
+.deck-info h2:lang(en) {
+  word-break: keep-all;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}

@@ -1,3 +1,4 @@
+import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
 import { followupLabels } from "@/features/followups/labels";
 import Link from "next/link";
@@ -11,6 +12,7 @@ import { label } from "@/features/adoption/labels";
 import { allowedTransition } from "@/lib/adoption/state";
 import "@/features/forms/forms.css";
 export default async function MyApplications() {
+  const localize = await recordLabel();
   const u = await requireUser();
   const lang = await formLocale();
   const t = (z: string, e: string) => (lang === "en" ? e : z);
@@ -41,7 +43,7 @@ export default async function MyApplications() {
       )}
       {rows.map((a) => (
         <article className="flow-panel" key={a.id}>
-          <h2>{a.pet.name}</h2>
+          <h2>{localize(a.pet.name)}</h2>
           <p>{label(a.status, lang)}</p>
           <ol>
             {history

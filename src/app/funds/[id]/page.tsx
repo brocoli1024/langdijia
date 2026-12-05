@@ -1,3 +1,4 @@
+import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
 import { shelterLabels } from "@/features/shelter/labels";
 import { FundChart } from "@/components/FundChart";
@@ -8,6 +9,7 @@ export default async function Funds({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const localize = await recordLabel();
   const { m } = await shelterLabels();
   const id = (await params).id;
   const s = await db.shelter.findUnique({
@@ -19,7 +21,7 @@ export default async function Funds({
   return (
     <section className="pm-panel">
       <h1>
-        {s.name} · {m.funds}
+        {localize(s.name)} · {m.funds}
       </h1>
       <p>
         {m.demo} · {m.income} NT$ {total}
@@ -34,7 +36,7 @@ export default async function Funds({
       {s.fundUsages.length ? (
         s.fundUsages.map((row) => (
           <p key={row.id}>
-            {row.purpose} · NT$ {row.amount}
+            {localize(row.purpose)} · NT$ {row.amount}
           </p>
         ))
       ) : (

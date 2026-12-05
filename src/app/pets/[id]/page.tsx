@@ -1,3 +1,5 @@
+import { ageLabel } from "@/lib/display";
+import { recordLabel } from "@/server/recordLabel";
 import { Details } from "@/app/rehome/Details";
 import "@/app/rehome/flow.css";
 import { open } from "@/server/adoption/private-data";
@@ -20,6 +22,7 @@ export default async function PetPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const localize = await recordLabel();
   const { id } = await params,
     jar = await cookies(),
     user = await currentUser(),
@@ -66,7 +69,7 @@ export default async function PetPage({
       )[p.status] ?? p.status;
   return (
     <div className="discovery-shell">
-      <h1>{p.name}</h1>
+      <h1>{localize(p.name)}</h1>
       <div className="pet-detail">
         <div>
           <figure>
@@ -74,12 +77,13 @@ export default async function PetPage({
               priority
               unoptimized
               src={JSON.parse(p.photoUrls)[0]}
-              alt={p.name}
+              alt={localize(p.name)}
               width={512}
               height={468}
             />
             <figcaption>
-              {p.isDemo && t.demo}　{p.shelter.city} / {p.shelter.name}
+              {p.isDemo && t.demo}　{localize(p.shelter.city)} /{" "}
+              {localize(p.shelter.name)}
             </figcaption>
           </figure>
           <div className="pet-actions">
@@ -89,7 +93,7 @@ export default async function PetPage({
         </div>
         <div>
           <p>
-            {p.breed} /{" "}
+            {localize(p.breed)} /{" "}
             {p.sex === "F"
               ? t.female
               : p.sex === "M"
@@ -98,7 +102,7 @@ export default async function PetPage({
             /{" "}
             {p.ageMonths < 0
               ? t.providers.UNKNOWN
-              : p.ageMonths + " " + t.months}
+              : ageLabel(p.ageMonths, jar.get("NEXT_LOCALE")?.value === "en")}
           </p>
           <p>
             {t.providerType} ·{" "}
@@ -111,11 +115,11 @@ export default async function PetPage({
           <div className="pet-tags">
             {[...JSON.parse(p.coatColors), p.coatPattern, p.coatLength].map(
               (a, i) => (
-                <span key={i}>{a}</span>
+                <span key={i}>{localize(a)}</span>
               ),
             )}
           </div>
-          <p>{p.description}</p>
+          <p>{localize(p.description)}</p>
           {listing?.status === "PUBLISHED" &&
             ["AVAILABLE", "PENDING"].includes(p.status) && (
               <Details

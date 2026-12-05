@@ -1,4 +1,6 @@
 "use client";
+import { useLocale } from "next-intl";
+import { display, ageLabel, reasonLabel } from "@/lib/display";
 import { useState, useRef, useEffect, useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -29,6 +31,8 @@ export default function Deck({
   cities: string[];
   t: SwipeText;
 }) {
+  const en = useLocale() === "en";
+  const localize = (v: string) => display(v, en);
   const [gesture, setGesture] = useState<Action | null>(null);
   const [filter, setFilter] = useState(initial),
     [cards, setCards] = useState<Card[]>([]),
@@ -169,7 +173,7 @@ export default function Deck({
       ["M", t.male],
       ["F", t.female],
     ],
-    city: cities.map((v) => [v, v]),
+    city: cities.map((v) => [v, localize(v)]),
     size: [
       ["S", t.small],
       ["M", t.medium],
@@ -266,7 +270,7 @@ export default function Deck({
                   )}
                   <Image
                     src={first.photos[photo % first.photos.length]}
-                    alt={first.name}
+                    alt={localize(first.name)}
                     width={512}
                     height={468}
                     priority
@@ -294,11 +298,13 @@ export default function Deck({
                 </div>
                 <div className="deck-info">
                   <h2>
-                    <Link href={"/pets/" + first.id}>{first.name}</Link>
+                    <Link href={"/pets/" + first.id}>
+                      {localize(first.name)}
+                    </Link>
                   </h2>
                   <p>
                     {[
-                      first.breed,
+                      localize(first.breed),
                       first.sex === "F"
                         ? t.female
                         : first.sex === "M"
@@ -306,20 +312,22 @@ export default function Deck({
                           : t.providers.UNKNOWN,
                       first.ageMonths < 0
                         ? t.providers.UNKNOWN
-                        : first.ageMonths + " " + t.months,
+                        : ageLabel(first.ageMonths, en),
                     ].join(" / ")}
                   </p>
                   <p>
-                    {first.city}　{first.shelter}
+                    {localize(first.city)}　{localize(first.shelter)}
                   </p>
                   <div className="pet-tags">
                     {first.tags.map((v, i) => (
-                      <span key={i}>{v}</span>
+                      <span key={i}>{localize(v)}</span>
                     ))}
                   </div>
                   <p>
                     <b>{t.why}</b>　
-                    {first.reasons.map((s) => s.split("=")[1]).join("、")}
+                    {first.reasons
+                      .map((s) => reasonLabel(s, en))
+                      .join(en ? ", " : "、")}
                   </p>
                 </div>
               </motion.article>
@@ -353,7 +361,7 @@ export default function Deck({
         {last && last.action !== "PASS" && (
           <div className="deck-last" aria-live="polite">
             <p>
-              {t.liked} {last.card.name}
+              {t.liked} {localize(last.card.name)}
             </p>
             <div className="pet-actions">
               <Link href={"/pets/" + last.card.id}>{t.detail}</Link>

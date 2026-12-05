@@ -1,3 +1,4 @@
+import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
 import { shelterLabels } from "@/features/shelter/labels";
 import Link from "next/link";
@@ -9,6 +10,7 @@ export default async function Donations({
 }: {
   searchParams: Promise<{ error?: string; saved?: string }>;
 }) {
+  const localize = await recordLabel();
   const { m } = await shelterLabels();
   const u = await staff(),
     rows = await db.donationAllocation.findMany({
@@ -69,7 +71,7 @@ export default async function Donations({
       </form>
       {records.map((r) => (
         <p key={r.id}>
-          {r.purpose} · NT$ {r.amount}{" "}
+          {localize(r.purpose)} · NT$ {r.amount}{" "}
           {r.receiptKey && (
             <a href={"/shelter/donations/receipts/" + r.id}>{m.seeReceipt}</a>
           )}

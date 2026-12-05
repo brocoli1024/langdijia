@@ -318,3 +318,17 @@
   font-size: 0.875rem;
   margin: 0.5rem 0;
 }
+.deck-layout aside label {
+  min-width: 0;
+}
+.deck-layout aside select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 480px) {
+  .deck-layout aside select:lang(en) {
+    padding-inline: 6px;
+    font-size: 16px;
+  }
+}

@@ -1,7 +1,9 @@
+import { recordLabel } from "@/server/recordLabel";
 import { shelterLabels } from "@/features/shelter/labels";
 import { db } from "@/server/db";
 import { redeem } from "@/server/redemption";
 export async function ShelterBowls({ shelterId }: { shelterId: string }) {
+  const localize = await recordLabel();
   const { m } = await shelterLabels();
   const [pets, rows, flag] = await Promise.all([
     db.pet.findMany({ where: { shelterId }, select: { id: true, name: true } }),
@@ -24,7 +26,7 @@ export async function ShelterBowls({ shelterId }: { shelterId: string }) {
       {rows.length ? (
         rows.map((r) => (
           <p key={r.petId}>
-            {pets.find((p) => p.id === r.petId)?.name} ·{" "}
+            {localize(pets.find((p) => p.id === r.petId)?.name ?? "")} ·{" "}
             {Math.floor(
               (r._sum.delta || 0) /
                 (Number(process.env.KIBBLE_POINTS_PER_MEAL) || 100),
@@ -43,7 +45,7 @@ export async function ShelterBowls({ shelterId }: { shelterId: string }) {
             <select name="petId">
               {pets.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name}
+                  {localize(p.name)}
                 </option>
               ))}
             </select>

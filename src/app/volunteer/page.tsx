@@ -1,3 +1,4 @@
+import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
 import { db } from "@/server/db";
 import { requireUser } from "@/server/session";
@@ -9,6 +10,7 @@ export default async function Volunteer({
 }: {
   searchParams: Promise<{ sent?: string }>;
 }) {
+  const localize = await recordLabel();
   const u = await requireUser();
   const t = await language();
   const shelters = await db.shelter.findMany({ orderBy: { name: "asc" } });
@@ -45,7 +47,7 @@ export default async function Volunteer({
           <select name="shelterId" required>
             {shelters.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name}
+                {localize(s.name)}
               </option>
             ))}
           </select>
