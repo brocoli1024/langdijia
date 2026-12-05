@@ -60,3 +60,6 @@
 完成首頁插畫、三段敘事及七區共用設計。lint、typecheck、88 項測試通過。Chrome 檢查 17 個路徑的手機與桌面寬度，其中 6 個導向登入，尚未驗收登入後畫面。雙語首頁另測 320、390、768、1440px。未部署。
 2026-12-05 還原 63d8837 視覺，改用實拍主圖、分隔式導覽及原創品牌標誌。
 照片來源 Snapwire / Pexels https://www.pexels.com/photo/46024/ 。lint、typecheck、88 項測試通過。Chrome 檢查雙語四種寬度及 Esc 關閉選單。未部署。
+
+2026-12-05 設定 npm start 先建置再啟動，容器沿用映像內的建置結果。
+實測 npm start 完成建置後啟動，首頁 HTTP 200 並載入新版照片。lint、typecheck、88 項測試通過。Docker 啟動指令已更新，未實跑容器。

@@ -2,6 +2,10 @@
 
 台灣寵物領養互動網站。訪客可以滑卡認識貓狗，登入後能依生活習慣配對、申請領養、替毛孩的飯碗累積虛擬點數。首頁與毛孩使用原創插畫。預設所有資料和金流皆為示範。
 
+## 日常啟動
+
+完成首次設定後，在專案根目錄執行 `npm start`。每次都會先建置本機已儲存的程式碼，成功後啟動 http://localhost:3000 。若已在執行，先按 Ctrl+C 停止再重啟。此指令不會自動同步 GitHub、部署或重設資料庫。開發時需要即時更新可用 `npm run dev`。
+
 ## 本機啟動
 
 使用 Node.js 24。第一次啟動請在專案根目錄執行以下指令。
@@ -41,7 +45,7 @@ pnpm eval:recommender
 pnpm job:anonymize-applications
 ```
 
-瀏覽器測試預設使用 3107 埠和獨立臨時資料庫。以 E2E_PORT 指定其他埠。整合測試使用獨立 SQLite。以 NODE_ENV=production 啟動時會禁止示範重設與植入。正式建置完成後執行 pnpm start。容器版可用 docker compose up --build 在本機啟動。
+瀏覽器測試預設使用 3107 埠和獨立臨時資料庫。以 E2E_PORT 指定其他埠。整合測試使用獨立 SQLite。以 NODE_ENV=production 啟動時會禁止示範重設與植入。已有建置結果且不需要重新建置時可執行 `npm run serve`。容器版可用 docker compose up --build 在本機啟動。
 
 ## 架構
 

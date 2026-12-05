@@ -8,5 +8,4 @@ COPY . .
 RUN npm run db:reset && npm run build && rm -rf .local && rm -f .env
 ENV NODE_ENV=production NEXT_PUBLIC_DEMO_MODE=true DATABASE_URL=file:./pawmatch.db
 EXPOSE 3000
-CMD ["npm","start","--","-H","0.0.0.0"]
-
+CMD ["npm","run","serve","--","-H","0.0.0.0"]
