@@ -9,7 +9,7 @@ const features: [string, SiteIconName][] = [
   ["/discover", "paw"],
   ["/match", "match"],
   ["/guides", "guide"],
-  ["/donate", "donation"],
+  ["/sponsorship", "supplies"],
   ["/play", "play"],
   ["/promo", "film"],
 ];

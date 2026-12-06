@@ -237,12 +237,12 @@ export async function acknowledgeFollowup(
   });
 }
 
-export async function runFollowupReminders(now = new Date()): Promise<number> {
+export async function runFollowupReminders(now?: Date): Promise<number> {
   let total = 0,
     lastId: string | undefined;
   const due = {
     sequence: { lte: 3 },
-    dueAt: { lte: now },
+    dueAt: { lte: now ?? new Date() },
     remindedAt: null,
     submittedAt: null,
     application: { userId: { not: null } },
@@ -256,30 +256,86 @@ export async function runFollowupReminders(now = new Date()): Promise<number> {
     });
     if (!candidates.length) break;
     for (const { id } of candidates) {
-      const notice = await db.$transaction(async (tx) => {
-        const claimed = await tx.adoptionFollowup.updateMany({
-          where: { id, ...due },
-          data: { remindedAt: now },
-        });
-        if (!claimed.count) return null;
-        const row = await tx.adoptionFollowup.findUniqueOrThrow({
-          where: { id },
-          select: { application: { select: { userId: true } } },
-        });
-        return notify(
-          tx,
-          row.application.userId!,
-          "毛孩近況回報提醒 / Adoption check-in",
-          "本次回報已到期，請至 /me/followups 分享近況。 Your scheduled adoption check-in is ready.",
-        );
-      });
-      if (notice) {
-        total++;
-        await deliver([notice.id]);
-      }
+      if ((await sendReminder(null, id, now)).ok) total++;
     }
     lastId = candidates[candidates.length - 1].id;
     if (candidates.length < 100) break;
   }
   return total;
+}
+
+export async function remind(actor: User, id: string, now?: Date) {
+  if (!actor?.id || actor.role !== "SHELTER_STAFF" || !actor.shelterId)
+    return denied;
+  if (!validId.safeParse(id).success)
+    return { ok: false, reason: "invalid" } as const;
+  return sendReminder(actor, id, now);
+}
+
+async function sendReminder(actor: User | null, id: string, fixedTime?: Date) {
+  const notice = await db.$transaction(async (tx) => {
+    if (
+      actor &&
+      !(await tx.user.findFirst({
+        where: {
+          id: actor.id,
+          role: "SHELTER_STAFF",
+          shelterId: actor.shelterId,
+        },
+        select: { id: true },
+      }))
+    )
+      return null;
+    const now = fixedTime ?? new Date();
+    const claimed = await tx.adoptionFollowup.updateMany({
+      where: {
+        id,
+        sequence: { gte: 1, lte: 3 },
+        dueAt: { lte: now },
+        submittedAt: null,
+        application: {
+          userId: { not: null },
+          ...(actor ? { journey: { shelterId: actor.shelterId! } } : {}),
+        },
+        ...(actor
+          ? {
+              OR: [
+                { remindedAt: null },
+                { remindedAt: { lte: atDay(now, -1) } },
+              ],
+            }
+          : { remindedAt: null }),
+      },
+      data: { remindedAt: now },
+    });
+    if (!claimed.count) return null;
+    const row = await tx.adoptionFollowup.findUniqueOrThrow({
+      where: { id },
+      select: { sequence: true, application: { select: { userId: true } } },
+    });
+    const source = actor ? "manual" : "scheduled",
+      actorId = actor?.id ?? null;
+    await tx.followupReminder.create({
+      data: { followupId: id, actorId, source, sentAt: now },
+    });
+    await tx.auditLog.create({
+      data: {
+        actorId,
+        action: "FOLLOWUP_REMINDER_SENT",
+        entity: "AdoptionFollowup",
+        entityId: id,
+        createdAt: now,
+        meta: JSON.stringify({ source }),
+      },
+    });
+    return notify(
+      tx,
+      row.application.userId!,
+      "毛孩近況回報提醒 / Adoption check-in",
+      `第 ${row.sequence} 期回報已到期，請分享毛孩近況。 Check-in ${row.sequence} is due. Please share an update. /me/followups#report-${encodeURIComponent(id)}`,
+    );
+  });
+  if (!notice) return { ok: false, reason: "unavailable" } as const;
+  await deliver([notice.id]);
+  return success;
 }

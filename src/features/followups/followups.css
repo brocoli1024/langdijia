@@ -83,3 +83,158 @@
     gap: 0.15rem;
   }
 }
+.followups .monthly {
+  min-width: 0;
+  max-width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.monthly :is(nav, form, dl) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: end;
+}
+.monthly label {
+  display: grid;
+  gap: 0.3rem;
+  max-width: 100%;
+}
+.monthly :is(input, select, button) {
+  padding: 0.6rem;
+  font: inherit;
+  min-width: 0;
+}
+.monthly dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.monthly-scroll {
+  overflow: auto;
+}
+.monthly table {
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+.monthly :is(th, td, caption) {
+  padding: 0.7rem;
+  text-align: left;
+  border-bottom: 1px solid #a8b9af;
+}
+.monthly :focus-visible {
+  outline: 3px solid #17655b;
+  outline-offset: 2px;
+}
+.followups:has(.monthly) {
+  width: min(1160px, calc(100% - 32px));
+}
+.monthly > dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  align-items: stretch;
+  margin: 0;
+  gap: 0;
+}
+.monthly > dl > div {
+  padding: 1rem;
+  background: var(--mint);
+  border-bottom: 2px solid var(--panel);
+}
+.monthly > dl dd {
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+.monthly > .wellbeing-totals > div {
+  background: var(--fog);
+}
+.monthly > .wellbeing-totals dd {
+  font-size: 1.25rem;
+}
+.monthly .monthly-export {
+  justify-self: start;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 0.7rem 1.4rem;
+  border-radius: 2rem;
+  text-decoration: none;
+}
+.monthly .monthly-export:hover {
+  text-decoration: underline;
+}
+.monthly-scroll {
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.monthly-scroll .scroll-hint {
+  position: sticky;
+  left: 0;
+  padding-inline: 0.8rem;
+  font-size: 0.9rem;
+}
+.monthly table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.monthly th {
+  background: var(--ink);
+  color: var(--paper);
+}
+.monthly td {
+  vertical-align: top;
+  background: var(--panel);
+}
+.monthly tr:nth-child(even) td {
+  background: var(--fog);
+}
+.monthly td:nth-child(2) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 10rem;
+}
+.monthly summary {
+  cursor: pointer;
+  padding-block: 0.45rem;
+}
+.monthly-scroll:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (min-width: 680px) {
+  .monthly td:first-child,
+  .monthly th:first-child {
+    position: sticky;
+    left: 0;
+    max-width: 12rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 540px) {
+  .monthly > form label,
+  .monthly > form button {
+    width: 100%;
+  }
+  .monthly > dl {
+    grid-template-columns: 1fr 1fr;
+  }
+  .monthly > dl > div {
+    padding: 0.6rem;
+    overflow-wrap: anywhere;
+  }
+}
+.monthly-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.monthly-heading h2 {
+  margin: 0;
+}
+.monthly-heading .monthly-export {
+  white-space: nowrap;
+}

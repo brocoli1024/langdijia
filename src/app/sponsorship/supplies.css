@@ -1,0 +1,58 @@
+.supplies {
+  overflow-wrap: anywhere;
+}
+.supplies article,
+.supplies section {
+  border-top: 1px solid #a5b3a4;
+  padding: 1rem 0;
+}
+.supplies article h2 {
+  margin-top: 0.5rem;
+}
+.supplies dl,
+.supplies .filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 1rem;
+  align-items: end;
+}
+.supplies dl {
+  background: #edf3e9;
+  padding: 1rem;
+  border-radius: 12px;
+}
+.supplies dd {
+  font-size: 1.2rem;
+  font-weight: bold;
+  margin: 0;
+}
+.supplies summary,
+.supplies a {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  line-height: 2.8;
+}
+.supplies form > * {
+  min-width: 0;
+}
+.supplies select,
+.supplies input {
+  max-width: 100%;
+}
+.supplies p {
+  white-space: pre-line;
+}
+.supplies progress {
+  display: block;
+  width: 100%;
+  height: 12px;
+  accent-color: var(--leaf);
+  margin-block: 1rem;
+}
+.supplies .filters label {
+  min-width: 0;
+}
+.supplies article > h2 {
+  overflow-wrap: anywhere;
+}

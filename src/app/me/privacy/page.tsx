@@ -31,8 +31,8 @@ export default async function PrivacyCenter({
       <form action={erase}>
         <p>
           {t(
-            "這個動作無法復原。捐款與積分的匿名總額會保留。",
-            "This is permanent. Anonymous accounting totals are retained.",
+            "這個動作無法復原。未寄出的物資認購會取消，已寄出的仍可收貨。企業名稱與聯絡資料會移除，匿名數量、捐款及積分紀錄會保留。",
+            "This is permanent. Unshipped pledges will be cancelled. Shipped goods can still be received. Company names and contacts are removed. Anonymous quantities and accounting totals are retained.",
           )}
         </p>
         <label>

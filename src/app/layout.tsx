@@ -26,7 +26,7 @@ export default async function RootLayout({
     ["/adopt", locale === "en" ? "Adopt" : "我要領養"],
     ["/rehome", locale === "en" ? "Rehome" : "我要送養"],
 
-    ["/donate", m.donate],
+    ["/sponsorship", m.sponsor],
     ["/play", m.play],
   ];
   const more = [
@@ -41,7 +41,7 @@ export default async function RootLayout({
   const bottom: [string, string, SiteIconName][] = [
     ["/adopt", locale === "en" ? "Adopt" : "領養", "paw"],
     ["/rehome", locale === "en" ? "Rehome" : "送養", "match"],
-    ["/donate", m.donate, "heart"],
+    ["/sponsorship", m.sponsor, "heart"],
     ["/play", m.play, "play"],
     ["/me", m.mine, "user"],
   ];
@@ -141,6 +141,12 @@ export default async function RootLayout({
                 {[
                   ["/about", m.about],
                   ["/guides", m.guide],
+                  [
+                    "/donate",
+                    locale === "en"
+                      ? "Legacy donations and funds"
+                      : "歷年捐款與資金流向",
+                  ],
                   ["/privacy", m.privacy],
                   ["/terms", m.terms],
                 ].map(([href, label]) => (

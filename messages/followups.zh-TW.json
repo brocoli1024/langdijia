@@ -40,6 +40,8 @@
   "journeys": "我的領養旅程",
   "journey": "領養旅程",
   "responses": {
+    "reminded": "已送出站內提醒。",
+    "unavailable": "無法提醒，請重新確認回報狀態。",
     "sent": "近況已送出，收容所可以查看。",
     "reviewed": "已記錄閱覽時間。",
     "invalid": "回報資料無效，請重新確認欄位。",

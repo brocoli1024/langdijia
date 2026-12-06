@@ -1,5 +1,5 @@
 import { accountName } from "@/lib/display";
-import { noticeBody, noticeTitle } from "@/lib/notice-display";
+import { checkinPath, noticeBody, noticeTitle } from "@/lib/notice-display";
 import { pageTitle } from "@/server/pageTitle";
 import { db } from "@/server/db";
 import Link from "next/link";
@@ -23,6 +23,7 @@ export default async function Me() {
         {[
           ["preferences", "偏好分析", "Preferences"],
           ["favorites", "喜歡的毛孩", "Favorites"],
+          ["sponsorships", "我的物資認購", "My supply pledges"],
           ["applications", "領養進度", "Applications"],
           ["followups", "領養後近況", "Post-adoption check-ins"],
           ["privacy", "資料與隱私", "Privacy"],
@@ -43,9 +44,11 @@ export default async function Me() {
           <h2>{t("近期通知", "Recent notifications")}</h2>
           <ul>
             {notices.map((n) => {
-              const path = n.message.match(
-                /(?:^|\s)(\/me\/adopted\/[\w-]+(?:\/photos\?month=(?:1|2|3|6|9|12))?)(?=\s|$)/,
-              )?.[1];
+              const path =
+                checkinPath(n.message) ??
+                n.message.match(
+                  /(?:^|\s)(\/me\/adopted\/[\w-]+(?:\/photos\?month=(?:1|2|3|6|9|12))?)(?=\s|$)/,
+                )?.[1];
               return (
                 <li key={n.id}>
                   <strong>{noticeTitle(n.title, en)}</strong>
@@ -57,9 +60,11 @@ export default async function Me() {
                   </p>
                   {path && (
                     <Link href={path}>
-                      {path.includes("/photos?")
-                        ? t("前往成長相簿", "Open photo album")
-                        : t("查看領養旅程", "View journey")}
+                      {path.startsWith("/me/followups#")
+                        ? t("查看本期回報", "Open this check-in")
+                        : path.includes("/photos?")
+                          ? t("前往成長相簿", "Open photo album")
+                          : t("查看領養旅程", "View journey")}
                     </Link>
                   )}
                   <small>

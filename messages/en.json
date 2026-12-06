@@ -1,11 +1,10 @@
 {
-  "paymentNotice": "Demo only. Donations are simulated. No money is collected.",
+  "paymentNotice": "Demo only. No payments or actual deliveries.",
   "brand": "浪抵家",
   "skip": "Skip to main content",
   "nav": "Main navigation",
   "discover": "Discover",
   "match": "Match",
-  "donate": "Donate",
   "play": "Earn points",
   "resources": "More",
   "login": "My account",
@@ -31,7 +30,7 @@
     "Meet the animals",
     "Lifestyle matching",
     "Prepare to adopt",
-    "Support a shelter",
+    "Corporate Sponsorship",
     "Earn kibble points",
     "Meet the cat chef"
   ],
@@ -39,7 +38,7 @@
     "Discover their personalities and save the animals you like.",
     "Find companions who share your pace of life.",
     "Get ready for your first meeting and the trip home.",
-    "Choose an animal to support and follow the simulated funds.",
+    "Pledge food, litter or other supplies your local shelter needs.",
     "Earn virtual kibble with games and daily tasks.",
     "Step into an animated kitchen and see what’s cooking."
   ],
@@ -54,5 +53,6 @@
   "adoptLink": "Start from an animal profile",
   "home": "Home",
   "all": "Explore 浪抵家",
-  "notice": "All animals and shelters on this site are fictional demo data."
+  "notice": "All animals and shelters on this site are fictional demo data.",
+  "sponsor": "Sponsor"
 }

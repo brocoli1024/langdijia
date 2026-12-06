@@ -5,7 +5,12 @@ import { z } from "zod";
 import { requireUser } from "@/server/session";
 import { db } from "@/server/db";
 import { staff } from "@/server/staff";
-import { acknowledgeFollowup, submitFollowup } from "@/server/followups";
+import { parseFilters } from "@/lib/followup-report";
+import {
+  remind,
+  acknowledgeFollowup,
+  submitFollowup,
+} from "@/server/followups";
 
 const idField = z.string().min(1).max(150);
 const updateFields = z.object({
@@ -62,5 +67,30 @@ export async function markReviewed(form: FormData) {
   redirect(
     "/shelter/followups?result=" +
       encodeURIComponent(result.ok ? "reviewed" : result.reason),
+  );
+}
+
+export async function remindOwner(form: FormData) {
+  const actor = await staff();
+  const id = idField.safeParse(form.get("id"));
+  let filters;
+  try {
+    filters = parseFilters(Object.fromEntries(form));
+  } catch {
+    redirect("/shelter/followups?result=invalid");
+  }
+  const outcome = id.success
+    ? await remind(actor, id.data)
+    : ({ ok: false, reason: "invalid" } as const);
+  if (outcome.ok) {
+    refreshLists();
+    revalidatePath("/me");
+  }
+  redirect(
+    "/shelter/followups?" +
+      new URLSearchParams({
+        ...filters,
+        result: outcome.ok ? "reminded" : outcome.reason,
+      }),
   );
 }

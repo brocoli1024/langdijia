@@ -8,7 +8,7 @@ export function Alternatives({ lang }: { lang: Lang }) {
     >
       {[
         ["/play", "為毛孩賺飼料積分", "Earn kibble points"],
-        ["/donate", "捐款支持", "Donate"],
+        ["/sponsorship", "企業認購", "Corporate Sponsorship"],
         ["/volunteer", "參與志工或中途寄養", "Volunteer or foster"],
         ["/match", "生活習慣配對", "Lifestyle matching"],
       ].map(([href, z, e]) => (

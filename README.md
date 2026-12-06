@@ -91,10 +91,18 @@ flowchart LR
 
 相簿在滿 1、2、3、6、9、12 個月時提醒，每期最多兩次。每次可上傳 5 張，每張最多 8 MB，每月上限 20 張。伺服器移除 EXIF 並產生縮圖。預設與原收容所分享，公開前須由飼主提出申請並完成人工審核。宣傳適用標記仍需搭配另行取得的飼主授權。
 
-長時間運行的 Next.js 伺服器啟動時會掃描到期回報，之後每小時再掃描一次，每期只建立一次站內提醒。「我的」顯示近期通知。預設信件寫入本機模擬信箱。若部署在無常駐程序的環境，請設定 FOLLOWUP_SCHEDULER_ENABLED=false，使用主機排程定期執行 pnpm job:followup-reminders。
+長時間運行的 Next.js 伺服器啟動時會掃描到期回報，之後每小時再掃描一次，排程只送出每期首次站內提醒。原收容所職員可在統計表提醒已到期、尚未回報且已連結帳號的領養人。每期距離上次提醒須滿 24 小時。領養人可從「我的」近期通知開啟該期回報。服務休眠期間可能延遲提醒。預設信件僅寫入本機模擬信箱，寄送失敗仍保留站內通知。若部署在無常駐程序的環境，請設定 FOLLOWUP_SCHEDULER_ENABLED=false，使用主機排程定期執行 pnpm job:followup-reminders。
 
 ### 從先前版本升級
 在原資料庫和 .local 金鑰仍可用的專案內執行 pnpm ci --legacy-peer-deps 與 pnpm exec prisma migrate deploy，再執行 pnpm job:aftercare-bootstrap 以載入 FAQ 並補建照護待辦，接著重建並重啟。此 migration 保留舊資料，從已記錄的成功交接補建追蹤。DB 檔名、Cookie 與儲存位置沿用舊設定。db:reset 僅供重建示範環境時使用。
 
 ### 會員送養
 會員在 /rehome 提交申請，管理員在 /admin/rehoming 人工審核。只有核准才建立公開毛孩。共用示範會員不得在 Render 提交送養。既有 Render 服務需另設 DEMO_ADMIN_PASSWORD（獨立隨機密碼，至少 24 字元）才可用 admin@example.com 審核。未設定時禁止示範管理員登入。請勿使用真實個資。現有 Docker 示範部署重建時會重置 SQLite，正式保存案件前須改用持久化資料庫及固定加密金鑰。
+
+### 領養月報與企業認購
+
+收容所登入後到 /shelter/followups，依台北時間的應回報月份篩選，預設當月，也可查看全部。Excel 依同一篩選條件匯出統計與明細。手機可左右滑動表格，在符合條件的案件旁發送提醒。
+
+企業在 /sponsorship 選擇物資需求並登記數量，到 /me/sponsorships 追蹤及更新寄送狀態。收容所在 /shelter/supplies 管理需求與確認收件。平台不代收款或配送。舊版 /donate 與模擬收據仍保留。
+
+升級前先備份資料庫、金鑰和上傳檔案。停止舊服務，依序執行 npm ci --legacy-peer-deps、npx prisma migrate deploy、npm start。只有示範環境需要範例時才執行 npx tsx prisma/seed-supplies.ts。保留資料時切勿執行 db:reset。回復舊版時應一併還原相符的備份和程式版本。

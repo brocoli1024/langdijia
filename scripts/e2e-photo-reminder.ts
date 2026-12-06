@@ -41,7 +41,15 @@ async function setup() {
         createdAt: handoff,
       },
     });
-    await startFollowups(tx, app.id, handoff);
+    const first = await startFollowups(tx, app.id, handoff);
+    const sentAt = new Date(now.getTime() - 2 * 86400000);
+    await tx.adoptionFollowup.update({
+      where: { id: first.id },
+      data: {
+        remindedAt: sentAt,
+        reminders: { create: { source: "scheduled", sentAt } },
+      },
+    });
   });
   await runPhotoReminders(now);
 }

@@ -1,5 +1,9 @@
 import { matchText } from "../../src/lib/matching/copy";
-import { noticeBody, noticeTitle } from "../../src/lib/notice-display";
+import {
+  checkinPath,
+  noticeBody,
+  noticeTitle,
+} from "../../src/lib/notice-display";
 import { describe, it, expect } from "vitest";
 import { display, ageLabel } from "../../src/lib/display";
 describe("localized animal records", () => {
@@ -46,4 +50,19 @@ it("recognizes hyphenated notification titles", () => {
   expect(noticeTitle("毛孩近況回報提醒 / Adoption check-in", true)).toBe(
     "Adoption check-in",
   );
+});
+
+it("links only local check-in anchors and keeps both translations", () => {
+  const path = "/me/followups#report-check_1";
+  const body = "請回報。 Share an update.";
+  expect(checkinPath(body + " " + path)).toBe(path);
+  expect(noticeBody(body, true)).toBe("Share an update.");
+  expect(noticeBody(body, false)).toBe("請回報。");
+  for (const value of [
+    "https://example.test" + path,
+    "/" + path,
+    path + "?redirect=outside",
+    path + "/other",
+  ])
+    expect(checkinPath(value)).toBeUndefined();
 });

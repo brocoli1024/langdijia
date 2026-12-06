@@ -1,3 +1,6 @@
+import { ReportTable } from "./ReportTable";
+import { getReport } from "@/server/followup-report";
+import { parseFilters } from "@/lib/followup-report";
 import { display } from "@/lib/display";
 import { JourneyHelp } from "./JourneyHelp";
 import { StaffPhotos } from "@/features/photos/PhotoGallery";
@@ -49,7 +52,7 @@ function Report({
         <div>
           <h3 id={titleId}>{display(item.petName, en)}</h3>
           <p>
-            {item.shelterName} ·{" "}
+            {display(item.shelterName, en)} ·{" "}
             {m.checkin.replace("{n}", String(item.sequence))}
           </p>
         </div>
@@ -192,11 +195,17 @@ export async function FollowupPage({
   result,
   help,
   photoReview,
+  month,
+  status,
+  wellbeing,
 }: {
   mode: Mode;
   result?: string;
   help?: string;
   photoReview?: string;
+  month?: string;
+  status?: string;
+  wellbeing?: string;
 }) {
   const isStaff = mode === "shelter";
   const user = isStaff ? await staff() : await requireUser();
@@ -228,6 +237,17 @@ export async function FollowupPage({
       ? m.responses[result as keyof typeof m.responses]
       : null;
   const now = requestTimestamp();
+  const filters = { month: month === "" ? "all" : month, status, wellbeing };
+  let invalid = false;
+  if (isStaff) {
+    try {
+      parseFilters(filters, new Date(now));
+    } catch {
+      invalid = true;
+    }
+  }
+  const report =
+    isStaff && !invalid ? await getReport(user, filters, new Date(now)) : null;
   return (
     <div className="flow-wrap followups">
       <Link href={isStaff ? "/shelter" : "/me/applications"}>
@@ -235,6 +255,28 @@ export async function FollowupPage({
       </Link>
       <h1>{isStaff ? m.staff : m.owner}</h1>
       <p>{isStaff ? m.staffIntro : m.ownerIntro}</p>
+      {invalid && (
+        <p role="alert">
+          <Link href="/shelter/followups">
+            {locale === "en"
+              ? "Invalid filters. Reset filters"
+              : "篩選條件無效，重新篩選"}
+          </Link>
+        </p>
+      )}
+      {notice && (
+        <p
+          className="followup-feedback"
+          role={
+            result === "reminded" || result === "sent" || result === "reviewed"
+              ? "status"
+              : "alert"
+          }
+        >
+          {notice}
+        </p>
+      )}
+      {report && <ReportTable report={report} en={locale === "en"} />}
       {!isStaff && reports.length > 0 && (
         <section id="journey-list">
           <h2>{m.journeys}</h2>
@@ -251,16 +293,15 @@ export async function FollowupPage({
           </ul>
         </section>
       )}
-      {notice && (
-        <p
-          className="followup-feedback"
-          role={result === "sent" || result === "reviewed" ? "status" : "alert"}
-        >
-          {notice}
-        </p>
-      )}
       {!reports.length && (
         <p className="flow-panel">{isStaff ? m.staffEmpty : m.ownerEmpty}</p>
+      )}
+      {isStaff && reports.length > 0 && (
+        <p>
+          {locale === "en"
+            ? "All check-in records below are shown regardless of the report filters."
+            : "以下為全部回報紀錄，不受上方月報篩選影響。"}
+        </p>
       )}
       {groups.map(
         ([heading, items]) =>

@@ -1,3 +1,4 @@
+import { seedSupplies } from './seed-supplies';
 import {seedAftercareFaq} from "../src/lib/aftercare/seed";
 import { seedFollowupExample } from "./followup-example";
 import { hash } from "bcryptjs";
@@ -252,6 +253,7 @@ async function seed() {
     { timeout: 120000 },
   );
   await seedAftercareFaq(db);
+  await seedSupplies();
   console.log(
     "Seeded 5 demo shelters, 220 pets, 300 synthetic users, 20,000 swipes, 60 quiz questions.",
   );

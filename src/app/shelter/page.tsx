@@ -53,6 +53,9 @@ export default async function Shelter({
         <Link href="/shelter/pets/new">{m.create}</Link>
         <Link href="/shelter/applications">{m.review}</Link>
         <Link href="/shelter/followups">{followupLabels(locale).staff}</Link>
+        <Link href="/shelter/supplies">
+          {locale === "en" ? "Supply needs and deliveries" : "物資需求與收貨"}
+        </Link>
         <Link href="/shelter/donations">{m.donations} →</Link>
       </nav>
       <h2>{m.apps}</h2>

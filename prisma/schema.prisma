@@ -8,10 +8,12 @@ datasource db {
 }
 
 model User {
+  supplyPledges SupplyPledge[]
   basic MemberBasic?
   listings Rehome[]
   adoptionOptions String?
   aftercareQuestions    AftercareQuestion[]
+  sentReminders FollowupReminder[]
   acknowledgedFollowups AdoptionFollowup[]
   id                    String                @id @default(cuid())
   email                 String                @unique
@@ -46,6 +48,7 @@ model User {
 }
 
 model Shelter {
+  supplyNeeds SupplyNeed[]
   id           String               @id @default(cuid())
   name         String
   city         String
@@ -429,6 +432,7 @@ model FeatureFlag {
 }
 
 model AdoptionFollowup {
+  reminders FollowupReminder[]
   dietEncrypted     String?
   healthEncrypted   String?
   id                String              @id @default(cuid())
@@ -574,4 +578,58 @@ model RehomeMedia {
  bytes Bytes
  position Int
  @@unique([listingId,position])
+}
+
+model SupplyNeed {
+  id String @id @default(cuid())
+  shelterId String
+  shelter Shelter @relation(fields:[shelterId],references:[id])
+  item String
+  category String
+  specification String
+  unit String
+  quantity Int
+  purpose String
+  deadline DateTime
+  delivery String
+  status String @default("DRAFT")
+  version Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  pledges SupplyPledge[]
+  @@index([shelterId,status])
+  @@index([status,deadline])
+}
+
+model SupplyPledge {
+  id String @id @default(cuid())
+  needId String
+  need SupplyNeed @relation(fields:[needId],references:[id])
+  userId String?
+  user User? @relation(fields:[userId],references:[id],onDelete:SetNull)
+  requestKey String
+  company String
+  publicName Boolean @default(false)
+  contactCipher String
+  delivery String
+  quantity Int
+  status String @default("RESERVED")
+  reason String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([userId,requestKey])
+  @@index([needId,status])
+  @@index([userId,status])
+}
+
+model FollowupReminder {
+  id String @id @default(cuid())
+  followupId String
+  source String
+  sentAt DateTime
+  actorId String?
+  followup AdoptionFollowup @relation(fields: [followupId], references: [id], onDelete: Cascade)
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([followupId, sentAt])
 }

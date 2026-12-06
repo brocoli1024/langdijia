@@ -1,3 +1,4 @@
+import { exportSupplyPledges } from "@/server/supply-privacy";
 import { privateHistory } from "@/lib/aftercare/history";
 import { requireUser } from "@/server/session";
 import { db } from "@/server/db";
@@ -72,6 +73,7 @@ export async function GET() {
   return Response.json(
     {
       ...data,
+      supplyPledges: await exportSupplyPledges(db, u.id),
       questions: await privateHistory(db, u.id),
       followups: followups.map(
         ({ dietEncrypted, healthEncrypted, noteEncrypted, ...row }) => ({

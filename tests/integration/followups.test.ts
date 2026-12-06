@@ -36,6 +36,7 @@ import {
   listFollowups,
   submitFollowup,
   acknowledgeFollowup,
+  remind,
   runFollowupReminders,
 } from "../../src/server/followups";
 
@@ -145,6 +146,11 @@ beforeAll(async () => {
   await applyMigration("202611300001_adoption_followups");
   await applyMigration("202612010001_aftercare");
   await applyMigration("202612010002_journey_backfill");
+  await db.adoptionFollowup.updateMany({
+    where: { sequence: 3 },
+    data: { remindedAt: clock },
+  });
+  await applyMigration("202612060001_followup_reminders");
 });
 afterAll(async () => {
   await db?.$disconnect();
@@ -312,4 +318,122 @@ it("keeps requests and replies between the adopter and original shelter", async 
     reply: "We can arrange a call.",
     closed: expect.any(Date),
   });
+});
+
+it("preserves legacy history and serializes manual and scheduled reminders", async () => {
+  const [first, second, third] = await rows("legacy");
+  expect(
+    await db.followupReminder.findFirst({ where: { followupId: third.id } }),
+  ).toMatchObject({ source: "legacy", sentAt: clock, actorId: null });
+  expect((await remind(reviewer, first.id, day(11))).ok).toBe(false);
+  await db.adoptionFollowup.update({
+    where: { id: second.id },
+    data: { submittedAt: null },
+  });
+  for (const user of [owner, elsewhere, { ...reviewer, id: owner.id }])
+    expect((await remind(user, second.id, day(31))).ok).toBe(false);
+  expect((await remind(reviewer, second.id, day(30))).ok).toBe(false);
+  const { mail } = await import("../../src/server/adoption/mail");
+  vi.mocked(mail.deliver).mockRejectedValueOnce(new Error("offline"));
+  const [manual, automatic] = await Promise.all([
+    remind(reviewer, second.id, day(31)),
+    runFollowupReminders(day(31)),
+  ]);
+  expect(Number(manual.ok) + automatic).toBe(1);
+  expect((await remind(reviewer, second.id, new Date(+day(32) - 1))).ok).toBe(
+    false,
+  );
+  expect((await remind(reviewer, second.id, day(32))).ok).toBe(true);
+  expect(
+    await db.followupReminder.count({ where: { followupId: second.id } }),
+  ).toBe(2);
+  expect(
+    await db.notification.count({
+      where: { message: { contains: second.id }, userId: owner.id },
+    }),
+  ).toBe(2);
+  await db.adoptionApplication.update({
+    where: { id: "legacy" },
+    data: { userId: null },
+  });
+  expect((await remind(reviewer, second.id, day(33))).ok).toBe(false);
+});
+
+it("starts each scheduled cooldown at its own transaction time", async () => {
+  const { mail } = await import("../../src/server/adoption/mail");
+  await db.adoptionApplication.update({
+    where: { id: "legacy" },
+    data: { userId: owner.id },
+  });
+  await db.adoptionFollowup.updateMany({
+    where: { applicationId: "legacy", sequence: { lte: 2 } },
+    data: { submittedAt: null, remindedAt: null },
+  });
+  const later = new Date(+day(60) + 3600000);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(day(60));
+    vi.mocked(mail.deliver).mockImplementationOnce(async () => {
+      vi.setSystemTime(later);
+    });
+    expect(await runFollowupReminders()).toBe(2);
+    const history = await db.followupReminder.findMany({
+      where: { sentAt: { gte: day(60) } },
+      orderBy: { sentAt: "asc" },
+    });
+    expect(history.map((r) => r.sentAt)).toEqual([day(60), later]);
+    expect((await remind(reviewer, history[1].followupId, day(61))).ok).toBe(
+      false,
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it("scopes monthly reports to the journey even when the pet is now at another shelter", async () => {
+  const { getReport } = await import("@/server/followup-report");
+  const dueAt = new Date("2098-11-05T00:00Z");
+  try {
+    for (const shelterId of ["home", "foreign"]) {
+      const id = "report-" + shelterId;
+      await application(id, "APPROVED", "ADOPTED");
+      await db.adoptionJourney.create({
+        data: {
+          applicationId: id,
+          petId: "pet-" + id,
+          shelterId,
+          petName: id,
+          handoffAt: clock,
+          species: "CAT",
+          ageMonths: 48,
+          neutered: true,
+          vaccinated: true,
+          microchipped: true,
+        },
+      });
+      await db.adoptionFollowup.create({
+        data: { applicationId: id, sequence: 1, handoffAt: clock, dueAt },
+      });
+    }
+    for (const actor of [reviewer, elsewhere]) {
+      const report = await getReport(
+        actor,
+        {
+          month: "2098-11",
+          shelterId: actor === reviewer ? "foreign" : "home",
+        },
+        dueAt,
+      );
+      expect(report.rows.map((r) => r.applicationId)).toEqual([
+        "report-" + actor.shelterId,
+      ]);
+      expect(report.totals.overdue).toBe(1);
+    }
+  } finally {
+    await db.adoptionApplication.deleteMany({
+      where: { id: { in: ["report-home", "report-foreign"] } },
+    });
+    await db.pet.deleteMany({
+      where: { id: { in: ["pet-report-home", "pet-report-foreign"] } },
+    });
+  }
 });

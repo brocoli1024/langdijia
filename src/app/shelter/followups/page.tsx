@@ -4,12 +4,15 @@ export default async function ShelterFollowups({
   searchParams,
 }: {
   searchParams: Promise<{
+    month?: string;
+    status?: string;
+    wellbeing?: string;
     result?: string;
     help?: string;
     photoReview?: string;
   }>;
 }) {
-  return <FollowupPage mode="shelter" {...await searchParams} />;
+  return <FollowupPage {...await searchParams} mode="shelter" />;
 }
 
 export const generateMetadata = pageTitle("領養追蹤", "Shelter follow-ups");

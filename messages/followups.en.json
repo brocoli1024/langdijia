@@ -40,6 +40,8 @@
   "journeys": "Your adoption journeys",
   "journey": "Adoption journey",
   "responses": {
+    "reminded": "In-app reminder sent.",
+    "unavailable": "Reminder unavailable. Check the current status.",
     "sent": "Update submitted. The shelter can now read it.",
     "reviewed": "Review time recorded.",
     "invalid": "Check the form fields and try again.",

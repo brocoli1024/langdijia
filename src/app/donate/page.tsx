@@ -34,7 +34,15 @@ export default async function Donate({
     : [];
   return (
     <section className="pm-panel">
-      <h1>{t("把關心送進收容所", "Support a shelter")}</h1>
+      <h1>{t("模擬捐款與資金紀錄", "Demo donations and fund records")}</h1>
+      <p>
+        <Link href="/sponsorship">
+          {t(
+            "前往企業認購，查看收容所物資需求 →",
+            "Corporate Sponsorship · View supply needs →",
+          )}
+        </Link>
+      </p>
       <p>
         {t(
           "示範模式 · 不會真的扣款。指定毛孩達標後，超出的金額會用在同一間收容所的其他動物。",
@@ -138,4 +146,7 @@ export default async function Donate({
   );
 }
 
-export const generateMetadata = pageTitle("捐款支持", "Donate");
+export const generateMetadata = pageTitle(
+  "模擬捐款與資金紀錄",
+  "Demo donations and funds",
+);

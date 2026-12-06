@@ -32,5 +32,6 @@ export const config = {
     "/rehome/:path*",
     "/volunteer",
     "/donate/:path*",
+    "/sponsorship/:path*",
   ],
 };

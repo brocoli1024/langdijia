@@ -27,3 +27,7 @@ export function noticeBody(text: string, en: boolean) {
     return "Review the new help request at /shelter/followups.";
   return english.replace(/ checklist:$/, " checklist");
 }
+
+export function checkinPath(message: string) {
+  return message.match(/(?:^|\s)(\/me\/followups#report-[\w-]+)$/)?.[1];
+}

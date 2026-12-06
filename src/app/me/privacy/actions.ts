@@ -1,4 +1,5 @@
 "use server";
+import { eraseSupplyIdentity } from "@/server/supply-privacy";
 import { requireUser } from "@/server/session";
 import { db } from "@/server/db";
 import { compare } from "bcryptjs";
@@ -59,6 +60,7 @@ export async function erase(f: FormData) {
     await tx.auditLog.deleteMany({
       where: { actorId: u.id, entity: "Activity" },
     });
+    await eraseSupplyIdentity(tx, u.id);
     await tx.user.delete({ where: { id: u.id } });
     return cleanup.id;
   });

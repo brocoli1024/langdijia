@@ -29,6 +29,10 @@
     [
       "Your choices",
       "Visit your privacy page to review consent, export your data or delete it. Your preferences page includes a reset control."
+    ],
+    [
+      "Supply pledges and check-ins",
+      "Only the pledging member and the receiving shelter can view pledge contact details. Company names are private unless you opt in. Shelters can export their own check-in statistics without adopter contact details or private notes."
     ]
   ],
   "terms": [
@@ -43,6 +47,10 @@
     [
       "Simulated donations and virtual points",
       "Demo donations collect no funds. Simulated receipts have no official donation value. Task points have no cash value and food redemption is disabled by default."
+    ],
+    [
+      "Corporate Sponsorship",
+      "Pledges represent quantities of goods, not cash. This demo does not accept deliveries or issue donation receipts."
     ]
   ]
 }

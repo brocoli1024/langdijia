@@ -150,7 +150,25 @@ export default async function PetPage({
             )}
           </section>
           <section>
-            <h2>{t.fund}</h2>
+            <h2>
+              {jar.get("NEXT_LOCALE")?.value === "en"
+                ? "Corporate Sponsorship"
+                : "企業認購"}
+            </h2>
+            <Link
+              href={"/sponsorship?shelterId=" + encodeURIComponent(p.shelterId)}
+            >
+              {jar.get("NEXT_LOCALE")?.value === "en"
+                ? "View this shelter’s supply needs →"
+                : "查看這間收容所的物資需求 →"}
+            </Link>
+          </section>
+          <details>
+            <summary>
+              {jar.get("NEXT_LOCALE")?.value === "en"
+                ? "Past simulated donations"
+                : "過往模擬捐款"}
+            </summary>
             <p>
               NT$ {raised.toLocaleString()} / {goal.toLocaleString()}
             </p>
@@ -160,9 +178,9 @@ export default async function PetPage({
               max={goal}
             />
             <div className="pet-actions">
-              <Link href={"/donate?petId=" + id}>{t.donate}</Link>
+              <Link href={"/donate?petId=" + id}>{t.fund}</Link>
             </div>
-          </section>
+          </details>
           <section>
             <h2>
               <i className="meal-bowl" aria-hidden /> {t.bowl}

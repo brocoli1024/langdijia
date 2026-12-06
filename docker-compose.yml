@@ -4,7 +4,7 @@ services:
     ports: ["127.0.0.1:3000:3000"]
     environment:
       DATABASE_URL: file:/var/lib/pawmatch/demo.db
-    command: ["sh","-c","test -f /var/lib/pawmatch/demo.db || cp /app/prisma/pawmatch.db /var/lib/pawmatch/demo.db; exec npm run serve"]
+    command: ["sh","-c","set -e; test -f /var/lib/pawmatch/demo.db || cp /app/prisma/pawmatch.db /var/lib/pawmatch/demo.db; ./node_modules/.bin/prisma migrate deploy; exec npm run serve"]
     volumes:
       - demo-db:/var/lib/pawmatch
       - private-keys:/app/.local
