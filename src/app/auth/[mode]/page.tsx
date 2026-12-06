@@ -12,7 +12,9 @@ export default async function Account({
   params: Promise<{ mode: string }>;
   searchParams: Promise<{ error?: string; next?: string }>;
 }) {
-  const next = returnPath((await searchParams).next);
+  const query = await searchParams;
+  const next = returnPath(query.next);
+  const suffix = next ? "?next=" + encodeURIComponent(next) : "";
   const mode = (await params).mode;
   if (!["register", "login"].includes(mode)) notFound();
   const create = mode === "register",
@@ -24,6 +26,40 @@ export default async function Account({
           ? t("建立帳號", "Create account")
           : t("登入浪抵家", "Sign in to 浪抵家")}
       </h1>
+      {query.error && (
+        <p role="alert">
+          {!create ? (
+            t(
+              "登入失敗，請確認電子郵件和密碼後再試。",
+              "Sign-in failed. Check your email and password and try again.",
+            )
+          ) : query.error === "limit" ? (
+            t(
+              "嘗試次數過多，請等一分鐘再註冊。",
+              "Too many attempts. Wait one minute before trying again.",
+            )
+          ) : query.error === "details" ? (
+            t(
+              "請確認電子郵件、電話及必填資料，並勾選同意隱私權政策。",
+              "Check your email, phone number and required fields, and accept the privacy policy.",
+            )
+          ) : (
+            <>
+              {t(
+                "無法建立帳號。此電子郵件可能已註冊。若已有帳號，請",
+                "We couldn’t create your account. If this email is already registered, ",
+              )}
+              <Link href={"/auth/login" + suffix}>
+                <u>{t("直接登入", "sign in")}</u>
+              </Link>
+              {t(
+                "。也可以改用其他電子郵件註冊。",
+                ". You can also register with a different email address.",
+              )}
+            </>
+          )}
+        </p>
+      )}
       <form action={create ? register : authenticate}>
         <input type="hidden" name="next" value={next} />
         {create && (
@@ -37,12 +73,15 @@ export default async function Account({
           <input type="email" name="email" autoComplete="email" required />
         </label>
         <label>
-          {t("密碼", "Password")}
+          {create
+            ? t("密碼（8 至 72 個字元）", "Password (8–72 characters)")
+            : t("密碼", "Password")}
           <input
             name="password"
             type="password"
             autoComplete={create ? "new-password" : "current-password"}
             minLength={create ? 8 : 1}
+            maxLength={create ? 72 : undefined}
             required
           />
         </label>
@@ -88,24 +127,11 @@ export default async function Account({
             <Link href="/privacy">{t("隱私權政策", "privacy policy")}</Link>
           </label>
         )}
-        {(await searchParams).error && (
-          <p role="alert">
-            {t(
-              "資料有誤或暫時無法處理，請確認後再試。",
-              "Check your details and try again.",
-            )}
-          </p>
-        )}
         <button>
           {create ? t("建立帳號", "Register") : t("登入", "Sign in")}
         </button>
       </form>
-      <Link
-        href={
-          (create ? "/auth/login" : "/auth/register") +
-          (next ? "?next=" + encodeURIComponent(next) : "")
-        }
-      >
+      <Link href={(create ? "/auth/login" : "/auth/register") + suffix}>
         {create
           ? t("已有帳號？登入", "Already registered? Sign in")
           : t("第一次來？建立帳號", "New here? Create account")}

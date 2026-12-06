@@ -58,16 +58,17 @@ export async function register(f: FormData) {
       consent: z.literal("on"),
     })
     .safeParse(Object.fromEntries(f));
+  const retry = (reason: string) =>
+    "/auth/register?error=" +
+    reason +
+    "&next=" +
+    encodeURIComponent(returnPath(f.get("next")));
+  if (!basic.success || !r.success) redirect(retry("details"));
   if (
-    !basic.success ||
-    !r.success ||
     !allow("registration:" + r.data.email, 5) ||
     !allow("registration-total", 300)
   )
-    redirect(
-      "/auth/register?error=1&next=" +
-        encodeURIComponent(returnPath(f.get("next"))),
-    );
+    redirect(retry("limit"));
   const { email, password, name } = r.data;
   try {
     await db.user.create({
