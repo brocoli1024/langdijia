@@ -1,0 +1,69 @@
+.pet-search {
+  padding-block: 3rem;
+}
+.pet-search h1 {
+  font-size: clamp(2rem, 5vw, 3.6rem);
+}
+.pet-search p,
+.pet-search nav {
+  margin: 1.2rem 0;
+}
+.pet-search a:not(.pet-results a) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.pet-search form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: end;
+  padding: 1.5rem 0;
+  border-block: 1px solid var(--line);
+  margin-bottom: 2rem;
+}
+.pet-search label {
+  flex: 1 1 8rem;
+}
+.pet-search select {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 0.5rem;
+  border: 1px solid #74867a;
+  border-radius: 8px;
+  padding: 0.5rem;
+  background: white;
+  color: #18372b;
+  font: inherit;
+}
+.pet-search form a {
+  padding: 0.75rem;
+}
+.pet-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 2rem 1rem;
+  margin: 1.5rem 0;
+}
+.pet-results a {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 420px;
+}
+.pet-results img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.44;
+  object-fit: cover;
+  border-radius: 14px;
+}
+.pet-results strong {
+  font-size: 1.25rem;
+}
+.pet-results a:hover strong {
+  text-decoration: underline;
+}
+.pet-search nav a {
+  display: inline-block;
+  padding: 0.75rem;
+}

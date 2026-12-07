@@ -6,7 +6,7 @@ import { siteLanguage } from "../components/site-messages";
 import { SiteIcon, type SiteIconName } from "../components/SiteIcon";
 
 const features: [string, SiteIconName][] = [
-  ["/discover", "paw"],
+  ["/filter", "paw"],
   ["/match", "match"],
   ["/guides", "guide"],
   ["/sponsorship", "supplies"],
@@ -30,7 +30,7 @@ export default async function Home() {
           </h1>
           <p>{m.intro}</p>
           <div className="hero-actions">
-            <Link prefetch={false} className="primary" href="/discover">
+            <Link prefetch={false} className="primary" href="/filter">
               <SiteIcon name="paw" size={19} />
               {m.primary}
             </Link>

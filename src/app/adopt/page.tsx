@@ -14,8 +14,9 @@ export default async function Adopt() {
       </p>
       <nav>
         {[
+          ["/filter", t("條件篩選", "Filter pets")],
           ["/discover", t("認識待領養毛孩", "Meet available pets")],
-          ["/match", t("生活配對測驗", "Lifestyle match")],
+          ["/match", t("智慧配對", "Lifestyle match")],
           ["/adoption-preferences", t("我的領養偏好", "Adoption preferences")],
           ["/me/favorites", t("我的收藏", "Favorites")],
           [

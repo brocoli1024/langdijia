@@ -15,7 +15,7 @@ export async function InfoPage({ page }: { page: keyof typeof en }) {
       ))}
       <Link
         className="primary"
-        href={page === "privacy" ? "/me/privacy" : "/discover"}
+        href={page === "privacy" ? "/me/privacy" : "/filter"}
       >
         {page === "privacy" ? m.privacy : m.primary}
       </Link>

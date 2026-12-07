@@ -46,7 +46,7 @@ export default async function Guide({
         {locale === "en" ? "All adoption guides" : "查看全部領養指南"}
       </Link>
       <p>
-        <Link className="primary" href="/discover">
+        <Link className="primary" href="/filter">
           {m.primary}
         </Link>
       </p>

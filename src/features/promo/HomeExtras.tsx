@@ -1,13 +1,11 @@
 import { db } from "../../server/db";
 import { siteLanguage } from "../../components/site-messages";
 import { PromoVideo } from "./PromoVideo";
-import { readMedia } from "./media";
 import en from "../../../messages/promo.en.json";
 import zh from "../../../messages/promo.zh-TW.json";
 export async function HomeExtras() {
-  const [{ m, locale }, media, animals, shelters] = await Promise.all([
+  const [{ m, locale }, animals, shelters] = await Promise.all([
     siteLanguage(),
-    readMedia(),
     db.pet.count({ where: { isDemo: true } }),
     db.shelter.findMany({ where: { isDemo: true }, select: { city: true } }),
   ]);
@@ -37,7 +35,7 @@ export async function HomeExtras() {
           ))}
         </dl>
       </section>
-      <PromoVideo locale={locale} media={media} home />
+      <PromoVideo locale={locale} home />
     </>
   );
 }

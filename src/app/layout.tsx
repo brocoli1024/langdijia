@@ -31,6 +31,7 @@ export default async function RootLayout({
   ];
   const more = [
     ["/guides", m.guide],
+    ["/filter", m.primary],
     ["/discover", m.discover],
     ["/match", m.match],
     ["/promo", m.promo],
