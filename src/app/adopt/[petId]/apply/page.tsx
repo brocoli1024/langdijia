@@ -23,6 +23,7 @@ export default async function Apply({
   if (listing?.ownerId === u.id) notFound();
   const row = await db.adoptionApplication.findFirst({
     where: { userId: u.id, petId },
+    include: { attachments: { select: { id: true, kind: true } } },
     orderBy: { createdAt: "desc" },
   });
   const data =
@@ -59,6 +60,7 @@ export default async function Apply({
               ...(await basicFor(u.id)),
               ...data.answers,
             }}
+            attachments={row?.attachments}
             start={data.step ?? 0}
           />
         </>

@@ -133,7 +133,11 @@ export const applicationGroups: Group[] = [
       "number",
     ),
     select("child", "有 6 歲以下幼兒", "Children under six"),
-    select("elder", "有長者", "Older adults at home"),
+    select(
+      "elder",
+      "除自己外，有同住長者",
+      "Another household member is an older adult",
+    ),
     select("family", "同住成員皆同意", "Everyone at home agrees"),
     select("allergy", "過敏程度", "Allergy severity", [
       ["無", "None"],
@@ -177,13 +181,6 @@ export const applicationGroups: Group[] = [
       "pets",
       "現有寵物數量、種類、疫苗及絕育情形",
       "Current pets, vaccination and neutering",
-      "textarea",
-    ),
-    select("abandoned", "曾有棄養紀錄", "History of abandonment"),
-    input(
-      "past",
-      "過往寵物去向與說明（無則填無）",
-      "Previous pets and outcomes (write none if applicable)",
       "textarea",
     ),
   ),
@@ -241,7 +238,7 @@ export function evidence(a: Answers) {
     alone: Number(a.alone),
     commitments: agreements.filter((_, i) => on("pledge" + i)).length,
     years: Number(a.years),
-    abandoned: on("abandoned"),
+
     continuity: !!a.future?.trim(),
     budget: Number(a.budget) > 0,
     reserve: Number(a.reserve) > 0,

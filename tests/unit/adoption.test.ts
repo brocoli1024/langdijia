@@ -21,7 +21,6 @@ const complete: Evidence = {
   alone: 2,
   commitments: 7,
   years: 1,
-  abandoned: false,
   continuity: true,
   budget: true,
   reserve: true,
@@ -58,7 +57,6 @@ describe("human adoption review", () => {
         permission: false,
         family: false,
         commitments: 0,
-        abandoned: true,
         severeAllergy: true,
         alone: 12,
         safe: false,
@@ -72,7 +70,6 @@ describe("human adoption review", () => {
       "permission",
       "family",
       "commitments",
-      "history",
       "allergy",
     ]);
     expect(v.soft).toEqual(["alone", "safety", "children", "experience"]);
@@ -136,4 +133,10 @@ describe("human adoption review", () => {
     expect(expired("APPROVED", d, now)).toBe(false);
     expect(() => retentionCutoff(now, 0)).toThrow();
   });
+});
+import { minimumPeople } from "../../src/features/forms/validation";
+it("counts each household group in addition to the applicant", () => {
+  expect(minimumPeople({ child: "1", elder: "1" })).toBe(3);
+  expect(minimumPeople({ child: "0", elder: "1" })).toBe(2);
+  expect(minimumPeople({ child: "0", elder: "0" })).toBe(1);
 });

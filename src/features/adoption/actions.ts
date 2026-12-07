@@ -302,10 +302,11 @@ export async function attachPhoto(petId: string, fd: FormData) {
         select: { _count: { select: { attachments: true } } },
       });
       if (!current || current._count.attachments >= 6) return false;
-      await tx.applicationAttachment.create({
+      const attachment = await tx.applicationAttachment.create({
+        select: { id: true, kind: true },
         data: { applicationId: a.id, kind: kind.data, ...saved },
       });
-      return true;
+      return attachment;
     });
     if (!ok) await storage.remove(saved.storageKey);
     return ok;

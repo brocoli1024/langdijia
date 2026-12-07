@@ -46,8 +46,17 @@ export const draftSchema = z
     ),
   )
   .strict();
+export function minimumPeople(a: Record<string, string | undefined>) {
+  return 1 + Number(a.child === "1") + Number(a.elder === "1");
+}
 export const adoptionSchema = schema(applicationGroups).superRefine(
   (answers, ctx) => {
+    if (Number(answers.people) < minimumPeople(answers))
+      ctx.addIssue({
+        code: "custom",
+        path: ["people"],
+        message: "Household too small",
+      });
     for (const key of ["adult", "housing", "updates"]) {
       if (answers[key] !== "1")
         ctx.addIssue({
@@ -66,5 +75,9 @@ export const adoptionSchema = schema(applicationGroups).superRefine(
 );
 export const lifestyleSchema = schema(lifestyleGroups, requiredLifestyleKeys);
 export function clean(input: Answers) {
-  return Object.fromEntries(Object.entries(input).filter(([, v]) => v !== ""));
+  return Object.fromEntries(
+    Object.entries(input).filter(
+      ([key, v]) => key !== "abandoned" && key !== "past" && v !== "",
+    ),
+  );
 }

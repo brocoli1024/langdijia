@@ -13,7 +13,6 @@ export interface Evidence {
   alone: number;
   commitments: number;
   years: number;
-  abandoned: boolean;
   continuity: boolean;
   budget: boolean;
   reserve: boolean;
@@ -41,8 +40,7 @@ export function scoreApplication(a: Evidence, p: Animal) {
       (a.alone <= (p.ageMonths < 12 ? 4 : 6 + p.independence) ? 9 : 0) +
       (a.home >= (p.independence >= 4 ? 4 : 6) ? 6 : 0),
     welfare: Math.round((15 * Math.max(0, Math.min(7, a.commitments))) / 7),
-    continuity:
-      (a.years > 0 ? 2 : 0) + (!a.abandoned ? 4 : 0) + (a.continuity ? 4 : 0),
+    continuity: (a.years > 0 ? 2 : 0) + (a.continuity ? 8 : 0),
     preparation: (a.budget ? 5 : 0) + (a.reserve ? 5 : 0),
   };
   const hard = [
@@ -50,7 +48,6 @@ export function scoreApplication(a: Evidence, p: Animal) {
     a.rental && !a.permission && "permission",
     !a.family && "family",
     a.commitments < 7 && "commitments",
-    a.abandoned && "history",
     a.severeAllergy && "allergy",
   ].filter((x): x is string => !!x);
   const soft = [

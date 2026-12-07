@@ -6,17 +6,24 @@ import { applicationGroups, tr, type Answers, type Lang } from "./fields";
 import { lifestyleGroups, requiredLifestyleKeys } from "./lifestyle";
 import { saveApplication, attachPhoto } from "../adoption/actions";
 
-import { adoptionSchema, lifestyleSchema, clean } from "./validation";
+import {
+  adoptionSchema,
+  lifestyleSchema,
+  minimumPeople,
+  clean,
+} from "./validation";
 import { Alternatives } from "./Alternatives";
 import "./forms.css";
 export function Wizard({
   lang,
   petId,
+  attachments = [],
   initial = {},
   start = 0,
 }: {
   lang: Lang;
   petId?: string;
+  attachments?: { id: string; kind: string }[];
   initial?: Answers;
   start?: number;
 }) {
@@ -36,7 +43,8 @@ export function Wizard({
   const form = useRef<HTMLFormElement>(null);
   const autosaves = useRef(Promise.resolve(true));
   const stopping = useRef(false);
-  const file = useRef<HTMLInputElement>(null);
+  const [uploaded, setUploaded] = useState(attachments);
+  const picker = useRef<HTMLInputElement>(null);
   const kind = useRef<HTMLSelectElement>(null);
   useEffect(() => {
     if (!petId || !dirty) return;
@@ -57,7 +65,19 @@ export function Wizard({
   }
   async function next() {
     setNotice("");
+    if (busy) return;
     const data = clean(getValues());
+    const min = minimumPeople(data);
+    if (petId && step === 3 && Number(data.people) < min) {
+      setNotice(
+        t(
+          "依所選成員，含自己至少需 " + min + " 人。請確認人數或成員。",
+          "Including you, this household needs at least " + min + " people.",
+        ),
+      );
+      form.current?.querySelector<HTMLInputElement>('[name="people"]')?.focus();
+      return;
+    }
     if (!form.current?.reportValidity() || stopping.current) return;
     if (
       petId &&
@@ -195,24 +215,48 @@ export function Wizard({
       stopping.current = false;
     }
   }
-  async function upload() {
-    const f = file.current?.files?.[0];
-    if (!petId || !f) return;
-    setBusy(true);
-    try {
-      const fd = new FormData();
-      fd.set("file", f);
-      fd.set("kind", kind.current?.value ?? "HOME_PHOTO");
-      const ok = (await save()) && (await attachPhoto(petId, fd));
+  async function upload(files: File[]) {
+    if (!petId || busy || !files.length) return;
+    if (files.length + uploaded.length > 6) {
       setNotice(
-        ok
-          ? t("已上傳附件", "Attachment uploaded")
-          : t(
-              "請使用 4 MB 以下的 JPG、PNG 或 WebP 圖片，最多六張。",
-              "Use JPG, PNG or WebP up to 4 MB, six images maximum.",
-            ),
+        t(
+          "超過六張上限，請重新選擇。",
+          "Select fewer files. Six attachments maximum.",
+        ),
       );
-      if (ok && file.current) file.current.value = "";
+      return;
+    }
+    const type = kind.current?.value ?? "HOME_PHOTO";
+    setBusy(true);
+    setNotice(t("上傳中…", "Uploading…"));
+    try {
+      if (!(await save())) throw Error();
+      const failed: string[] = [];
+      for (const f of files) {
+        const fd = new FormData();
+        fd.set("kind", type);
+        fd.set("file", f);
+        const result =
+          f.size <= 4000000 &&
+          (await attachPhoto(petId, fd).catch(() => false as const));
+        if (result) setUploaded((old) => [...old, result]);
+        else failed.push(f.name);
+      }
+      setNotice(
+        failed.length
+          ? t(
+              "以下檔案未上傳，請確認格式、大小後重試。",
+              "Check format and size, then retry these files. ",
+            ) + failed.join(", ")
+          : t("已儲存至草稿。", "Saved to draft."),
+      );
+    } catch {
+      setNotice(
+        t(
+          "無法儲存，請重新選擇檔案再試。",
+          "Could not save. Select files to retry.",
+        ),
+      );
     } finally {
       setBusy(false);
     }
@@ -362,15 +406,50 @@ export function Wizard({
                 {t("房東同意書", "Landlord consent")}
               </option>
             </select>
+            <p>
+              {t(
+                "可多選，選取後自動上傳。每張限 4 MB，支援 JPG、PNG、WebP。",
+                "Select one or more files to upload automatically. JPG, PNG or WebP, up to 4 MB each.",
+              )}
+            </p>
             <input
-              ref={file}
+              hidden
+              ref={picker}
               type="file"
-              aria-label={t("選擇圖片", "Choose image")}
+              multiple
               accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => {
+                const files = Array.from(e.target.files ?? []);
+                e.target.value = "";
+                void upload(files);
+              }}
             />
-            <button disabled={busy} type="button" onClick={upload}>
-              {t("上傳", "Upload")}
+            <button
+              type="button"
+              disabled={busy || uploaded.length >= 6}
+              onClick={() => picker.current?.click()}
+            >
+              {t("選擇圖片並上傳", "Choose images to upload")}
             </button>
+            <p>
+              {t("已上傳", "Uploaded")} {uploaded.length}/6
+            </p>
+            <ul>
+              {uploaded.map((a, i) => (
+                <li key={a.id}>
+                  <a
+                    target="_blank"
+                    rel="noopener"
+                    href={"/api/adoption/attachments/" + a.id}
+                  >
+                    {a.kind === "HOME_PHOTO"
+                      ? t("住家照片", "Home photo")
+                      : t("房東同意書", "Landlord consent")}{" "}
+                    {i + 1} · {t("查看", "View")}
+                  </a>
+                </li>
+              ))}
+            </ul>
           </fieldset>
         )}
         <p role="status" aria-live="polite">
