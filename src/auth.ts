@@ -13,6 +13,20 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   session: { strategy: "jwt" },
   pages: { signIn: "/auth/login" },
   callbacks: {
+    async jwt({ token, user }) {
+      if (!token.sub) return null;
+      const row = await db.user.findUnique({
+        where: { id: token.sub },
+        select: { passwordHash: true },
+      });
+      if (!row) return null;
+      const stamp = createHash("sha256").update(row.passwordHash).digest("hex");
+      if (user)
+        token.passwordStamp = (
+          user as typeof user & { passwordStamp?: string }
+        ).passwordStamp;
+      return token.passwordStamp === stamp ? token : null;
+    },
     session({ session, token }) {
       if (token.sub) session.user.id = token.sub;
       return session;
@@ -80,7 +94,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           if (!(await compare(parsed.data.password, u.passwordHash)))
             return null;
         }
-        return { id: u.id, name: u.name, email: u.email };
+        return {
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          passwordStamp: createHash("sha256")
+            .update(u.passwordHash)
+            .digest("hex"),
+        };
       },
     }),
   ],

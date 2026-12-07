@@ -1,3 +1,4 @@
+import { basicFor } from "@/server/member-basic";
 import { exportSupplyPledges } from "@/server/supply-privacy";
 import { privateHistory } from "@/lib/aftercare/history";
 import { requireUser } from "@/server/session";
@@ -73,6 +74,7 @@ export async function GET() {
   return Response.json(
     {
       ...data,
+      basic: await basicFor(u.id),
       supplyPledges: await exportSupplyPledges(db, u.id),
       questions: await privateHistory(db, u.id),
       followups: followups.map(

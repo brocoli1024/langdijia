@@ -78,6 +78,34 @@ test("applicant resumes a draft and supplies information before staff approval",
                     : "Demo care plan",
           );
       }
+      if (i === 4) {
+        const picker = page.locator("input[type=file][multiple]");
+        await picker.setInputFiles([
+          "public/videos/stories/ball.webp",
+          "public/videos/stories/home.webp",
+        ]);
+        await expect(page.getByText("已上傳 2/6")).toBeVisible({
+          timeout: 30000,
+        });
+        const attachment = page
+          .locator('a[href^="/api/adoption/attachments/"]')
+          .first();
+        const url = await attachment.getAttribute("href");
+        const before = await (await page.request.get(url!)).body();
+        await page
+          .locator('input[id^="replace-"]')
+          .first()
+          .setInputFiles("public/videos/stories/yarn.webp");
+        await expect(page.getByText("已更換附件。")).toBeVisible();
+        expect((await page.request.get(url!)).status()).toBe(200);
+        expect(
+          (await (await page.request.get(url!)).body()).equals(before),
+        ).toBe(false);
+        page.once("dialog", (dialog) => dialog.accept());
+        await page.getByRole("button", { name: "刪除附件 1" }).click();
+        await expect(page.getByText("已上傳 1/6")).toBeVisible();
+        expect((await page.request.get(url!)).status()).toBe(404);
+      }
       if (i === 8) {
         const signature = page.locator("[name=signature]");
         await signature.fill("Different name");
@@ -86,6 +114,16 @@ test("applicant resumes a draft and supplies information before staff approval",
         await signature.fill("Demo Applicant");
       }
       if (i === 1) {
+        const url = page.url();
+        await page.route(url, (route) =>
+          route.request().method() === "POST"
+            ? route.fulfill({ status: 500, body: "test failure" })
+            : route.continue(),
+        );
+        await page.locator("[name=changes]").fill("Demo care plan revised");
+        await expect(page.getByText(/草稿尚未儲存/)).toBeVisible();
+        await page.unroute(url);
+        await page.locator("[name=changes]").fill("Demo care plan");
         await page
           .getByRole("button", { name: "儲存草稿", exact: true })
           .click();

@@ -20,7 +20,10 @@ export const mail: MailProvider = {
       include: { user: { select: { email: true } } },
     });
     if (!n) return;
-    const directory = path.resolve(".data/outbox");
+    const directory = path.resolve(
+      process.env.PAW_DATA_DIR || ".data",
+      "outbox",
+    );
     await mkdir(directory, { recursive: true });
     await writeFile(
       path.join(directory, n.id + ".json"),
@@ -37,7 +40,9 @@ export const mail: MailProvider = {
 export async function removeOutboxCopy(id: string) {
   if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw Error("Invalid notification");
   try {
-    await unlink(path.resolve(".data/outbox", id + ".json"));
+    await unlink(
+      path.resolve(process.env.PAW_DATA_DIR || ".data", "outbox", id + ".json"),
+    );
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }

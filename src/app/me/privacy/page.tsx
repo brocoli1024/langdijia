@@ -10,6 +10,7 @@ export default async function PrivacyCenter({
 }) {
   const user = await requireUser(),
     t = await language();
+  const error = (await searchParams).error;
   return (
     <section className="pm-panel narrow">
       <h1>{t("我的隱私設定", "Privacy settings")}</h1>
@@ -28,7 +29,30 @@ export default async function PrivacyCenter({
         </Link>
       </nav>
       <h2>{t("刪除帳號與個人資料", "Delete account and personal data")}</h2>
+      {error === "active-listing" && (
+        <p role="alert">
+          {t(
+            "請先撤回待審或刊登中的送養。已有申請時，請先處理案件或完成交接。",
+            "Withdraw pending or published listings first. Resolve active applications or complete handoff.",
+          )}{" "}
+          <Link href="/rehome">{t("管理送養", "Manage listings")}</Link>
+        </p>
+      )}
+      {error === "handoff" && (
+        <p role="alert">
+          {t(
+            "請先與送養方處理尚未完成的交接。",
+            "Resolve your pending handoff before deleting your account.",
+          )}
+        </p>
+      )}
       <form action={erase}>
+        <p>
+          {t(
+            "已結案的送養資料、附件與私人回報內容會移除。已交接案件保留去除帳號關聯的回報日期與狀況分類，供統計使用。",
+            "Closed listings, attachments and private reports are removed. Completed handoffs retain dates and wellbeing categories for statistics without the account link.",
+          )}
+        </p>
         <p>
           {t(
             "這個動作無法復原。未寄出的物資認購會取消，已寄出的仍可收貨。企業名稱與聯絡資料會移除，匿名數量、捐款及積分紀錄會保留。",
@@ -44,7 +68,7 @@ export default async function PrivacyCenter({
             required
           />
         </label>
-        {(await searchParams).error && (
+        {error === "1" && (
           <p role="alert">
             {t(
               "無法刪除，請確認密碼。共用示範帳號保留供試用。",

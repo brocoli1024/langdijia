@@ -1,4 +1,4 @@
-import { basicFields } from "@/lib/member-basic";
+import { BasicFields } from "@/components/BasicFields";
 import { pageTitle } from "@/server/pageTitle";
 import { returnPath } from "@/lib/returnPath";
 import Link from "next/link";
@@ -10,7 +10,7 @@ export default async function Account({
   searchParams,
 }: {
   params: Promise<{ mode: string }>;
-  searchParams: Promise<{ error?: string; next?: string }>;
+  searchParams: Promise<{ reset?: string; error?: string; next?: string }>;
 }) {
   const query = await searchParams;
   const next = returnPath(query.next);
@@ -26,6 +26,14 @@ export default async function Account({
           ? t("建立帳號", "Create account")
           : t("登入浪抵家", "Sign in to 浪抵家")}
       </h1>
+      {query.reset === "1" && (
+        <p role="status">
+          {t(
+            "密碼已更新，請重新登入並產生新的備援碼。",
+            "Password changed. Sign in and generate a new recovery code.",
+          )}
+        </p>
+      )}
       {query.error && (
         <p role="alert">
           {!create ? (
@@ -37,6 +45,16 @@ export default async function Account({
             t(
               "嘗試次數過多，請等一分鐘再註冊。",
               "Too many attempts. Wait one minute before trying again.",
+            )
+          ) : query.error === "length" ? (
+            t(
+              "密碼超過 72 位元組，請縮短後再試。",
+              "Password exceeds 72 bytes. Please shorten it.",
+            )
+          ) : query.error === "household" ? (
+            t(
+              "同住人數須包含自己及勾選的幼兒、長者。",
+              "Include yourself and each selected household member.",
             )
           ) : query.error === "details" ? (
             t(
@@ -74,7 +92,10 @@ export default async function Account({
         </label>
         <label>
           {create
-            ? t("密碼（8 至 72 個字元）", "Password (8–72 characters)")
+            ? t(
+                "密碼（至少 8 字元，最多 72 位元組）",
+                "Password (8 characters minimum, 72 bytes maximum)",
+              )
             : t("密碼", "Password")}
           <input
             name="password"
@@ -94,30 +115,7 @@ export default async function Account({
                 "These details prefill your applications. Use fictional data on this demo.",
               )}
             </p>
-            {basicFields.map((f) => (
-              <label key={f.key}>
-                {t(...f.label)}
-                {f.values ? (
-                  <select required name={f.key} defaultValue="">
-                    <option value="">{t("請選擇", "Select")}</option>
-                    {f.values.map((v, i) => (
-                      <option key={i} value={i}>
-                        {t(...v)}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    required
-                    name={f.key}
-                    type={f.input === "textarea" ? "text" : f.input}
-                    min={f.key === "people" ? 1 : 0}
-                    max={100}
-                    maxLength={f.key === "phone" ? 24 : 120}
-                  />
-                )}
-              </label>
-            ))}
+            <BasicFields en={t("", "en") === "en"} />
           </fieldset>
         )}
         {create && (
@@ -131,6 +129,11 @@ export default async function Account({
           {create ? t("建立帳號", "Register") : t("登入", "Sign in")}
         </button>
       </form>
+      {!create && (
+        <p>
+          <Link href="/auth/reset">{t("忘記密碼？", "Forgot password?")}</Link>
+        </p>
+      )}
       <Link href={(create ? "/auth/login" : "/auth/register") + suffix}>
         {create
           ? t("已有帳號？登入", "Already registered? Sign in")

@@ -4,7 +4,11 @@ import { useForm, useWatch } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import { applicationGroups, tr, type Answers, type Lang } from "./fields";
 import { lifestyleGroups, requiredLifestyleKeys } from "./lifestyle";
-import { saveApplication, attachPhoto } from "../adoption/actions";
+import {
+  saveApplication,
+  attachPhoto,
+  changeAttachment,
+} from "../adoption/actions";
 
 import {
   adoptionSchema,
@@ -46,22 +50,57 @@ export function Wizard({
   const [uploaded, setUploaded] = useState(attachments);
   const picker = useRef<HTMLInputElement>(null);
   const kind = useRef<HTMLSelectElement>(null);
+  const [draft, setDraft] = useState<"idle" | "pending" | "saved" | "failed">(
+    "idle",
+  );
+  const revision = useRef(0);
+  const snapshot = JSON.stringify(clean(values as Answers));
   useEffect(() => {
     if (!petId || !dirty) return;
+    let active = true;
+    const version = ++revision.current;
+    const pending = setTimeout(() => setDraft("pending"), 0);
     const timer = setTimeout(() => {
       if (stopping.current) return;
-      const snapshot = clean(getValues());
+
       autosaves.current = autosaves.current
         .catch(() => false)
-        .then(() => saveApplication(petId, snapshot, step))
-        .catch(() => false);
+        .then(() => saveApplication(petId, JSON.parse(snapshot), step))
+        .catch(() => false)
+        .then((ok) => {
+          if (active && revision.current === version)
+            setDraft(ok ? "saved" : "failed");
+          return ok;
+        });
     }, 450);
-    return () => clearTimeout(timer);
-  }, [values, step, petId, dirty, getValues]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      clearTimeout(pending);
+    };
+  }, [snapshot, step, petId, dirty]);
+  useEffect(() => {
+    if (draft !== "pending" && draft !== "failed") return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [draft]);
   async function save(submit = false) {
     if (!petId) return false;
-    await autosaves.current;
-    return saveApplication(petId, clean(getValues()), step, submit);
+    const version = revision.current;
+    const data = clean(getValues());
+    if (!submit) setDraft("pending");
+    const queued = autosaves.current
+      .then(() => saveApplication(petId, data, step, submit))
+      .catch(() => false);
+    autosaves.current = queued;
+    const ok = await queued;
+    if (!submit && version === revision.current)
+      setDraft(ok ? "saved" : "failed");
+    return ok;
   }
   async function next() {
     setNotice("");
@@ -215,6 +254,39 @@ export function Wizard({
       stopping.current = false;
     }
   }
+  async function change(id: string, file?: File) {
+    if (
+      busy ||
+      (!file &&
+        !window.confirm(t("確定刪除此附件？", "Delete this attachment?")))
+    )
+      return;
+    if (file && file.size > 4000000) {
+      setNotice(t("圖片不可超過 4 MB。", "Maximum size is 4 MB."));
+      return;
+    }
+    const fd = file ? new FormData() : null;
+    if (file) fd?.set("file", file);
+    setBusy(true);
+    try {
+      if (!(await changeAttachment(id, fd))) throw Error();
+      if (!file) setUploaded((old) => old.filter((a) => a.id !== id));
+      setNotice(
+        file
+          ? t("已更換附件。", "Attachment replaced.")
+          : t("已刪除附件。", "Attachment deleted."),
+      );
+    } catch {
+      setNotice(
+        t(
+          "操作未確認，請重新整理檢查附件。",
+          "Could not confirm the change. Refresh to check.",
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   async function upload(files: File[]) {
     if (!petId || busy || !files.length) return;
     if (files.length + uploaded.length > 6) {
@@ -293,7 +365,8 @@ export function Wizard({
       <h2>{tr(current.title, lang)}</h2>
       <form
         ref={form}
-        onChange={() => {
+        onChange={(event) => {
+          if (!event.target.getAttribute("name")) return;
           setDirty(true);
           if (petId) setNotice("");
         }}
@@ -446,11 +519,56 @@ export function Wizard({
                       ? t("住家照片", "Home photo")
                       : t("房東同意書", "Landlord consent")}{" "}
                     {i + 1} · {t("查看", "View")}
-                  </a>
+                  </a>{" "}
+                  <input
+                    hidden
+                    id={"replace-" + a.id}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (file) void change(a.id, file);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-label={
+                      t("更換附件", "Replace attachment") + " " + (i + 1)
+                    }
+                    onClick={() =>
+                      document.getElementById("replace-" + a.id)?.click()
+                    }
+                  >
+                    {t("更換", "Replace")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-label={
+                      t("刪除附件", "Delete attachment") + " " + (i + 1)
+                    }
+                    onClick={() => void change(a.id)}
+                  >
+                    {t("刪除", "Delete")}
+                  </button>
                 </li>
               ))}
             </ul>
           </fieldset>
+        )}
+        {petId && draft !== "idle" && (
+          <p aria-live="polite">
+            {draft === "pending"
+              ? t("正在儲存草稿…", "Saving draft…")
+              : draft === "saved"
+                ? t("最新變更已儲存。", "Changes saved.")
+                : t(
+                    "草稿尚未儲存。請確認網路，再按「儲存草稿」。",
+                    "Unsaved changes. Check your connection and select Save draft.",
+                  )}
+          </p>
         )}
         <p role="status" aria-live="polite">
           {notice}{" "}

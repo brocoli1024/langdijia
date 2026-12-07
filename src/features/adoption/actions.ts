@@ -7,6 +7,7 @@ import { z } from "zod";
 import { db } from "@/server/db";
 import { requireUser } from "@/server/session";
 import { seal, open } from "@/server/adoption/private-data";
+import { clearPrivateFiles } from "@/server/cleanup";
 import { storage } from "@/server/adoption/attachments";
 import { mail, notify } from "@/server/adoption/mail";
 import { scoreApplication } from "@/lib/adoption/scoring";
@@ -314,4 +315,40 @@ export async function attachPhoto(petId: string, fd: FormData) {
     await storage.remove(saved.storageKey);
     return false;
   }
+}
+
+export async function changeAttachment(id: string, fd: FormData | null) {
+  const u = await requireUser();
+  if (!ident.safeParse(id).success) return false;
+  const where = { id, application: { userId: u.id, status: "DRAFT" } };
+  if (!(await db.applicationAttachment.count({ where }))) return false;
+  const file = fd?.get("file");
+  if (fd !== null && !(file instanceof File)) return false;
+  const saved = file instanceof File ? await storage.save(file) : null;
+  let job: string;
+  try {
+    job = await db.$transaction(async (tx) => {
+      const old = await tx.applicationAttachment.findFirstOrThrow({ where });
+      if (saved)
+        await tx.applicationAttachment.update({ where: { id }, data: saved });
+      else await tx.applicationAttachment.delete({ where: { id } });
+      return (
+        await tx.auditLog.create({
+          data: {
+            entity: "FileCleanup",
+            entityId: id,
+            action: "PENDING",
+            meta: JSON.stringify({ uploads: [old.storageKey], notices: [] }),
+          },
+        })
+      ).id;
+    });
+  } catch {
+    if (saved) await storage.remove(saved.storageKey);
+    return false;
+  }
+  await clearPrivateFiles(job).catch(() =>
+    console.warn("Attachment cleanup pending"),
+  );
+  return true;
 }

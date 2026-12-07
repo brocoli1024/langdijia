@@ -63,7 +63,13 @@ export async function register(f: FormData) {
     reason +
     "&next=" +
     encodeURIComponent(returnPath(f.get("next")));
+  if (
+    !basic.success &&
+    basic.error.issues.some((i) => i.message === "household")
+  )
+    redirect(retry("household"));
   if (!basic.success || !r.success) redirect(retry("details"));
+  if (Buffer.byteLength(r.data.password) > 72) redirect(retry("length"));
   if (
     !allow("registration:" + r.data.email, 5) ||
     !allow("registration-total", 300)

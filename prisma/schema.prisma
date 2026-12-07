@@ -7,7 +7,17 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model RecoveryCode {
+ userId String
+ kind String
+ digest String
+ expiresAt DateTime?
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ @@id([userId,kind])
+}
+
 model User {
+  recoveryCodes RecoveryCode[]
   supplyPledges SupplyPledge[]
   basic MemberBasic?
   listings Rehome[]

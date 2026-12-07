@@ -125,7 +125,7 @@ function connect(env: Settings, transport: Transport) {
 
 export function createStorage(
   env: Settings = process.env,
-  directory = path.resolve(".data", "uploads"),
+  directory = path.resolve(env.PAW_DATA_DIR || ".data", "uploads"),
   transport: Transport = (request) => fetch(request),
 ): StorageProvider {
   let connection: ReturnType<typeof connect> | undefined;

@@ -5,7 +5,7 @@ services:
     region: singapore
     plan: free
     branch: main
-    healthCheckPath: /auth/login
+    healthCheckPath: /api/health
     envVars:
       - key: AUTH_SECRET
         generateValue: true

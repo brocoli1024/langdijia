@@ -10,6 +10,9 @@ export default async function Me() {
   const u = await requireUser(),
     t = await language();
   const en = t("zh", "en") === "en";
+  const needsBackup =
+    !u.isDemo &&
+    !(await db.recoveryCode.count({ where: { userId: u.id, kind: "backup" } }));
   const notices = await db.notification.findMany({
     where: { userId: u.id },
     orderBy: { createdAt: "desc" },
@@ -19,8 +22,17 @@ export default async function Me() {
   return (
     <section className="pm-panel">
       <h1>{accountName(u.id, u.name, en)}</h1>
+      {needsBackup && (
+        <p>
+          <Link href="/me/profile#recovery">
+            <u>{t("先保存一次性備援碼", "Save a one-time recovery code")}</u>
+          </Link>
+          {t("，忘記密碼時可用。", " in case you forget your password.")}
+        </p>
+      )}
       <nav className="pm-links">
         {[
+          ["profile", "基本資料與帳號復原", "Profile and recovery"],
           ["preferences", "偏好分析", "Preferences"],
           ["favorites", "喜歡的毛孩", "Favorites"],
           ["sponsorships", "我的物資認購", "My supply pledges"],
