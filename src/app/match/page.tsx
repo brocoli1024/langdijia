@@ -1,3 +1,4 @@
+import { matchFilters } from "@/lib/match-filters";
 import { pageTitle } from "@/server/pageTitle";
 import { Wizard } from "@/features/forms/Wizard";
 import { formLocale } from "@/features/forms/locale";
@@ -38,6 +39,7 @@ export default async function Match() {
         {lang === "en" ? "My adoption preferences" : "我的領養偏好"}
       </Link>
       <Wizard
+        matchOptions={matchFilters(o, lang === "en")}
         lang={lang}
         initial={{ ...(prev ? JSON.parse(prev.answers) : {}), ...shared }}
       />

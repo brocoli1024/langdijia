@@ -28,6 +28,9 @@ export async function GET(
     where: { id: { in: ranks.map((x) => x.petId) } },
   });
   const lines = ranks
+    .filter((x) =>
+      pets.some((p) => p.id === x.petId && p.status === "AVAILABLE"),
+    )
     .map(
       (x, i) =>
         '<text x="38" y="' +

@@ -10,7 +10,7 @@
     ],
     [
       "A demonstration site",
-      "Animals, shelters and activity data are fictional. Donations are simulated and kibble points are virtual."
+      "Animals, shelters and activity data are fictional. Past simulated donations are read-only and support points are virtual."
     ]
   ],
   "privacy": [
@@ -46,7 +46,7 @@
     ],
     [
       "Simulated donations and virtual points",
-      "Demo donations collect no funds. Simulated receipts have no official donation value. Task points have no cash value and food redemption is disabled by default."
+      "Demo donations collect no funds. Simulated receipts have no official donation value. Task points have no cash value and cannot be redeemed for food or supplies."
     ],
     [
       "Corporate Sponsorship",

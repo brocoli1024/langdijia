@@ -245,8 +245,8 @@ async function seed() {
         data: [
           ["first_checkin", "第一次簽到"],
           ["streak_7", "七日同行"],
-          ["meals_10", "十餐陪伴"],
-          ["meals_100", "百餐陪伴"],
+          ["meals_10", "千點應援"],
+          ["meals_100", "萬點應援"],
         ].map(([key, title]) => ({ key, title, rule: key, isDemo: true })),
       });
     },

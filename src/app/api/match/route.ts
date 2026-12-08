@@ -23,7 +23,11 @@ export async function POST(request: Request) {
       { status: 422 },
     );
   try {
-    const id = await saveMatch(user.id, input.data as Answers);
+    const id = await saveMatch(
+      user.id,
+      input.data as Answers,
+      new URL(request.url).searchParams.get("preferences") !== "ignore",
+    );
     return Response.json({ id }, { status: 201 });
   } catch (error) {
     console.error(

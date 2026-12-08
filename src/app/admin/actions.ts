@@ -5,7 +5,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 export async function configure(f: FormData) {
   const u = await admin(),
-    kind = z.enum(["task", "quiz", "flag", "staff"]).parse(f.get("kind")),
+    kind = z.enum(["task", "quiz", "staff"]).parse(f.get("kind")),
     id = z.string().min(1).max(120).parse(f.get("id"));
   await db.$transaction(async (tx) => {
     if (kind === "task") {
@@ -37,13 +37,6 @@ export async function configure(f: FormData) {
       await tx.user.updateMany({
         where: { id, role: { not: "ADMIN" } },
         data: { role: "SHELTER_STAFF", shelterId },
-      });
-    } else {
-      const key = z.literal("SPONSOR_REDEMPTION_ENABLED").parse(id);
-      await tx.featureFlag.upsert({
-        where: { key },
-        create: { key, value: String(f.has("active")) },
-        update: { value: String(f.has("active")) },
       });
     }
     await tx.auditLog.create({

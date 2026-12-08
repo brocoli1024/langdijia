@@ -34,7 +34,9 @@ test("complete lifestyle questionnaire persists all answers", async ({
       });
     }
     if (step === 3)
-      for (const checkbox of await page.locator("input[type=checkbox]").all())
+      for (const checkbox of await page
+        .locator("form input[type=checkbox]")
+        .all())
         await checkbox.check();
     if (step === 4) {
       await page.route(

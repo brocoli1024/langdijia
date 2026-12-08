@@ -21,12 +21,16 @@ import "./forms.css";
 export function Wizard({
   lang,
   petId,
+  attempt,
+  matchOptions,
   attachments = [],
   initial = {},
   start = 0,
 }: {
   lang: Lang;
   petId?: string;
+  attempt?: string;
+  matchOptions?: string;
   attachments?: { id: string; kind: string }[];
   initial?: Answers;
   start?: number;
@@ -39,6 +43,7 @@ export function Wizard({
     [screened, setScreened] = useState(false),
     [dirty, setDirty] = useState(false);
   const [needsLogin, setNeedsLogin] = useState(false);
+  const [ignore, setIgnore] = useState(false);
   const router = useRouter();
   const { register, control, getValues, setValue } = useForm<Answers>({
     defaultValues: { ...(petId ? {} : { appearance: "1" }), ...initial },
@@ -65,7 +70,7 @@ export function Wizard({
 
       autosaves.current = autosaves.current
         .catch(() => false)
-        .then(() => saveApplication(petId, JSON.parse(snapshot), step))
+        .then(() => saveApplication(petId, attempt, JSON.parse(snapshot), step))
         .catch(() => false)
         .then((ok) => {
           if (active && revision.current === version)
@@ -78,7 +83,7 @@ export function Wizard({
       clearTimeout(timer);
       clearTimeout(pending);
     };
-  }, [snapshot, step, petId, dirty]);
+  }, [snapshot, step, petId, dirty, attempt]);
   useEffect(() => {
     if (draft !== "pending" && draft !== "failed") return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -94,7 +99,7 @@ export function Wizard({
     const data = clean(getValues());
     if (!submit) setDraft("pending");
     const queued = autosaves.current
-      .then(() => saveApplication(petId, data, step, submit))
+      .then(() => saveApplication(petId, attempt, data, step, submit))
       .catch(() => false);
     autosaves.current = queued;
     const ok = await queued;
@@ -216,11 +221,14 @@ export function Wizard({
           showInvalid(checked.error.issues.map((i) => i.path[0]));
           return;
         }
-        const response = await fetch("/api/match", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(checked.data),
-        });
+        const response = await fetch(
+          ignore ? "/api/match?preferences=ignore" : "/api/match",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(checked.data),
+          },
+        );
         if (response.status === 401) {
           setNeedsLogin(true);
           setNotice(
@@ -310,7 +318,7 @@ export function Wizard({
         fd.set("file", f);
         const result =
           f.size <= 4000000 &&
-          (await attachPhoto(petId, fd).catch(() => false as const));
+          (await attachPhoto(petId, attempt, fd).catch(() => false as const));
         if (result) setUploaded((old) => [...old, result]);
         else failed.push(f.name);
       }
@@ -362,6 +370,31 @@ export function Wizard({
           aria-label={t("填寫進度", "Progress")}
         />
       </div>
+      {!petId && (
+        <fieldset>
+          <legend>{t("本次配對條件", "Filters for this match")}</legend>
+          <p>
+            {matchOptions || t("沒有儲存的必要條件", "No saved restrictions")}
+          </p>
+          <label>
+            <input
+              type="checkbox"
+              checked={ignore}
+              onChange={(e) => setIgnore(e.target.checked)}
+            />
+            {t(
+              "本次只依問卷配對，忽略已儲存的篩選條件與滑卡偏好",
+              "Use questionnaire answers only. Ignore saved filters and swipe preferences.",
+            )}
+          </label>
+          <p>
+            {t(
+              "已帶入的問卷答案仍會使用，可逐題修改。這個選項不會更動已儲存的偏好。",
+              "Prefilled answers still count and can be edited. Your saved preferences stay unchanged.",
+            )}
+          </p>
+        </fieldset>
+      )}
       <h2>{tr(current.title, lang)}</h2>
       <form
         ref={form}

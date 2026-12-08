@@ -4,12 +4,7 @@ import { shelterLabels } from "@/features/shelter/labels";
 import Link from "next/link";
 import { staff } from "@/server/staff";
 import { db } from "@/server/db";
-import { usage, approveMessage } from "../actions";
-export default async function Donations({
-  searchParams,
-}: {
-  searchParams: Promise<{ error?: string; saved?: string }>;
-}) {
+export default async function Donations() {
   const localize = await recordLabel();
   const { m } = await shelterLabels();
   const u = await staff(),
@@ -28,7 +23,6 @@ export default async function Donations({
     <section className="pm-panel">
       <Link href="/shelter">{m.home}</Link>
       <h1>{m.management}</h1>
-      {(await searchParams).saved && <p role="status">{m.received}</p>}
       <Link href={"/funds/" + u.shelterId}>{m.publicFunds}</Link> ·{" "}
       <a href="/shelter/donations/csv">{m.csv}</a>
       {rows.map((row) => (
@@ -37,38 +31,9 @@ export default async function Donations({
             {row.donation.suspicious && m.flagged + " · "}
             {row.donation.receiptNo} · NT$ {row.amount}
           </p>
-          {row.donation.isPublic &&
-            row.donation.message &&
-            !row.donation.messageApproved && (
-              <form action={approveMessage}>
-                <input type="hidden" name="id" value={row.donationId} />
-                <p>{row.donation.message}</p>
-                <button>{m.approve}</button>
-              </form>
-            )}
         </article>
       ))}
       <h2>{m.spending}</h2>
-      <form action={usage}>
-        <label>
-          {m.amount}
-          <input type="number" min="1" name="amount" required />
-        </label>
-        <label>
-          {m.purpose}
-          <input name="purpose" maxLength={300} required />
-        </label>
-        {(await searchParams).error && <p role="alert">{m.problem}</p>}
-        <label>
-          {m.receipt}
-          <input
-            type="file"
-            name="receipt"
-            accept="image/webp,image/jpeg,image/png"
-          />
-        </label>
-        <button>{m.record}</button>
-      </form>
       {records.map((r) => (
         <p key={r.id}>
           {localize(r.purpose)} · NT$ {r.amount}{" "}
@@ -81,4 +46,4 @@ export default async function Donations({
   );
 }
 
-export const generateMetadata = pageTitle("捐款管理", "Shelter donations");
+export const generateMetadata = pageTitle("歷年捐款紀錄", "Shelter donations");

@@ -17,7 +17,7 @@ for (const width of [390, 1280])
     await page.locator("[name=consent]").check();
     await page.locator("form button").click();
     await expect(page).toHaveURL(/play\?petId=pet-002/);
-    await expect(page).toHaveTitle(/飼料任務/);
+    await expect(page).toHaveTitle(/應援任務/);
     await expect(page.getByRole("main")).toHaveCount(1);
     const answer = page.locator("select[name=answer]").first();
     await expect(answer).toHaveValue("");

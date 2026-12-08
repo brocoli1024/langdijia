@@ -7,7 +7,7 @@ export function Alternatives({ lang }: { lang: Lang }) {
       className="form-links"
     >
       {[
-        ["/play", "為毛孩賺飼料積分", "Earn kibble points"],
+        ["/play", "為毛孩賺應援積分", "Earn support points"],
         ["/sponsorship", "企業認購", "Corporate Sponsorship"],
         ["/volunteer", "參與志工或中途寄養", "Volunteer or foster"],
         ["/match", "生活習慣配對", "Lifestyle matching"],

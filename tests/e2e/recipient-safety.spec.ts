@@ -36,21 +36,6 @@ test("urgent wording and explicit recipients survive navigation and filtering", 
   );
 
   await page.goto("/donate?petId=pet-216");
-  const target = page.locator("select[name=target]");
-  const original = await target.locator("option:checked").innerText();
-  await page.locator("input[type=search]").fill("zz-no-match");
-  const favorites = page.getByLabel("只看我喜歡的毛孩");
-  if (await favorites.count()) await favorites.check();
-  await expect(target).toHaveValue("PET:pet-216");
-  await expect(page.locator("form [aria-live]")).toContainText(original);
-  expect(
-    await target.evaluate((e) =>
-      new FormData((e as HTMLSelectElement).form!).get("target"),
-    ),
-  ).toBe("PET:pet-216");
-  await page.goto("/donate?petId=missing-recipient");
-  await expect(target).toHaveValue("");
-  expect(
-    await target.evaluate((e) => (e as HTMLSelectElement).checkValidity()),
-  ).toBe(false);
+  await expect(page.locator("main form")).toHaveCount(0);
+  await expect(page.locator('main a[href="/sponsorship"]')).toBeVisible();
 });

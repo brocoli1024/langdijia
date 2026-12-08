@@ -2,25 +2,34 @@ import { runFollowupReminders } from "./followups";
 import { runJourneyReminders } from "./journeys";
 
 const processState = globalThis as typeof globalThis & {
+  scan?: Promise<void>;
   pawmatchFollowupTimer?: NodeJS.Timeout;
 };
 
+export function scanReminders() {
+  return (processState.scan ??= Promise.allSettled([
+    runFollowupReminders(),
+    runJourneyReminders(),
+  ])
+    .then((results) => {
+      if (results.some((r) => r.status === "rejected"))
+        throw Error("Reminder scan incomplete");
+    })
+    .finally(() => {
+      delete processState.scan;
+    }));
+}
 // A long-lived Next server runs this even when nobody opens the dashboard.
 export function startFollowupScheduler() {
   if (processState.pawmatchFollowupTimer) return;
-  let running = false;
+
   async function tick() {
-    if (running) return;
-    running = true;
     try {
-      await runFollowupReminders();
-      await runJourneyReminders();
+      await scanReminders();
     } catch {
       console.error(
         "Pet follow-up reminders will retry on the next scheduled run.",
       );
-    } finally {
-      running = false;
     }
   }
   processState.pawmatchFollowupTimer = setInterval(() => void tick(), 3600000);

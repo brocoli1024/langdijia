@@ -204,3 +204,27 @@ test("applicant resumes a draft and supplies information before staff approval",
     await staffContext.close();
   }
 });
+
+test("withdrawal keeps the old record and creates an independent draft", async ({
+  page,
+}) => {
+  await signIn(page, "adopter");
+  const path = "/adopt/pet-047/apply";
+  await page.goto(path);
+  await page.locator("[name=adult]").selectOption("1");
+  await expect(page.getByText("最新變更已儲存。")).toBeVisible();
+  await page.goto("/me/applications");
+  const card = page
+    .locator("article")
+    .filter({ has: page.locator('a[href="' + path + '"]') })
+    .first();
+  await card.locator("summary").click();
+  await card.getByText("確認撤回").click();
+  await page.getByRole("link", { name: "重新申請" }).first().click();
+  await expect(page.getByText(/這是新的申請/)).toBeVisible();
+  await page.locator("[name=adult]").selectOption("1");
+  await expect(page.getByText("最新變更已儲存。")).toBeVisible();
+  await page.goto("/me/applications");
+  await expect(page.locator('a[href="' + path + '"]')).toHaveText("繼續填寫");
+  await expect(page.getByText(/已撤回/).first()).toBeVisible();
+});

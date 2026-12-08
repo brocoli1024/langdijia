@@ -1,3 +1,4 @@
+import { latestAttempt } from "@/server/application-attempt";
 import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
 import { followupLabels } from "@/features/followups/labels";
@@ -19,7 +20,7 @@ export default async function MyApplications() {
   const rows = await db.adoptionApplication.findMany({
     where: { userId: u.id },
     include: { pet: true },
-    orderBy: { updatedAt: "desc" },
+    orderBy: latestAttempt,
   });
   const history = await db.auditLog.findMany({
     where: {
@@ -44,7 +45,17 @@ export default async function MyApplications() {
       {rows.map((a) => (
         <article className="flow-panel" key={a.id}>
           <h2>{localize(a.pet.name)}</h2>
-          <p>{label(a.status, lang)}</p>
+          <p>
+            {label(a.status, lang)} ·{" "}
+            {a.createdAt.toLocaleDateString(lang, { timeZone: "Asia/Taipei" })}
+          </p>
+          {["REJECTED", "WITHDRAWN"].includes(a.status) &&
+            a.pet.status === "AVAILABLE" &&
+            rows.find((x) => x.petId === a.petId)?.id === a.id && (
+              <Link href={"/adopt/" + a.petId + "/apply"}>
+                {t("重新申請", "Apply again")}
+              </Link>
+            )}
           <ol>
             {history
               .filter((h) => h.entityId === a.id)

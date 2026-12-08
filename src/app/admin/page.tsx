@@ -14,11 +14,11 @@ export default async function Admin() {
   const { m, locale } = await shelterLabels();
   const qText = (s: string) =>
     locale === "en" ? (quiz as Record<string, string>)[s] || s : s;
-  const [tasks, qs, logs, flags, shelters, users] = await Promise.all([
+  const [tasks, qs, logs, shelters, users] = await Promise.all([
     db.task.findMany(),
     db.quizQuestion.findMany(),
     db.auditLog.findMany({ take: 40, orderBy: { createdAt: "desc" } }),
-    db.featureFlag.findMany(),
+
     db.shelter.findMany(),
     db.user.findMany({
       where: {
@@ -110,23 +110,7 @@ export default async function Admin() {
         </label>
         <button>{m.assign}</button>
       </form>
-      <h2>{m.flags}</h2>
-      <form action={configure}>
-        <input type="hidden" value="flag" name="kind" />
-        <input type="hidden" name="id" value="SPONSOR_REDEMPTION_ENABLED" />
-        <label>
-          <input
-            type="checkbox"
-            name="active"
-            defaultChecked={
-              flags.find((f) => f.key === "SPONSOR_REDEMPTION_ENABLED")
-                ?.value === "true"
-            }
-          />
-          {m.enable}
-        </label>
-        <button>{m.save}</button>
-      </form>
+
       <h2>{m.audit}</h2>
       {logs.map((l) => (
         <p key={l.id}>

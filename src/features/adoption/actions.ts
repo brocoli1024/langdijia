@@ -1,7 +1,6 @@
 "use server";
 import { startFollowups } from "@/server/followups";
-import { reallocatePetGifts } from "@/server/reallocate-pet-gifts";
-import { createHash } from "node:crypto";
+import { writableAttempt, latestAttempt } from "@/server/application-attempt";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/server/db";
@@ -21,6 +20,7 @@ import {
 const ident = z.string().min(1).max(160);
 export async function saveApplication(
   petId: string,
+  expected: string | undefined,
   input: Answers,
   step: number,
   submit = false,
@@ -37,9 +37,7 @@ export async function saveApplication(
   );
   if (!parsed.success) return false;
   const answers = parsed.data as Answers;
-  const id = createHash("sha256")
-    .update(JSON.stringify([user.id, petId]))
-    .digest("hex");
+
   const alerts = await db.$transaction(async (tx) => {
     const pet = await tx.pet.findFirst({
       where: { id: petId, status: "AVAILABLE" },
@@ -51,12 +49,24 @@ export async function saveApplication(
       (listing.ownerId === user.id || listing.status !== "PUBLISHED")
     )
       return null;
+    const last = await tx.adoptionApplication.findFirst({
+      where: { userId: user.id, petId },
+      orderBy: latestAttempt,
+      select: { id: true, status: true },
+    });
+    const id = await writableAttempt(tx, user.id, petId, last);
+    if (!id || id !== expected) return null;
     const draft = await tx.adoptionApplication.upsert({
       where: { id },
       update: {},
       create: { id, userId: user.id, petId },
     });
-    if (draft.status !== "DRAFT") return null;
+    if (
+      draft.userId !== user.id ||
+      draft.petId !== petId ||
+      draft.status !== "DRAFT"
+    )
+      return null;
     const score = submit ? scoreApplication(evidence(answers), pet) : null;
     const now = new Date();
     const saved = await tx.adoptionApplication.updateMany({
@@ -263,7 +273,6 @@ export async function confirmHandoff(fd: FormData) {
       data: { status: "ADOPTED" },
     });
     if (changed.count) {
-      await reallocatePetGifts(tx, a.petId, a.pet.shelterId, u.id);
       const handoff = await tx.auditLog.create({
         data: {
           actorId: u.id,
@@ -279,7 +288,11 @@ export async function confirmHandoff(fd: FormData) {
   revalidatePath("/rehome");
   revalidatePath("/rehome/applications/" + id);
 }
-export async function attachPhoto(petId: string, fd: FormData) {
+export async function attachPhoto(
+  petId: string,
+  expected: string | undefined,
+  fd: FormData,
+) {
   const u = await requireUser();
   const kind = z
     .enum(["HOME_PHOTO", "LANDLORD_CONSENT"])
@@ -287,7 +300,12 @@ export async function attachPhoto(petId: string, fd: FormData) {
   const file = fd.get("file");
   if (!(file instanceof File) || !kind.success) return false;
   const a = await db.adoptionApplication.findFirst({
-    where: { petId: ident.parse(petId), userId: u.id, status: "DRAFT" },
+    where: {
+      id: ident.parse(expected),
+      petId: ident.parse(petId),
+      userId: u.id,
+      status: "DRAFT",
+    },
   });
   if (!a) return false;
   let saved;

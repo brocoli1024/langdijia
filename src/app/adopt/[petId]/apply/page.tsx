@@ -1,3 +1,4 @@
+import { writableAttempt, latestAttempt } from "@/server/application-attempt";
 import { recordLabel } from "@/server/recordLabel";
 import { basicFor } from "@/server/member-basic";
 import { pageTitle } from "@/server/pageTitle";
@@ -24,8 +25,9 @@ export default async function Apply({
   const row = await db.adoptionApplication.findFirst({
     where: { userId: u.id, petId },
     include: { attachments: { select: { id: true, kind: true } } },
-    orderBy: { createdAt: "desc" },
+    orderBy: latestAttempt,
   });
+  const attempt = await writableAttempt(db, u.id, petId, row);
   const data =
     row?.status === "DRAFT"
       ? open<{ answers?: Answers; step?: number }>(row.answers)
@@ -43,7 +45,9 @@ export default async function Apply({
           ? "The shelter or listing owner reviews each application. You can return to your draft anytime."
           : "送出後由收容所或送養人審核，填寫途中可隨時儲存草稿。"}
       </p>
-      {pet.status === "AVAILABLE" && (!row || row.status === "DRAFT") ? (
+      {pet.status === "AVAILABLE" &&
+      attempt &&
+      (!listing || listing.status === "PUBLISHED") ? (
         <>
           <p>
             {listing &&
@@ -51,7 +55,16 @@ export default async function Apply({
                 ? "The listing owner can review your interview answers and contact details after submission."
                 : "送出後，這隻毛孩的送養人可查看你的問答與聯絡資料。")}
           </p>
+          {row && row.status !== "DRAFT" && (
+            <p>
+              {en
+                ? "This is a new application. Your earlier record stays in My applications. Attach files again if needed."
+                : "這是新的申請，前次紀錄會保留在「我的領養申請」。如需附件，請重新上傳。"}
+            </p>
+          )}
           <Wizard
+            key={attempt}
+            attempt={attempt}
             lang={lang}
             petId={petId}
             initial={{
@@ -60,7 +73,7 @@ export default async function Apply({
               ...(await basicFor(u.id)),
               ...data.answers,
             }}
-            attachments={row?.attachments}
+            attachments={row?.status === "DRAFT" ? row.attachments : []}
             start={data.step ?? 0}
           />
         </>

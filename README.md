@@ -1,6 +1,6 @@
 # 浪抵家（LangDiJia）
 
-台灣寵物領養互動網站。訪客可以滑卡認識貓狗，登入後能依生活習慣配對、申請領養、替毛孩的飯碗累積虛擬點數。首頁與毛孩使用原創插畫。預設所有資料和金流皆為示範。
+台灣寵物領養互動網站。訪客可以滑卡認識貓狗，登入後能依生活習慣配對、申請領養、累積虛擬應援積分（不兌換食物）。首頁與毛孩使用原創插畫。預設所有資料和金流皆為示範。
 
 ## 日常啟動
 
@@ -65,8 +65,7 @@ flowchart LR
 | AUTH_SECRET / FIELD_ENCRYPTION_KEY / MOCK_PAYMENT_KEY | 登入、AES-GCM 欄位加密與模擬金流簽章；開發環境自動產生在 .local |
 | AI_PROVIDER / AI_ENDPOINT / AI_API_KEY / AI_MODEL | 預設 rules；選 llm 並提供相容端點時才發出請求 |
 | NEXT_PUBLIC_DEMO_MODE / PAYMENT_PROVIDER | 示範模式與 mock 金流 |
-| KIBBLE_POINTS_PER_MEAL / DAILY_POINT_CAP | 每餐點數與每日貢獻上限，預設 100 / 200 |
-| SPONSOR_REDEMPTION_ENABLED | 預設 false；管理員在資料庫儲存的設定優先 |
+| DAILY_POINT_CAP | 每日應援積分上限，預設 200。只計虛擬互動，不兌換實物。 |
 | NEXT_PUBLIC_SITE_URL | 分享頁與影片的正式網址 |
 | APPLICATION_RETENTION_DAYS | 婉拒／撤回後的資料保留天數，預設 180 |
 
@@ -74,7 +73,7 @@ flowchart LR
 
 - **影片**：使用 [短片製作包](docs/promo/production-checklist.md)，將成品、字幕與封面放入 public/videos，更新 manifest.json，頁面會自動切換。
 - **LLM**：設定上表四個 AI 變數。規則引擎先選出實際存在的候選動物，驗證模型回傳後才展示。
-- **金流**：依正式服務的官方文件實作建立付款、驗簽、金額與訂單核對、退款及測試環境核帳。合作收容所確認收款責任後才啟用。預設程式只接受模擬付款。
+- **金流**：依正式服務的官方文件實作建立付款、驗簽、金額與訂單核對、退款及測試環境核帳。合作收容所確認收款責任後才啟用。目前已停用模擬付款。
 - **資料**：取得收容所授權後，另外建立匯入與同步作業，驗證來源識別碼、送養狀態、影像授權與撤下流程。300 個合成帳號與 20,000 筆滑卡事件適用於離線示範。
 - **PostgreSQL**：在新分支切換 Prisma datasource provider 和連線字串，用空白 PostgreSQL 產生專屬 migration，匯入經核對的資料，再跑相同授權、金流及帳本測試。SQLite 的 migration SQL 不能直接套用。
 
@@ -106,3 +105,9 @@ flowchart LR
 企業在 /sponsorship 選擇物資需求並登記數量，到 /me/sponsorships 追蹤及更新寄送狀態。收容所在 /shelter/supplies 管理需求與確認收件。平台不代收款或配送。舊版 /donate 與模擬收據仍保留。
 
 升級前先備份資料庫、金鑰和上傳檔案。停止舊服務，依序執行 npm ci --legacy-peer-deps、npx prisma migrate deploy、npm start。只有示範環境需要範例時才執行 npx tsx prisma/seed-supplies.ts。保留資料時切勿執行 db:reset。回復舊版時應一併還原相符的備份和程式版本。
+
+## 領養與應援更新
+
+舊模擬捐款只保留歷史紀錄、收據及統計。付款頁導向企業認購，舊 webhook 回傳 410。實際物資需求與遊戲積分分開計算。智慧配對可逐次忽略已存篩選與滑卡偏好。婉拒或撤回後，毛孩仍開放領養時可建立獨立新申請。
+
+公開儲存庫的 reminders.yml 每小時第 17 分嘗試喚醒網站並掃描到期提醒，也可手動執行。GitHub Actions 使用短效 OIDC 身分，站端核對簽章、有效期、受眾、專案、分支、工作流程及事件。保留站內每小時掃描作為備援。可在 Actions 查看執行紀錄。排程可能延遲，公開專案長期無活動時須檢查是否停用。提醒依賴資料仍存在，免費主機重啟可能重置資料，見 docs/HOSTING.md。提醒仍為站內通知，未啟用正式寄信。

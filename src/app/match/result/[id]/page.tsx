@@ -29,7 +29,10 @@ export default async function Result({
   const pets = await db.pet.findMany({
     where: { id: { in: r.rankings.map((x) => x.petId) } },
   });
-  const top = pets.find((p) => p.id === r.rankings[0]?.petId);
+  const top = r.rankings
+    .map((x) => pets.find((p) => p.id === x.petId))
+    .find((p) => p?.status === "AVAILABLE");
+  const useSaved = JSON.parse(row.results).useSaved !== false;
   const species = (s: string) =>
     s === "CAT" ? t("貓", "cat") : t("狗", "dog");
   return (
@@ -41,13 +44,40 @@ export default async function Result({
           ? t("規則配對", "Rules-based matching")
           : t("AI 輔助說明", "AI-assisted explanations")}
       </p>
-      <p>{matchText(r.overallSummary, en)}</p>
+      <p>
+        {useSaved
+          ? t(
+              "配對時套用當時的偏好設定。",
+              "Saved preferences applied at matching time.",
+            )
+          : t("本次只採用問卷答案。", "Questionnaire answers only.")}
+      </p>
+      <p>
+        {t(
+          "分數為配對當時的紀錄，領養狀態以開啟此頁時為準。",
+          "Scores are historical. Availability is checked when you open this page.",
+        )}
+      </p>
+      {!top && (
+        <p>
+          {t(
+            "目前沒有可申請的配對。可重新配對並放寬條件。",
+            "No available matches. Try matching again with fewer restrictions.",
+          )}
+        </p>
+      )}
+      {r.rankings.length > 0 && (
+        <details>
+          <summary>{t("查看當時的配對摘要", "Original match summary")}</summary>
+          <p>{matchText(r.overallSummary, en)}</p>
+        </details>
+      )}
       {top && (
         <p>
           {t("優先認識", "Consider meeting")} {top.size} ·{" "}
           {species(top.species)}
           {en ? ". " : "。"}
-          {matchText(r.speciesAdvice, en)}
+          {top.id === r.rankings[0]?.petId && matchText(r.speciesAdvice, en)}
         </p>
       )}
       <p>
@@ -57,14 +87,34 @@ export default async function Result({
         )}
       </p>
       <div className="form-links">
-        <Link href="/match">{t("修改答案", "Edit answers")}</Link>
+        <Link href="/match">
+          {t("重新配對／修改答案", "Match again or edit answers")}
+        </Link>
         <a download href={"/api/match/" + id + "/share"}>
           {t("下載分享圖", "Download share card")}
         </a>
       </div>
       {r.rankings.map((item) => {
         const p = pets.find((p) => p.id === item.petId);
-        if (!p) return null;
+        if (!p)
+          return (
+            <p key={item.petId}>
+              {t("此毛孩已下架", "This listing was removed")}
+            </p>
+          );
+        if (p.status !== "AVAILABLE")
+          return (
+            <article key={p.id} className="flow-panel">
+              <h2>{localize(p.name)}</h2>
+              <p>
+                {p.status === "ADOPTED"
+                  ? t("已領養", "Adopted")
+                  : p.status === "PENDING"
+                    ? t("交接中，暫停申請", "Handoff pending")
+                    : t("目前不開放申請", "Currently unavailable")}
+              </p>
+            </article>
+          );
         return (
           <article key={p.id} className="flow-panel">
             <div
@@ -89,7 +139,8 @@ export default async function Result({
               <Link href={"/pets/" + p.id}>{localize(p.name)}</Link>
             </h2>
             <p>
-              {species(p.species)} · {p.size} · {localize(p.breed)}
+              {t("開放領養", "Available")} · {species(p.species)} · {p.size} ·{" "}
+              {localize(p.breed)}
             </p>
             {[
               [t("適合之處", "Strengths"), item.reasons],

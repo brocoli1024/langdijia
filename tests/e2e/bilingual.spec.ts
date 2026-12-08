@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-test("language switching preserves animal identity, bilingual search and donation values", async ({
+test("language switching preserves animal identity, and the read-only donation archive", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 850 });
@@ -15,13 +15,6 @@ test("language switching preserves animal identity, bilingual search and donatio
   await page.locator(".locale").click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await page.goto("/donate");
-  for (const query of ["Golden Retriever", "黃金獵犬", "Xiao Li Wan"]) {
-    await page.locator('input[type="search"]').fill(query);
-    await expect(
-      page.locator('[name=target] option[value="PET:pet-073"]'),
-    ).toHaveText(/Golden Retriever/);
-  }
-  const purpose = page.locator("[name=purpose]");
-  await purpose.selectOption({ label: "Veterinary care" });
-  await expect(purpose).toHaveValue("醫療");
+  await expect(page.locator("main")).toContainText("Donations are closed");
+  await expect(page.locator("main form")).toHaveCount(0);
 });

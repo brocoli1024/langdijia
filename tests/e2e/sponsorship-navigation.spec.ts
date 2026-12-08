@@ -20,5 +20,5 @@ test("supply sponsorship replaces primary donation links while retaining legacy 
   ).toBeVisible();
   await page.goto("/donate");
   await expect(page.locator('main a[href="/sponsorship"]')).toBeVisible();
-  await expect(page.locator("select[name=target]")).toBeVisible();
+  await expect(page.locator("select[name=target]")).toHaveCount(0);
 });

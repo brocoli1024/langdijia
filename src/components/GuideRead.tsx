@@ -64,7 +64,7 @@ export function GuideRead({
           <Link
             href={"/auth/login?next=" + encodeURIComponent("/guides/" + slug)}
           >
-            {t("登入後閱讀，累積飼料積分", "Sign in to earn kibble points")}
+            {t("登入後閱讀，累積應援積分", "Sign in to earn support points")}
           </Link>
         </p>
       ) : claimed ? (

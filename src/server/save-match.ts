@@ -8,8 +8,8 @@ import { rankPets } from "@/lib/matching/engine";
 import { configuredProvider, explainMatches } from "@/server/ai/matching";
 import { allowed } from "@/lib/adoption-options";
 import { readOptions } from "./adoption-options";
-export async function saveMatch(userId: string, a: Answers) {
-  const o = await readOptions(userId);
+export async function saveMatch(userId: string, a: Answers, useSaved = true) {
+  const o = useSaved ? await readOptions(userId) : {};
   const lang = await formLocale();
   const [pets, preferences] = await Promise.all([
     db.pet.findMany({
@@ -21,7 +21,9 @@ export async function saveMatch(userId: string, a: Answers) {
   const ranked = rankPets(
     a,
     pets.filter((p) => allowed(p, o)),
-    preferences?.personalizationEnabled ? JSON.parse(preferences.weights) : {},
+    useSaved && preferences?.personalizationEnabled
+      ? JSON.parse(preferences.weights)
+      : {},
     lang,
   );
   const result = await explainMatches(a, ranked, lang, configuredProvider());
@@ -41,7 +43,7 @@ export async function saveMatch(userId: string, a: Answers) {
       data: {
         userId: userId,
         lifestyleProfileId: profile.id,
-        results: JSON.stringify(result),
+        results: JSON.stringify({ ...result, useSaved }),
         provider: result.provider,
         model: result.provider === "llm" ? process.env.AI_MODEL : null,
       },

@@ -32,12 +32,9 @@ export default async function PetPage({
     : jar.get("paw_anon")?.value
       ? { anonId: jar.get("paw_anon")!.value }
       : null;
-  const [p, fund, points, recent, favorite] = await Promise.all([
+  const [p, points, recent, favorite] = await Promise.all([
     db.pet.findUnique({ where: { id }, include: { shelter: true } }),
-    db.donationAllocation.aggregate({
-      where: { petId: id, donation: { status: "PAID" } },
-      _sum: { amount: true },
-    }),
+
     db.pointLedger.aggregate({ where: { petId: id }, _sum: { delta: true } }),
     db.pointLedger.findMany({
       where: { petId: id },
@@ -56,8 +53,6 @@ export default async function PetPage({
   });
   if (listing?.status === "WITHDRAWN") notFound();
   const value = points._sum.delta ?? 0,
-    raised = fund._sum.amount ?? 0,
-    goal = p.fundGoal,
     status =
       (
         {
@@ -163,33 +158,16 @@ export default async function PetPage({
                 : "查看這間收容所的物資需求 →"}
             </Link>
           </section>
-          <details>
-            <summary>
-              {jar.get("NEXT_LOCALE")?.value === "en"
-                ? "Past simulated donations"
-                : "過往模擬捐款"}
-            </summary>
-            <p>
-              NT$ {raised.toLocaleString()} / {goal.toLocaleString()}
-            </p>
-            <progress
-              aria-label={t.fund}
-              value={Math.min(goal, raised)}
-              max={goal}
-            />
-            <div className="pet-actions">
-              <Link href={"/donate?petId=" + id}>{t.fund}</Link>
-            </div>
-          </details>
+
           <section>
             <h2>
               <i className="meal-bowl" aria-hidden /> {t.bowl}
             </h2>
             <p>
-              {Math.floor(
-                value / (Number(process.env.KIBBLE_POINTS_PER_MEAL) || 100),
-              )}{" "}
-              {t.meals} / {value} {t.points}
+              {value} {t.points} ·{" "}
+              {jar.get("NEXT_LOCALE")?.value === "en"
+                ? "Virtual support only. No meals, cash or supplies are issued."
+                : "僅供虛擬應援，不兌換餐食、現金或物資。"}
             </p>
             {recent.length > 0 && (
               <p>

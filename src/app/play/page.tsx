@@ -149,7 +149,7 @@ export default async function Play({
           {pets.length
             ? locale === "en"
               ? "Only pets available for adoption can receive points. Choose another pet to continue."
-              : "飼料積分僅限待領養毛孩。原指定對象目前無法接受積分，請重新選擇。"
+              : "應援積分僅限待領養毛孩。原指定對象目前無法接受積分，請重新選擇。"
             : locale === "en"
               ? "No pets are currently available to receive points."
               : "目前沒有可接受積分的待領養毛孩。"}
@@ -321,11 +321,10 @@ export default async function Play({
       <h2>{m.badges}</h2>
       <p>
         {badges
-          .map((b) =>
-            locale === "en"
-              ? m.badgeNames[b.badge.key as keyof typeof m.badgeNames] ||
-                b.badge.title
-              : b.badge.title,
+          .map(
+            (b) =>
+              m.badgeNames[b.badge.key as keyof typeof m.badgeNames] ||
+              b.badge.title,
           )
           .join(" · ") || m.first}
       </p>
@@ -361,4 +360,4 @@ export default async function Play({
   );
 }
 
-export const generateMetadata = pageTitle("飼料任務", "Kibble tasks");
+export const generateMetadata = pageTitle("應援任務", "Support tasks");
