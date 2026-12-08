@@ -68,5 +68,145 @@
     "Half the sunshine",
     "布丁一直獨佔窗邊最暖的位子。|新來的小貓只敢站在旁邊看。|今天布丁挪了一下。陽光剛好夠兩隻。",
     "Pudding claimed the warmest spot.|The new kitten watched from the edge.|Today Pudding shuffled over. Sun for two."
+  ],
+  [
+    "rain",
+    "雨天的座位",
+    "Rain seats",
+    "雨一來，豆花就搶窗邊。|今天小灰也想看雨。|豆花往旁邊挪了半個屁股。",
+    "Tofu claimed the rainy window.|Ash wanted a look too.|Tofu scooted half a bottom over."
+  ],
+  [
+    "moon",
+    "月亮搬家",
+    "Moving the moon",
+    "芝麻發現月亮跟著牠。|牠跑到窗戶另一頭。|很好，新家也有月亮。",
+    "Sesame spotted a moon following her.|She raced across the window.|Good. The new home has a moon too."
+  ],
+  [
+    "boat",
+    "船長怕水",
+    "Captain on duty",
+    "紙船漂過去，奶茶沿岸巡邏。|船轉彎，船長也轉彎。|全程沒濕一根毛。",
+    "A paper boat drifted by.|Captain Tea followed every turn.|Not one wet whisker."
+  ],
+  [
+    "kite",
+    "風箏的尾巴",
+    "Tail watch",
+    "阿橘數著風箏尾巴的結。|數到第三個就亂了。|自己的尾巴也在晃。",
+    "Ginger counted knots on a kite.|At three he lost count.|His own tail was waving too."
+  ],
+  [
+    "snow",
+    "初雪的約定",
+    "First snow",
+    "去年下雪，小白獨自過冬。|今年牠帶妹妹來看。|兩雙腳印一路靠在一起。",
+    "Snow fell on Lily alone last year.|This year she brought her sister.|Two tracks ran side by side."
+  ],
+  [
+    "letter",
+    "寄給家的信",
+    "A letter home",
+    "小墨守著一封信。|信上畫了牠的新家。|連窗台上的小墨也畫進去了。",
+    "Ink guarded a letter.|Inside was a drawing of his new home.|Even Ink was in the window."
+  ],
+  [
+    "sun",
+    "追光鬧鐘",
+    "Solar alarm",
+    "太陽照到哪，布丁睡到哪。|今天光斑跑得特別快。|布丁決定提早午休。",
+    "Pudding naps in sunbeams.|Today the light moved too fast.|Time for an early lunch nap."
+  ],
+  [
+    "butterfly",
+    "花園老師",
+    "Garden class",
+    "花花教小貓看蝴蝶。|第一課，要安靜。|打噴嚏的是老師。",
+    "Flora taught the kitten butterfly watching.|Lesson one. Keep quiet.|The teacher sneezed."
+  ],
+  [
+    "bell",
+    "鈴響以前",
+    "Before the bell",
+    "每晚鈴聲一響，爸爸就回家。|今天米糕先到門口。|牠已經認得腳步聲。",
+    "The bell means Dad is home.|Rice was at the door early today.|She knows his footsteps now."
+  ],
+  [
+    "cloud",
+    "一朵像魚的雲",
+    "Fish cloud",
+    "阿福看見一條好大的魚。|風吹過來，魚變成一團。|阿福決定叫牠魚丸。",
+    "Lucky spied a giant fish.|The wind rolled it up.|Lucky named it Fishball."
+  ],
+  [
+    "scarf",
+    "圍巾分一半",
+    "Half a scarf",
+    "小栗有條很長的圍巾。|新來的朋友有點冷。|剛好，另一頭還空著。",
+    "Chestnut had a very long scarf.|The new arrival was cold.|One end was still free."
+  ],
+  [
+    "plane",
+    "紙飛機航班",
+    "Paper airlines",
+    "飛機準時起飛。|地勤虎斑一路追著跑。|乘客只有一根貓毛。",
+    "The plane left on time.|Tabby ran ground control.|One cat hair was on board."
+  ],
+  [
+    "apple",
+    "蘋果滾去哪",
+    "Apple patrol",
+    "一顆蘋果滾下坡。|圓圓追到樹下才停。|抬頭一看，還有一整樹。",
+    "An apple rolled downhill.|Roundy chased it to a tree.|A whole crop waited above."
+  ],
+  [
+    "lantern",
+    "留一盞燈",
+    "A light left on",
+    "小夜曾經很怕陌生的走廊。|有人替牠留了一盞燈。|今晚牠自己走到客廳了。",
+    "Night feared the unfamiliar hall.|Someone left a light on.|Tonight she crossed it alone."
+  ],
+  [
+    "bubble",
+    "泡泡裡的朋友",
+    "Bubble friend",
+    "泡泡裡有隻小貓。|麻糬湊近打招呼。|啵！朋友下次再見。",
+    "A tiny cat lived in a bubble.|Mochi leaned in to say hi.|Pop! See you next time."
+  ],
+  [
+    "book",
+    "睡前只讀一頁",
+    "One page only",
+    "每晚姐姐讀故事給小麥聽。|今天才翻開第一頁。|小麥的呼嚕聲已經蓋過姐姐。",
+    "Wheat gets a bedtime story.|Tonight on page one,|his purr drowned out the reader."
+  ],
+  [
+    "comet",
+    "慢半拍的願望",
+    "A late wish",
+    "流星劃過，黑糖忘了許願。|牠看看身邊的老朋友。|好像也沒什麼缺的。",
+    "Sugar forgot to wish on the comet.|She looked at her old friend.|She had all she needed."
+  ],
+  [
+    "flower",
+    "第一朵花",
+    "First bloom",
+    "小春每天巡視同一個花苞。|今天終於開了。|牠趕快叫弟弟來看。",
+    "Spring checked the same bud daily.|Today it finally opened.|She called her brother over."
+  ],
+  [
+    "umbrella",
+    "雨傘下的陌生貓",
+    "Under one umbrella",
+    "雨把兩隻陌生貓趕到傘下。|雨停了。|牠們還在等對方先走。",
+    "Rain brought two strangers under one umbrella.|The rain stopped.|Each waited for the other to leave."
+  ],
+  [
+    "heart",
+    "第一次靠近",
+    "One step closer",
+    "第一天，小炭只敢遠遠看。|第七天，牠往前走了一步。|今天，牠靠著同伴睡著了。",
+    "On day one Coal watched from afar.|A week later he took one step.|Today he fell asleep beside his friend."
   ]
 ]

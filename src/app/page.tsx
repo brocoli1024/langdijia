@@ -42,7 +42,7 @@ export default async function Home() {
         </div>
         <figure className="hero-figure">
           <Image
-            src="/art/companions.jpg"
+            src="/art/1108099.jpg"
             alt={m.art}
             width={1920}
             height={1130}

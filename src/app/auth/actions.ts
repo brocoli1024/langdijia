@@ -85,7 +85,7 @@ export async function register(f: FormData) {
         name,
         role: "ADOPTER",
         locale: "zh-TW",
-        consentVersion: "1",
+        consentVersion: "2026-12-08",
         consentAt: new Date(),
       },
     });

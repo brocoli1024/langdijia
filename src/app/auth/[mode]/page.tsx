@@ -122,7 +122,9 @@ export default async function Account({
           <label>
             <input type="checkbox" name="consent" required />{" "}
             {t("我已閱讀並同意", "I accept the")}{" "}
-            <Link href="/privacy">{t("隱私權政策", "privacy policy")}</Link>
+            <Link href="/privacy">{t("隱私權政策", "privacy policy")}</Link>{" "}
+            {t("與", "and")}{" "}
+            <Link href="/terms">{t("使用條款", "terms of use")}</Link>
           </label>
         )}
         <button>

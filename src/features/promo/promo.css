@@ -153,3 +153,27 @@
 .film-pair summary:focus-visible {
   outline: 2px solid currentColor;
 }
+
+.film-pair.single-film {
+  grid-template-columns: minmax(0, 52rem);
+}
+.film-library {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 1.6rem 1rem;
+  margin: 1rem 0 3rem;
+}
+.film-library a {
+  font-weight: 700;
+  text-underline-offset: 0.24em;
+}
+.film-library a:is(:hover, [aria-current]) {
+  text-decoration: underline;
+}
+.film-library img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.65rem;
+  margin-bottom: 0.55rem;
+}

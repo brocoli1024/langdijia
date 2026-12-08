@@ -1,0 +1,54 @@
+.adoption-hub {
+  padding-block: clamp(2rem, 5vw, 4rem);
+  line-height: 1.65;
+}
+.adoption-hub h1 {
+  font-size: clamp(2rem, 5vw, 3.2rem);
+}
+.adoption-hub h2 {
+  margin: 2.4rem 0 0.7rem;
+}
+.adopt-ways {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+  margin: 1.5rem 0 1rem;
+}
+.adopt-ways img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.6;
+  object-fit: cover;
+  border-radius: 0.7rem;
+}
+.adopt-ways a:nth-child(2) img {
+  object-position: center 39%;
+}
+.adopt-ways strong {
+  display: block;
+  font-size: 1.35rem;
+  margin-top: 0.55rem;
+}
+.adoption-hub span,
+.adoption-hub small {
+  color: var(--quiet);
+}
+.adoption-hub a:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.adopt-tools a {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--line, #bacac1);
+}
+@media (max-width: 720px) {
+  .adopt-ways {
+    grid-template-columns: 1fr;
+  }
+  .adopt-tools a {
+    flex-direction: column;
+  }
+}

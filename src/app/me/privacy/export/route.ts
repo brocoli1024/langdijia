@@ -1,3 +1,4 @@
+import { basicFields } from "@/lib/member-basic";
 import { basicFor } from "@/server/member-basic";
 import { exportSupplyPledges } from "@/server/supply-privacy";
 import { privateHistory } from "@/lib/aftercare/history";
@@ -71,10 +72,23 @@ export async function GET() {
       acknowledgedAt: true,
     },
   });
+  const basic = await basicFor(u.id);
+  const basicDetails = Object.fromEntries(
+    basicFields
+      .filter((f) => Object.hasOwn(basic, f.key))
+      .map((f) => [
+        f.key,
+        {
+          label: f.label,
+          value: f.values?.[Number(basic[f.key])] ?? basic[f.key],
+        },
+      ]),
+  );
   return Response.json(
     {
       ...data,
-      basic: await basicFor(u.id),
+      basic,
+      basicDetails,
       supplyPledges: await exportSupplyPledges(db, u.id),
       questions: await privateHistory(db, u.id),
       followups: followups.map(

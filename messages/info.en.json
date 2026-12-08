@@ -15,16 +15,16 @@
   ],
   "privacy": [
     [
-      "Draft privacy policy",
-      "This draft covers the demonstration service and requires legal review before launch. Please use fictional contact details when trying the site."
+      "Privacy policy",
+      "Demo site, updated 8 December 2026. Use fictional details. Do not upload IDs, addresses or identifiable photos of others."
     ],
     [
       "Collection and purpose",
       "We use account and sign-in details to identify users. Swipes, favourites and questionnaires inform recommendations. Contact details, city, district and care plans support adoption review."
     ],
     [
-      "Access and retention",
-      "Applicants and authorised shelter staff can access applications as needed. The retention job anonymises declined or withdrawn applications after 180 days by default."
+      "Private rehoming and access",
+      "Published listings are public. Keep contact details out of descriptions. Applicants, authorised staff or the listing owner can access case information according to their role for questions, review and handoff."
     ],
     [
       "Your choices",
@@ -33,20 +33,24 @@
     [
       "Supply pledges and check-ins",
       "Only the pledging member and the receiving shelter can view pledge contact details. Company names are private unless you opt in. Shelters can export their own check-in statistics without adopter contact details or private notes."
+    ],
+    [
+      "Retention and deletion",
+      "Withdrawn or declined applications become eligible for anonymisation after 180 days by default. Timing depends on the cleanup job. Resolve active rehoming cases before deleting your account. Handoff report dates and wellbeing categories may remain for statistics without an account link. Export records before a demo reset."
     ]
   ],
   "terms": [
     [
-      "Draft terms of use",
-      "This site demonstrates an adoption matching service. The operator and legal team must review these terms before launch."
+      "Terms of use",
+      "Demo site, updated 8 December 2026. Photos, stories and sample listings illustrate this project. Do not arrange real transactions or handoffs through the demo."
     ],
     [
-      "Matching and adoption",
-      "Consider housing and care requirements when applying. Shelter staff review individual needs, explain the process and decide each application."
+      "Adoption and private rehoming",
+      "Recommendations are advisory. Shelters or owners review applications. Only post content you may share. Describe health and care needs. Impersonation, animal sales and disclosure of private information are prohibited."
     ],
     [
-      "Simulated donations and virtual points",
-      "Demo donations collect no funds. Simulated receipts have no official donation value. Task points have no cash value and cannot be redeemed for food or supplies."
+      "Archived records and virtual support",
+      "Past simulated donations are read-only. Receipts have no tax value. Game and task points count toward virtual support and badges only. They cannot be exchanged for money, meals or goods and imply no sponsorship."
     ],
     [
       "Corporate Sponsorship",

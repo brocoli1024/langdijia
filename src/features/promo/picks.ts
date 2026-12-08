@@ -1,10 +1,17 @@
 import films from "./films.json";
+export const library = films.map(([id, zh, en, story, english]) => ({
+  id,
+  zh,
+  en,
+  story,
+  english,
+}));
 export function picks(now = new Date()) {
   const day = Math.floor((now.getTime() + 28800000) / 86400000);
-  const week = Math.floor((day + 3) / 7);
-  const daily = films.slice(0, 7),
-    weekly = films.slice(7);
-  return [daily[day % daily.length], weekly[week % weekly.length]].map(
-    ([id, zh, en, story, english]) => ({ id, zh, en, story, english }),
-  );
+  // Choose from outside this Monday–Sunday block so the two slots never overlap.
+  const monday = day - ((day + 3) % 7);
+  return [
+    library[day % library.length],
+    library[(monday + 14) % library.length],
+  ];
 }
