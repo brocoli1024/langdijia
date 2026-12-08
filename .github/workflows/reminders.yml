@@ -1,0 +1,31 @@
+name: Adoption reminders
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/reminders.yml']
+permissions:
+  id-token: write
+concurrency:
+  group: adoption-reminders
+  cancel-in-progress: false
+jobs:
+  remind:
+    if: github.repository_id == '1480630007' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Check due follow-ups and care tasks
+        shell: bash
+        run: |
+          set -euo pipefail
+          url=https://langdijia.onrender.com/api/reminders
+          for attempt in {1..15}; do
+            token=$(curl -fsS --max-time 15 -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https%3A%2F%2Flangdijia.onrender.com%2Fapi%2Freminders" | jq -er .value)
+            echo "::add-mask::$token"
+            if curl -fsS --max-time 90 -X POST -H "Authorization: Bearer $token" "$url" | jq -e '.ok == true'; then exit 0; fi
+            sleep 30
+          done
+          exit 1
