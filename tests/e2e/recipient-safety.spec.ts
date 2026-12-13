@@ -20,16 +20,22 @@ test("urgent wording and explicit recipients survive navigation and filtering", 
   await page.waitForURL("**/me");
   await page.goto("/pets/pet-216");
   await page.locator('a[href="/play?petId=pet-216"]').click();
-  const chooser = page.locator("select[name=petId]");
-  await expect(chooser).toHaveValue("");
+  const chooser = page.locator(".recipient-current");
+  await expect(chooser).toHaveAttribute("data-id", "");
   await expect(page.locator('a[href*="/games/"]')).toHaveCount(0);
   await expect(page.locator("input[name=key]")).toHaveCount(0);
-  const [chosen] = await chooser.selectOption({ index: 1 });
-  await page
-    .locator("form")
-    .filter({ has: chooser })
-    .getByRole("button")
-    .click();
+  const options = page.locator(".recipient-options a");
+  await page.locator(".recipient input[type=search]").fill("pet-047");
+  await expect(options).toHaveCount(1);
+  await expect(options.locator("img")).toHaveAttribute("src", /pet-047.webp/);
+  await options.click();
+  const chosen = "pet-047";
+  await expect(chooser).toHaveAttribute("data-id", chosen);
+  await expect(page.locator(".recipient-current img")).toHaveAttribute(
+    "src",
+    /pet-047.webp/,
+  );
+
   await expect(page.locator('a[href*="/games/catch"]')).toHaveAttribute(
     "href",
     "/play/games/catch?petId=" + chosen,

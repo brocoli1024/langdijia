@@ -23,7 +23,7 @@ export default async function Page() {
   };
   return (
     <section className="discovery-shell">
-      <h1>{t.heading}</h1>
+      <h1 className="journey-heading">{t.heading}</h1>
       <Deck
         key={JSON.stringify(o)}
         initial={initial}

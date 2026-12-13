@@ -148,6 +148,10 @@ export default async function RootLayout({
                       ? "Legacy donations and funds"
                       : "歷年捐款與資金流向",
                   ],
+                  [
+                    "/photo-credits",
+                    locale === "en" ? "Photo credits" : "照片來源",
+                  ],
                   ["/privacy", m.privacy],
                   ["/terms", m.terms],
                 ].map(([href, label]) => (

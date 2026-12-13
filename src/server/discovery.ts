@@ -1,3 +1,4 @@
+import { petPhotos } from "@/lib/pet-photos";
 import { cookies } from "next/headers";
 import { currentUser } from "./session";
 import { db } from "./db";
@@ -200,7 +201,7 @@ export async function discover(
       size: p.size,
       city: p.shelter.city,
       shelter: p.shelter.name,
-      photos: JSON.parse(p.photoUrls) as string[],
+      photos: petPhotos(p.photoUrls),
       tags: [
         ...(JSON.parse(p.coatColors) as string[]),
         p.coatLength,

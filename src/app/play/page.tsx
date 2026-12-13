@@ -1,3 +1,5 @@
+import { Recipient } from "./Recipient";
+import { petPhotos } from "@/lib/pet-photos";
 import { recordLabel } from "@/server/recordLabel";
 import notes from "../../../messages/quiz-notes.json";
 import { pageTitle } from "@/server/pageTitle";
@@ -41,7 +43,14 @@ export default async function Play({
   ] = await Promise.all([
     db.pet.findMany({
       where: { status: "AVAILABLE" },
-      select: { id: true, name: true },
+      select: {
+        id: true,
+        name: true,
+        photoUrls: true,
+        breed: true,
+        shelter: { select: { city: true } },
+      },
+      orderBy: { id: "asc" },
     }),
     db.task.findMany({ where: { active: true } }),
     db.favorite.findFirst({
@@ -156,24 +165,18 @@ export default async function Play({
         </p>
       )}
       {pets.length > 0 && (
-        <form key={petId ?? "choose"}>
-          <label>
-            {m.choose}
-            <select name="petId" required defaultValue={petId ?? ""}>
-              {!petId && (
-                <option value="" disabled>
-                  {locale === "en" ? "Select a pet" : "請選擇毛孩"}
-                </option>
-              )}
-              {pets.map((p) => (
-                <option value={p.id} key={p.id}>
-                  {localize(p.name)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button>{m.update}</button>
-        </form>
+        <Recipient
+          key={petId ?? "choose"}
+          current={petId}
+          label={m.choose}
+          en={locale === "en"}
+          pets={pets.map((p) => ({
+            id: p.id,
+            name: localize(p.name),
+            detail: localize(p.breed) + " · " + localize(p.shelter.city),
+            photo: petPhotos(p.photoUrls)[0],
+          }))}
+        />
       )}
       {petId && (
         <>

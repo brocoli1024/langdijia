@@ -22,7 +22,9 @@ export default async function Match() {
   );
   return (
     <div className="flow-wrap">
-      <h1>{lang === "en" ? "Smart matching" : "智慧配對"}</h1>
+      <h1 className="journey-heading">
+        {lang === "en" ? "Smart matching" : "智慧配對"}
+      </h1>
       <p>
         {lang === "en"
           ? "Answer the five required questions so we can match a pet to your routine and home. The other questions are optional."

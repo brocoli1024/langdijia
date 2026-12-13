@@ -1,0 +1,65 @@
+.recipient {
+  scroll-margin-top: 6rem;
+  margin: 1.5rem 0;
+}
+.recipient details {
+  background: #fffefa;
+  border: 1px solid #b6c5ba;
+  border-radius: 1rem;
+  padding: 1rem;
+}
+.recipient-current,
+.recipient-options a {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-height: 48px;
+  cursor: pointer;
+}
+.recipient-current::-webkit-details-marker {
+  display: none;
+}
+.recipient-current b,
+.recipient-options b {
+  margin-left: auto;
+  color: #20543f;
+  flex-shrink: 0;
+}
+.recipient img {
+  width: clamp(54px, 12vw, 76px);
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 0.65rem;
+}
+.recipient span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.recipient small {
+  display: block;
+  font-weight: 400;
+  color: #4a6054;
+}
+.recipient label {
+  margin-top: 1rem;
+}
+.recipient-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  max-height: min(55vh, 30rem);
+  overflow: auto;
+  align-content: start;
+}
+.pm-panel .recipient-options a {
+  padding: 0.65rem;
+  border-bottom: 1px solid #d4ded5;
+  text-decoration: none;
+}
+.recipient-options a:is(:hover, [aria-current]) {
+  background: #e6f1e6;
+}
+.recipient-options a:focus-visible {
+  outline: 3px solid #255944;
+  outline-offset: -3px;
+}

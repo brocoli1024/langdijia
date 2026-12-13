@@ -1,3 +1,4 @@
+import { petPhotos } from "@/lib/pet-photos";
 import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
@@ -39,7 +40,7 @@ export default async function Favorites({
             <article key={pet.id}>
               <Link href={"/pets/" + pet.id}>
                 <Image
-                  src={JSON.parse(pet.photoUrls)[0]}
+                  src={petPhotos(pet.photoUrls)[0]}
                   width={256}
                   height={234}
                   alt={localize(pet.name)}

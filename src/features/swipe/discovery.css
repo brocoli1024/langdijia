@@ -332,3 +332,8 @@
     font-size: 16px;
   }
 }
+
+.deck-portrait img[src^="/pets/portraits/"] {
+  object-fit: cover;
+  object-position: 50% 38%;
+}

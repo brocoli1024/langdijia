@@ -1,0 +1,123 @@
+.flow-wrap.match-results {
+  width: min(1080px, calc(100% - 32px));
+}
+.match-list {
+  display: grid;
+  gap: 2rem;
+  margin: 2rem 0;
+}
+.match-card {
+  display: grid;
+  grid-template-columns: minmax(0, 41fr) minmax(0, 59fr);
+  align-items: start;
+  background: #fffefa;
+  border: 1px solid #cad5c8;
+  border-radius: 1.1rem;
+  overflow: clip;
+}
+.match-card figure {
+  margin: 0;
+  position: relative;
+}
+.match-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4/5;
+  object-fit: cover;
+}
+.match-card figcaption {
+  position: absolute;
+  bottom: 0.7rem;
+  left: 0.7rem;
+  background: #fffefa;
+  color: #243e33;
+  padding: 0.2rem 0.6rem;
+  border-radius: 1rem;
+  font-size: 0.82rem;
+}
+.match-copy {
+  padding: clamp(1rem, 3vw, 2rem);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.match-copy h2 {
+  font-size: clamp(1.7rem, 3vw, 2.5rem);
+  margin: 0.1rem 0;
+}
+.match-copy p {
+  color: #475b51;
+}
+.match-score {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+  color: #205c45;
+  font-weight: 700;
+}
+.match-score strong {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.match-copy section {
+  border-top: 1px solid #d9e0d6;
+  padding-top: 0.8rem;
+  margin-top: 1rem;
+}
+.match-copy h3 {
+  font-size: 1.05rem;
+  margin: 0;
+  color: #23583e;
+}
+.match-copy section:nth-of-type(2) h3 {
+  color: #914321;
+}
+.match-copy ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+.match-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: 1.4rem;
+}
+.match-actions a {
+  padding: 0.7rem 1rem;
+  font-weight: 700;
+  text-decoration: underline;
+}
+.match-actions .apply-match {
+  background: #20543f;
+  color: white;
+  border-radius: 0.65rem;
+  text-decoration: none;
+}
+.match-card.unavailable img {
+  aspect-ratio: 2/1;
+}
+@media (max-width: 720px) {
+  .match-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .match-card img {
+    aspect-ratio: 4/3;
+  }
+}
+
+.match-results > details {
+  margin: 0.6rem 0;
+}
+.match-results summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.match-results > .form-links {
+  margin-top: 1rem;
+}
+.match-card .match-photo:focus-visible {
+  outline: 3px solid #275e45;
+  outline-offset: -4px;
+}

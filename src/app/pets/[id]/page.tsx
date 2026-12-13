@@ -1,3 +1,4 @@
+import { petPhotos } from "@/lib/pet-photos";
 import { ageLabel } from "@/lib/display";
 import { recordLabel } from "@/server/recordLabel";
 import { Details } from "@/app/rehome/Details";
@@ -71,14 +72,18 @@ export default async function PetPage({
             <Image
               priority
               unoptimized
-              src={JSON.parse(p.photoUrls)[0]}
+              src={petPhotos(p.photoUrls)[0]}
               alt={localize(p.name)}
               width={512}
               height={468}
             />
             <figcaption>
-              {p.isDemo && t.demo}　{localize(p.shelter.city)} /{" "}
-              {localize(p.shelter.name)}
+              {petPhotos(p.photoUrls)[0].startsWith("/pets/portraits/") ? (
+                <Link href={"/photo-credits#" + p.id}>{t.demo} ©</Link>
+              ) : (
+                p.isDemo && t.demo
+              )}
+              　{localize(p.shelter.city)} / {localize(p.shelter.name)}
             </figcaption>
           </figure>
           <div className="pet-actions">

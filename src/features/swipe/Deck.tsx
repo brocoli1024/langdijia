@@ -294,7 +294,9 @@ export default function Deck({
                         {side ? "›" : "‹"}
                       </button>
                     ))}
-                  <span>{t.demo}</span>
+                  {first.photos[0]?.startsWith("/pets/portraits/") && (
+                    <span>{t.demo}</span>
+                  )}
                 </div>
                 <div className="deck-info">
                   <h2>

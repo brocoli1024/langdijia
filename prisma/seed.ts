@@ -3,7 +3,7 @@ import {seedAftercareFaq} from "../src/lib/aftercare/seed";
 import { seedFollowupExample } from "./followup-example";
 import { hash } from "bcryptjs";
 import { db } from "../src/server/db";
-import { avatar } from "../scripts/gen-pet-avatars";
+
 import { quizQuestions } from "./quiz";
 
 export function randomSequence(seed: number) {
@@ -157,7 +157,7 @@ async function seed() {
           (energy > 3
             ? "喜歡跟著你探索新玩具，玩累了就在窗邊歇一會兒。"
             : "喜歡在安靜的角落陪伴你，熟悉後會主動靠近打招呼。"),
-        photoUrls: JSON.stringify(await avatar(id, species, color, pattern, i)),
+        photoUrls: JSON.stringify(["/pets/portraits/"+id+".webp"]),
         fundGoal: 5000 + (i % 6) * 1000,
         arrivedAt: new Date(now - (5 + Math.floor(random() * 180)) * day),
         isDemo: true,

@@ -24,7 +24,7 @@ test("registered adopter earns check-in points exactly once", async ({
   await page.getByRole("button", { name: "建立帳號" }).click();
   await expect(page).toHaveURL(/\/me$/);
   await page.goto("/play");
-  const pet = await page.locator("select[name=petId]").inputValue();
+  const pet = await page.locator(".recipient-current").getAttribute("data-id");
   await page.goto("/pets/" + pet);
   const total = page
     .locator("section")

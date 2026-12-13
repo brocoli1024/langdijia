@@ -64,6 +64,22 @@ test("complete lifestyle questionnaire persists all answers", async ({
   }
   await expect(page).toHaveURL(/\/match\/result\//);
   await expect(page.locator("article")).toHaveCount(5);
+  for (const card of await page.locator(".match-card").all()) {
+    const href = await card
+      .locator('a[href^="/pets/"]')
+      .first()
+      .getAttribute("href");
+    await expect(card.locator("img")).toHaveAttribute(
+      "src",
+      "/pets/portraits/" + href!.split("/").pop() + ".webp",
+    );
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
   const exported = await (await page.request.get("/me/privacy/export")).json();
   const answers = JSON.parse(exported.lifestyleProfiles.at(-1).answers);
   expect(answers).toMatchObject({

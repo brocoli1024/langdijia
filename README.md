@@ -1,6 +1,6 @@
 # 浪抵家（LangDiJia）
 
-台灣寵物領養互動網站。訪客可以滑卡認識貓狗，登入後能依生活習慣配對、申請領養、累積虛擬應援積分（不兌換食物）。首頁與領養入口採用[情境攝影](docs/PHOTO-CREDITS.md)，示範個案保留原創插畫。預設所有資料和金流皆為示範。
+台灣寵物領養互動網站。訪客可以滑卡認識貓狗，登入後能依生活習慣配對、申請領養、累積虛擬應援積分（不兌換食物）。首頁與領養入口採用[情境攝影](docs/PHOTO-CREDITS.md)，220 隻示範毛孩採用實拍示意照，逐張署名及授權見 /photo-credits。預設所有資料和金流皆為示範。
 
 ## 日常啟動
 
@@ -18,7 +18,7 @@ npm run db:reset
 npm run dev
 ```
 
-開啟 http://localhost:3000 。第一次執行 db:reset 會從 .env.example 建立 .env，建立 SQLite 資料庫、插畫、推薦相似度和偏好索引。**db:reset 會清除設定指向的本機示範資料庫**。日後啟動只需執行 `npm run dev`。
+開啟 http://localhost:3000 。第一次執行 db:reset 會從 .env.example 建立 .env，建立 SQLite 資料庫、推薦相似度和偏好索引。**db:reset 會清除設定指向的本機示範資料庫**。日後啟動只需執行 `npm run dev`。
 
 若使用 pnpm 11，首次安裝請依序執行 `pnpm install --frozen-lockfile`、`pnpm db:reset`、`pnpm dev`。下方維護指令以 pnpm 為例。
 

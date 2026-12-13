@@ -433,3 +433,30 @@ main :is(h1, h2, h3, .pm-links a) {
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
+
+@font-face {
+  font-family: JourneyMing;
+  src: url("/fonts/hero-Serif.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: JourneySans;
+  src: url("/fonts/hero-Sans.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+.hero h1:lang(zh),
+.hero h1:lang(zh) em {
+  font-family: JourneyMing, "Songti TC", "PMingLiU", serif;
+  font-weight: 700;
+  font-style: normal;
+  letter-spacing: -0.045em;
+  line-height: 1.18;
+}
+main h1.journey-heading:lang(zh),
+.hero-actions a:lang(zh) {
+  font-family: JourneySans, "PingFang TC", "Microsoft JhengHei", sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+}

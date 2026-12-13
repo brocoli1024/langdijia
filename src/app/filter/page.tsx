@@ -1,3 +1,4 @@
+import { petPhotos } from "@/lib/pet-photos";
 import Link from "next/link";
 import Image from "next/image";
 import { db } from "@/server/db";
@@ -122,7 +123,7 @@ export default async function Filter({
           <Link key={p.id} href={"/pets/" + p.id}>
             <Image
               unoptimized
-              src={JSON.parse(p.photoUrls)[0]}
+              src={petPhotos(p.photoUrls)[0]}
               width={360}
               height={250}
               alt=""
@@ -133,7 +134,7 @@ export default async function Filter({
               {p.ageMonths < 0
                 ? l("年齡未知", "Age unknown")
                 : ageLabel(p.ageMonths, en)}{" "}
-              {p.isDemo && l(" · 示範", " · Demo")}
+              {p.isDemo && l(" · 示意照", " · Illustrative photo")}
             </span>
           </Link>
         ))}
