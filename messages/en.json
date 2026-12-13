@@ -27,20 +27,20 @@
   "volunteer": "Volunteer or foster",
   "art": "Two puppies sitting in a meadow of orange flowers",
   "featureTitle": [
-    "Filter pets",
-    "Smart matching",
     "Prepare to adopt",
     "Corporate Sponsorship",
     "Earn support points",
-    "Cat stories"
+    "Cat stories",
+    "Filter pets",
+    "Smart matching"
   ],
   "featureText": [
-    "Browse by city, species, age, size and sex.",
-    "Answer a lifestyle questionnaire for personal suggestions.",
     "Get ready for your first meeting and the trip home.",
     "Pledge food, litter or other supplies your local shelter needs.",
     "Earn virtual support points with games and daily tasks.",
-    "A daily laugh and a weekly story of companionship."
+    "A daily laugh and a weekly story of companionship.",
+    "Browse by city, species, age, size and sex.",
+    "Answer a lifestyle questionnaire for personal suggestions."
   ],
   "footer": "浪抵家",
   "caption": "Illustrative photo · Pexels",

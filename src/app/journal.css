@@ -460,3 +460,39 @@ main h1.journey-heading:lang(zh),
   font-weight: 700;
   letter-spacing: 0.035em;
 }
+
+.hero-copy {
+  container-type: inline-size;
+}
+.hero .home-lettering:lang(zh) {
+  font-size: min(16cqi, 7rem);
+  line-height: 1.21;
+  letter-spacing: -0.045em;
+  padding-top: 0.2em;
+}
+.home-lettering > span {
+  display: block;
+  white-space: nowrap;
+}
+.home-lettering > span + span {
+  margin-inline-start: 0.32em;
+  margin-top: 0.06em;
+}
+.home-glyph {
+  position: relative;
+  display: inline-block;
+  font-size: 1.2em;
+  font-weight: inherit;
+}
+.home-glyph svg {
+  position: absolute;
+  width: 1em;
+  height: 0.24em;
+  top: -0.1em;
+  left: 0;
+  color: var(--accent);
+}
+.hero .home-lettering em:lang(zh) {
+  font-size: 1.045em;
+  color: var(--accent);
+}

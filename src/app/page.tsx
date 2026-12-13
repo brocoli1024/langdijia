@@ -6,16 +6,16 @@ import { siteLanguage } from "../components/site-messages";
 import { SiteIcon, type SiteIconName } from "../components/SiteIcon";
 
 const features: [string, SiteIconName][] = [
-  ["/filter", "paw"],
-  ["/match", "match"],
   ["/guides", "guide"],
   ["/sponsorship", "supplies"],
   ["/play", "play"],
   ["/promo", "film"],
+  ["/filter", "paw"],
+  ["/match", "match"],
 ];
 
 export default async function Home() {
-  const { m } = await siteLanguage();
+  const { m, locale } = await siteLanguage();
   return (
     <div className="home">
       <section className="hero container">
@@ -23,11 +23,32 @@ export default async function Home() {
           <span className="mast" aria-hidden="true">
             LANG DI JIA &nbsp; / &nbsp; ADOPTION JOURNAL
           </span>
-          <h1>
-            {m.hero1}
-            <br />
-            <em>{m.hero2}</em>
-          </h1>
+          {locale === "zh-TW" ? (
+            <h1 className="home-lettering">
+              <span>
+                下一個
+                <b className="home-glyph">
+                  家
+                  <svg aria-hidden="true" viewBox="0 0 100 24">
+                    <path
+                      d="M2 21 48 2Q51 0 54 2L98 18 96 21 51 7 4 23Z"
+                      fill="currentColor"
+                    />
+                  </svg>
+                </b>
+                ，
+              </span>
+              <span>
+                從<em>相遇</em>開始。
+              </span>
+            </h1>
+          ) : (
+            <h1>
+              {m.hero1}
+              <br />
+              <em>{m.hero2}</em>
+            </h1>
+          )}
           <p>{m.intro}</p>
           <div className="hero-actions">
             <Link prefetch={false} className="primary" href="/filter">
@@ -68,10 +89,6 @@ export default async function Home() {
               d="M60 76 49 65c-7-9 5-16 11-8 7-8 18-1 11 8z"
             />
           </svg>
-          <figcaption>
-            <SiteIcon name="paw" size={13} />
-            {m.caption}
-          </figcaption>
         </figure>
       </section>
       <section className="features">
