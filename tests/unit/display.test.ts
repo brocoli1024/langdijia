@@ -20,7 +20,10 @@ describe("localized animal records", () => {
     expect(ageLabel(113, true)).toBe("9 years, 5 months");
     expect(ageLabel(12, true)).toBe("1 year");
     expect(ageLabel(1, true)).toBe("1 month");
-    expect(ageLabel(13, false)).toBe("13 個月");
+    expect(ageLabel(0, false)).toBe("0 個月");
+    expect(ageLabel(11, false)).toBe("11 個月");
+    expect(ageLabel(12, false)).toBe("1 歲");
+    expect(ageLabel(102, false)).toBe("8 歲 6 個月");
   });
 });
 

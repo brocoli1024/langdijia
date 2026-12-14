@@ -160,9 +160,12 @@ export function display(value: string, en: boolean): string {
   return value;
 }
 export function ageLabel(months: number, en: boolean) {
-  if (!en) return months + " 個月";
   const y = Math.floor(months / 12),
     m = months % 12;
+  if (!en) {
+    if (!y) return `${m} 個月`;
+    return m ? `${y} 歲 ${m} 個月` : `${y} 歲`;
+  }
   return [
     y ? y + (y === 1 ? " year" : " years") : "",
     m || !y ? m + (m === 1 ? " month" : " months") : "",
