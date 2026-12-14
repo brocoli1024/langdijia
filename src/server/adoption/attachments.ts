@@ -102,7 +102,10 @@ function connect(env: Settings, transport: Transport) {
         .update(bytes ?? "")
         .digest("hex"),
     };
-    if (bytes) headers["Content-Type"] = "image/webp";
+    if (bytes) {
+      headers["Content-Type"] = "image/webp";
+      headers["Content-Length"] = String(bytes.length);
+    }
     const signed = await client.sign(url.href, {
       method,
       headers,
@@ -110,9 +113,28 @@ function connect(env: Settings, transport: Transport) {
       redirect: "error",
       signal: AbortSignal.timeout(20_000),
     });
-    const response = await transport(signed);
+    const response = await transport(signed).catch((err) => {
+      const code = err?.cause?.code;
+      console.error(
+        "Storage transport failed",
+        method,
+        typeof code === "string" && /^[A-Z_0-9]{1,40}$/.test(code)
+          ? code
+          : "network",
+      );
+      throw Object.assign(Error("Storage unavailable"), { code: "ESTORAGE" });
+    });
     if (!response.ok && !(method === "DELETE" && response.status === 404)) {
-      await response.body?.cancel();
+      const detail = (await response.text().catch(() => "")).match(
+        /<Code>([a-zA-Z0-9]{1,48})<\/Code>/,
+      )?.[1];
+      if (response.status !== 404)
+        console.error(
+          "Storage request failed",
+          method,
+          response.status,
+          detail ?? "unknown",
+        );
       throw Object.assign(
         Error("S3 storage request failed (" + response.status + ")"),
         { code: response.status === 404 ? "ENOENT" : "ESTORAGE" },
@@ -126,7 +148,15 @@ function connect(env: Settings, transport: Transport) {
 export function createStorage(
   env: Settings = process.env,
   directory = path.resolve(env.PAW_DATA_DIR || ".data", "uploads"),
-  transport: Transport = (request) => fetch(request),
+  transport: Transport = async (request) =>
+    fetch(request.url, {
+      method: request.method,
+      headers: request.headers,
+      body: request.body ? await request.arrayBuffer() : undefined,
+      redirect: "error",
+      signal: request.signal,
+      cache: "no-store",
+    }),
 ): StorageProvider {
   let connection: ReturnType<typeof connect> | undefined;
   const remote = () => (connection ??= connect(env, transport));

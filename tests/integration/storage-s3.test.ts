@@ -50,6 +50,7 @@ it("sanitizes both backends identically, signs S3 requests, and retains access a
       createHash("sha256").update(new Uint8Array(payload)).digest("hex"),
     );
     if (r.method === "PUT") {
+      expect(r.headers.get("content-length")).toBe(String(payload.byteLength));
       expect(r.headers.get("content-type")).toBe("image/webp");
       objects.set(pathname, payload);
       return new Response(null, { status: 200 });
@@ -85,6 +86,31 @@ it("sanitizes both backends identically, signs S3 requests, and retains access a
     code: "ENOENT",
   });
   await local.remove(a.storageKey);
+});
+it("does not log private data when object storage rejects the request", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const store = createStorage(
+      config,
+      directory,
+      async () =>
+        new Response("<Code>AccessDenied</Code><Message>private</Message>", {
+          status: 403,
+        }),
+    );
+    await expect(store.save(await photo())).rejects.toMatchObject({
+      code: "ESTORAGE",
+    });
+    expect(log).toHaveBeenCalledWith(
+      "Storage request failed",
+      "PUT",
+      403,
+      "AccessDenied",
+    );
+    expect(JSON.stringify(log.mock.calls)).not.toContain("private");
+  } finally {
+    log.mockRestore();
+  }
 });
 it("rejects invalid input, unsafe keys, redirects and bad settings before exposing a file", async () => {
   const transport = vi.fn(
