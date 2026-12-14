@@ -1,6 +1,8 @@
 # 私有圖片儲存
 
-預設 `STORAGE_PROVIDER=local`。領養申請附件與收容所支出單據在伺服器的 `.data/uploads` 儲存；部署多個執行個體時可切換至同一個私有 S3 相容 bucket。兩種方式都由應用程式檢查存取權，再以私有回應傳送圖片。
+本機預設 `STORAGE_PROVIDER=local`，檔案放在 `.data/uploads`。Render 使用 `STORAGE_PROVIDER=s3`，將領養申請附件、近況照片與縮圖、收容所支出單據放在 Neon Object Storage 的私人儲存桶。應用程式先檢查存取權，再以私有回應傳送圖片。個人送養的照片及影片仍由 PostgreSQL 保存。
+
+正式站使用 langdijia 專案 production 分支的 `langdijia-private`。保持 Private，勿開放匿名讀取。從 Neon 的 Object storage → Connect → .env 取得 AWS_ENDPOINT_URL_S3、AWS_REGION、AWS_ACCESS_KEY_ID 和 AWS_SECRET_ACCESS_KEY，依序對應下表的端點、區域及兩個金鑰欄位。僅在 Render 伺服器環境設定，勿提交憑證。換金鑰後用私人相簿驗證新舊圖片都能讀取。
 
 ## 啟用 S3 相容服務
 
