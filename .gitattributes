@@ -1,1 +1,2 @@
 scripts/start-hosted.sh text eol=lf
+scripts/start-postgres.sh text eol=lf

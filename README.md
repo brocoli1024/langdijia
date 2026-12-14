@@ -75,7 +75,7 @@ flowchart LR
 - **LLM**：設定上表四個 AI 變數。規則引擎先選出實際存在的候選動物，驗證模型回傳後才展示。
 - **金流**：依正式服務的官方文件實作建立付款、驗簽、金額與訂單核對、退款及測試環境核帳。合作收容所確認收款責任後才啟用。目前已停用模擬付款。
 - **資料**：取得收容所授權後，另外建立匯入與同步作業，驗證來源識別碼、送養狀態、影像授權與撤下流程。300 個合成帳號與 20,000 筆滑卡事件適用於離線示範。
-- **PostgreSQL**：在新分支切換 Prisma datasource provider 和連線字串，用空白 PostgreSQL 產生專屬 migration，匯入經核對的資料，再跑相同授權、金流及帳本測試。SQLite 的 migration SQL 不能直接套用。
+- **PostgreSQL**：Render 使用外部 PostgreSQL，設定請見 [部署說明](docs/HOSTING.md)。本機與 Docker Compose 仍使用 SQLite。
 
 [進度與驗收](docs/PROGRESS.md) · [假設與限制](docs/ASSUMPTIONS.md) · [資料與隱私](docs/PRIVACY.md) · [API](docs/API.md) · [推薦評估](docs/eval-report.md)
 
@@ -96,7 +96,7 @@ flowchart LR
 在原資料庫和 .local 金鑰仍可用的專案內執行 pnpm ci --legacy-peer-deps 與 pnpm exec prisma migrate deploy，再執行 pnpm job:aftercare-bootstrap 以載入 FAQ 並補建照護待辦，接著重建並重啟。此 migration 保留舊資料，從已記錄的成功交接補建追蹤。DB 檔名、Cookie 與儲存位置沿用舊設定。db:reset 僅供重建示範環境時使用。
 
 ### 會員送養
-會員在 /rehome 提交申請，管理員在 /admin/rehoming 人工審核。只有核准才建立公開毛孩。共用示範會員不得在 Render 提交送養。既有 Render 服務需另設 DEMO_ADMIN_PASSWORD（獨立隨機密碼，至少 24 字元）才可用 admin@example.com 審核。未設定時禁止示範管理員登入。請勿使用真實個資。現有 Docker 示範部署重建時會重置 SQLite，正式保存案件前須改用持久化資料庫及固定加密金鑰。
+會員在 /rehome 提交申請，管理員在 /admin/rehoming 人工審核。只有核准才建立公開毛孩。共用示範會員不得在 Render 提交送養。既有 Render 服務需另設 DEMO_ADMIN_PASSWORD（獨立隨機密碼，至少 24 字元）才可用 admin@example.com 審核。未設定時禁止示範管理員登入。請勿使用真實個資。外部 PostgreSQL 可保留會員資料。附件需另行配置持久儲存，並保留原始加密金鑰。
 
 ### 領養月報與企業認購
 

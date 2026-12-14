@@ -12,3 +12,4 @@ next-env.d.ts
 
 .data/
 .next-*/
+/prisma/postgres/schema.prisma
