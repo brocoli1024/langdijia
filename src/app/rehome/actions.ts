@@ -114,7 +114,7 @@ export async function review(f: FormData) {
     const a = open<Data>(row.encrypted);
     const shelter = await tx.shelter.create({
       data: {
-        name: a.place || "會員送養",
+        name: "會員送養",
         city: a.city,
         district: "",
         contactEmail: "",

@@ -7,7 +7,7 @@ import { db } from "@/server/db";
 import { requireUser } from "@/server/session";
 import { seal, open } from "@/server/adoption/private-data";
 import { clearPrivateFiles } from "@/server/cleanup";
-import { storage } from "@/server/adoption/attachments";
+import { storage, isInvalidImageError } from "@/server/adoption/attachments";
 import { mail, notify } from "@/server/adoption/mail";
 import { scoreApplication } from "@/lib/adoption/scoring";
 import { canReview, allowedTransition } from "@/lib/adoption/state";
@@ -288,50 +288,74 @@ export async function confirmHandoff(fd: FormData) {
   revalidatePath("/rehome");
   revalidatePath("/rehome/applications/" + id);
 }
+export type AttachPhotoError =
+  "INVALID_IMAGE" | "STORAGE_FAILED" | "DRAFT_UNAVAILABLE" | "LIMIT_REACHED";
+
+export type AttachPhotoResult =
+  | { ok: true; attachment: { id: string; kind: string } }
+  | { ok: false; error: AttachPhotoError };
+
 export async function attachPhoto(
   petId: string,
   expected: string | undefined,
   fd: FormData,
-) {
+): Promise<AttachPhotoResult> {
   const u = await requireUser();
   const kind = z
     .enum(["HOME_PHOTO", "LANDLORD_CONSENT"])
     .safeParse(fd.get("kind"));
   const file = fd.get("file");
-  if (!(file instanceof File) || !kind.success) return false;
+  if (!(file instanceof File) || !kind.success)
+    return { ok: false, error: "INVALID_IMAGE" };
+  const expectedId = ident.safeParse(expected);
+  const parsedPetId = ident.safeParse(petId);
+  if (!expectedId.success || !parsedPetId.success)
+    return { ok: false, error: "DRAFT_UNAVAILABLE" };
   const a = await db.adoptionApplication.findFirst({
     where: {
-      id: ident.parse(expected),
-      petId: ident.parse(petId),
+      id: expectedId.data,
+      petId: parsedPetId.data,
       userId: u.id,
       status: "DRAFT",
     },
+    select: {
+      id: true,
+      _count: { select: { attachments: true } },
+    },
   });
-  if (!a) return false;
+  if (!a) return { ok: false, error: "DRAFT_UNAVAILABLE" };
+  if (a._count.attachments >= 6) return { ok: false, error: "LIMIT_REACHED" };
   let saved;
   try {
     saved = await storage.save(file);
-  } catch {
-    return false;
+  } catch (err) {
+    return {
+      ok: false,
+      error: isInvalidImageError(err) ? "INVALID_IMAGE" : "STORAGE_FAILED",
+    };
   }
   try {
-    const ok = await db.$transaction(async (tx) => {
-      const current = await tx.adoptionApplication.findFirst({
-        where: { id: a.id, userId: u.id, status: "DRAFT" },
-        select: { _count: { select: { attachments: true } } },
-      });
-      if (!current || current._count.attachments >= 6) return false;
-      const attachment = await tx.applicationAttachment.create({
-        select: { id: true, kind: true },
-        data: { applicationId: a.id, kind: kind.data, ...saved },
-      });
-      return attachment;
-    });
-    if (!ok) await storage.remove(saved.storageKey);
-    return ok;
+    const result = await db.$transaction(
+      async (tx): Promise<AttachPhotoResult> => {
+        const current = await tx.adoptionApplication.findFirst({
+          where: { id: a.id, userId: u.id, status: "DRAFT" },
+          select: { _count: { select: { attachments: true } } },
+        });
+        if (!current) return { ok: false, error: "DRAFT_UNAVAILABLE" };
+        if (current._count.attachments >= 6)
+          return { ok: false, error: "LIMIT_REACHED" };
+        const attachment = await tx.applicationAttachment.create({
+          select: { id: true, kind: true },
+          data: { applicationId: a.id, kind: kind.data, ...saved },
+        });
+        return { ok: true, attachment };
+      },
+    );
+    if (!result.ok) await storage.remove(saved.storageKey).catch(() => {});
+    return result;
   } catch {
-    await storage.remove(saved.storageKey);
-    return false;
+    await storage.remove(saved.storageKey).catch(() => {});
+    return { ok: false, error: "STORAGE_FAILED" };
   }
 }
 

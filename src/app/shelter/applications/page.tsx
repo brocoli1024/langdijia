@@ -7,11 +7,17 @@ import { requireUser } from "@/server/session";
 import { formLocale } from "@/features/forms/locale";
 import { label } from "@/features/adoption/labels";
 import { transitions } from "@/lib/adoption/state";
+import {
+  firstSearchParam,
+  matchesPetName,
+  normalizePetQuery,
+  type SearchParamValue,
+} from "@/lib/pet-search";
 import "@/features/forms/forms.css";
 export default async function Applications({
   searchParams,
 }: {
-  searchParams: Promise<Record<string, string | undefined>>;
+  searchParams: Promise<Record<string, SearchParamValue>>;
 }) {
   const localize = await recordLabel();
   const u = await requireUser();
@@ -19,30 +25,70 @@ export default async function Applications({
   const lang = await formLocale();
   const t = (z: string, e: string) => (lang === "en" ? e : z);
   const q = await searchParams;
-  const rows = await db.adoptionApplication.findMany({
+  const petQuery = normalizePetQuery(q.pet);
+  const statusParam = firstSearchParam(q.status);
+  const minParam = firstSearchParam(q.min);
+  const sortParam = firstSearchParam(q.sort);
+  const shelter = await db.shelter.findUnique({
+    where: { id: u.shelterId },
+    select: { name: true },
+  });
+  const allRows = await db.adoptionApplication.findMany({
     where: {
       pet: { shelterId: u.shelterId },
       status:
-        q.status &&
-        q.status !== "DRAFT" &&
-        Object.keys(transitions).includes(q.status)
-          ? q.status
+        statusParam &&
+        statusParam !== "DRAFT" &&
+        Object.keys(transitions).includes(statusParam)
+          ? statusParam
           : { not: "DRAFT" },
-      suitabilityScore: { gte: Math.max(0, Math.min(100, Number(q.min) || 0)) },
+      suitabilityScore: {
+        gte: Math.max(0, Math.min(100, Number(minParam) || 0)),
+      },
     },
-    include: { pet: true },
+    select: {
+      id: true,
+      status: true,
+      suitabilityScore: true,
+      pet: { select: { name: true } },
+    },
     orderBy:
-      q.sort === "score"
+      sortParam === "score"
         ? { suitabilityScore: "desc" }
         : { submittedAt: "desc" },
   });
+  const rows = petQuery
+    ? allRows.filter((a) => matchesPetName(a.pet.name, petQuery, localize))
+    : allRows;
   return (
     <div className="flow-wrap">
+      <Link href="/shelter">
+        {t("返回收容所工作台", "Back to shelter dashboard")}
+      </Link>
       <h1>{t("領養申請審核", "Application review")}</h1>
+      {shelter && (
+        <p>
+          <strong>{localize(shelter.name)}</strong> ·{" "}
+          {t(
+            "僅顯示本收容所的領養申請。",
+            "Showing only this shelter’s applications.",
+          )}
+        </p>
+      )}
       <form className="flow-panel flow-fields">
         <label>
+          {t("毛孩名字", "Pet name")}
+          <input
+            type="search"
+            name="pet"
+            maxLength={60}
+            defaultValue={petQuery}
+            placeholder={t("輸入毛孩名字搜尋", "Search by pet name")}
+          />
+        </label>
+        <label>
           {t("狀態", "Status")}
-          <select name="status" defaultValue={q.status}>
+          <select name="status" defaultValue={statusParam}>
             <option value="">{t("全部", "All")}</option>
             {Object.keys(transitions)
               .filter((s) => s !== "DRAFT")
@@ -60,17 +106,27 @@ export default async function Applications({
             name="min"
             min="0"
             max="100"
-            defaultValue={q.min ?? 0}
+            defaultValue={minParam ?? 0}
           />
         </label>
         <label>
           {t("排序", "Sort")}
-          <select name="sort" defaultValue={q.sort}>
+          <select name="sort" defaultValue={sortParam}>
             <option value="time">{t("最新送件", "Newest")}</option>
             <option value="score">{t("評估分數", "Score")}</option>
           </select>
         </label>
-        <button>{t("套用", "Apply filters")}</button>
+        <div className="flow-actions">
+          <button>{t("套用", "Apply filters")}</button>
+          {(petQuery ||
+            statusParam ||
+            Number(minParam) > 0 ||
+            sortParam === "score") && (
+            <Link href="/shelter/applications">
+              {t("清除篩選", "Clear filters")}
+            </Link>
+          )}
+        </div>
       </form>
       {!rows.length && (
         <p>{t("尚無符合的申請。", "No matching applications.")}</p>

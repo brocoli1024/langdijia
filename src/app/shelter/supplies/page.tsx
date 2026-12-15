@@ -4,6 +4,7 @@ export const generateMetadata = pageTitle(
   "物資需求管理",
   "Manage supply needs",
 );
+import Link from "next/link";
 import type { SupplyNeed } from "@prisma/client";
 import { staff } from "@/server/staff";
 import { language } from "@/server/language";
@@ -105,6 +106,9 @@ export default async function Page({ searchParams }: Query) {
     t = await language();
   return (
     <div className="pm-panel supplies">
+      <Link href="/shelter">
+        {t("返回收容所工作台", "Back to shelter dashboard")}
+      </Link>
       <h1>{t("物資需求管理", "Manage supply needs")}</h1>
       <Feedback t={t} q={await searchParams} />
       <Editor t={t} />

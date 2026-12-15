@@ -13,6 +13,27 @@ export interface StorageProvider {
   remove(key: string): Promise<void>;
 }
 
+const pngFallbackMimes = new Set([
+  "",
+  "application/octet-stream",
+  "image/x-png",
+]);
+
+function invalidImageError(message: string, cause?: unknown) {
+  return Object.assign(new Error(message, cause ? { cause } : undefined), {
+    code: "EINVALID_IMAGE",
+  });
+}
+
+export function isInvalidImageError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  return (
+    (err as { code?: string }).code === "EINVALID_IMAGE" ||
+    err.message === "Unsupported image" ||
+    err.message === "Invalid image"
+  );
+}
+
 async function sanitize(file: File, preset?: "album" | "thumbnail") {
   const types: Record<string, string> = {
     jpg: "image/jpeg",
@@ -21,27 +42,37 @@ async function sanitize(file: File, preset?: "album" | "thumbnail") {
     webp: "image/webp",
   };
   const extension = path.extname(file.name).slice(1).toLowerCase();
+  const expected = types[extension];
+  const mime = file.type.trim().toLowerCase();
+  const mimeAllowed =
+    Boolean(expected) &&
+    (mime === expected || (extension === "png" && pngFallbackMimes.has(mime)));
   if (
     file.size === 0 ||
     file.size > (preset ? 8 * 1024 * 1024 : 4_000_000) ||
-    types[extension] !== file.type
+    !mimeAllowed
   )
-    throw Error("Unsupported image");
-  const decoded = sharp(Buffer.from(await file.arrayBuffer()), {
-    limitInputPixels: 24_000_000,
-  });
-  if ("image/" + (await decoded.metadata()).format !== file.type)
-    throw Error("Invalid image");
-  return decoded
-    .rotate()
-    .resize({
-      width: preset === "thumbnail" ? 420 : 1600,
-      height: preset === "thumbnail" ? 420 : 1600,
-      fit: "inside",
-      withoutEnlargement: true,
-    })
-    .webp()
-    .toBuffer();
+    throw invalidImageError("Unsupported image");
+  try {
+    const decoded = sharp(Buffer.from(await file.arrayBuffer()), {
+      limitInputPixels: 24_000_000,
+    });
+    if ("image/" + (await decoded.metadata()).format !== expected)
+      throw invalidImageError("Invalid image");
+    return await decoded
+      .rotate()
+      .resize({
+        width: preset === "thumbnail" ? 420 : 1600,
+        height: preset === "thumbnail" ? 420 : 1600,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .webp()
+      .toBuffer();
+  } catch (err) {
+    if (isInvalidImageError(err)) throw err;
+    throw invalidImageError("Invalid image", err);
+  }
 }
 
 type Settings = Record<string, string | undefined>;

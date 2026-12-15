@@ -19,7 +19,14 @@ export default async function MyApplications() {
   const t = (z: string, e: string) => (lang === "en" ? e : z);
   const rows = await db.adoptionApplication.findMany({
     where: { userId: u.id },
-    include: { pet: true },
+    include: {
+      pet: {
+        include: {
+          shelter: { select: { name: true } },
+          listing: { select: { id: true } },
+        },
+      },
+    },
     orderBy: latestAttempt,
   });
   const history = await db.auditLog.findMany({
@@ -42,68 +49,87 @@ export default async function MyApplications() {
           <Link href="/discover">{t("認識毛孩", "Discover pets")}</Link>
         </p>
       )}
-      {rows.map((a) => (
-        <article className="flow-panel" key={a.id}>
-          <h2>{localize(a.pet.name)}</h2>
-          <p>
-            {label(a.status, lang)} ·{" "}
-            {a.createdAt.toLocaleDateString(lang, { timeZone: "Asia/Taipei" })}
-          </p>
-          {["REJECTED", "WITHDRAWN"].includes(a.status) &&
-            a.pet.status === "AVAILABLE" &&
-            rows.find((x) => x.petId === a.petId)?.id === a.id && (
+      {rows.map((a) => {
+        const shelterName =
+          lang === "en" && a.pet.shelter.name === "會員送養"
+            ? "Member listing"
+            : localize(a.pet.shelter.name);
+        return (
+          <article className="flow-panel" key={a.id}>
+            <h2>{localize(a.pet.name)}</h2>
+            <p>
+              {label(a.status, lang)} ·{" "}
+              {a.createdAt.toLocaleDateString(lang, {
+                timeZone: "Asia/Taipei",
+              })}
+            </p>
+            <p>
+              {a.pet.listing
+                ? t(
+                    `送養來源：${shelterName} · 由刊登送養的會員審核與聯繫`,
+                    `Source: ${shelterName} · Handled by the rehoming member`,
+                  )
+                : t(
+                    `收容所：${shelterName} · 由工作人員審核與聯繫`,
+                    `Shelter: ${shelterName} · Handled by shelter staff`,
+                  )}
+            </p>
+            {["REJECTED", "WITHDRAWN"].includes(a.status) &&
+              a.pet.status === "AVAILABLE" &&
+              rows.find((x) => x.petId === a.petId)?.id === a.id && (
+                <Link href={"/adopt/" + a.petId + "/apply"}>
+                  {t("重新申請", "Apply again")}
+                </Link>
+              )}
+            <ol>
+              {history
+                .filter((h) => h.entityId === a.id)
+                .map((h) => (
+                  <li key={h.id}>
+                    {label(h.action, lang)} ·{" "}
+                    {h.createdAt.toLocaleDateString(lang, {
+                      timeZone: "Asia/Taipei",
+                    })}
+                  </li>
+                ))}
+            </ol>
+            {a.status === "DRAFT" && (
               <Link href={"/adopt/" + a.petId + "/apply"}>
-                {t("重新申請", "Apply again")}
+                {t("繼續填寫", "Continue draft")}
               </Link>
             )}
-          <ol>
-            {history
-              .filter((h) => h.entityId === a.id)
-              .map((h) => (
-                <li key={h.id}>
-                  {label(h.action, lang)} ·{" "}
-                  {h.createdAt.toLocaleDateString(lang, {
-                    timeZone: "Asia/Taipei",
-                  })}
-                </li>
-              ))}
-          </ol>
-          {a.status === "DRAFT" && (
-            <Link href={"/adopt/" + a.petId + "/apply"}>
-              {t("繼續填寫", "Continue draft")}
-            </Link>
-          )}
-          {["NEED_INFO", "REJECTED", "HOME_VISIT"].includes(a.status) &&
-            a.reviewerNote && (
-              <p>
-                {a.decisionReason && label(a.decisionReason, lang) + " · "}
-                {open<string>(a.reviewerNote)}
-              </p>
-            )}
-          {a.status === "NEED_INFO" && (
-            <form action={transitionApplication}>
-              <input type="hidden" name="id" value={a.id} />
-              <input type="hidden" name="to" value="IN_REVIEW" />
-              <label>
-                {t("補充資料", "Additional information")}
-                <textarea name="note" required maxLength={1500} />
-              </label>
-              <button>{t("送出補件", "Send information")}</button>
-            </form>
-          )}
-          {allowedTransition(a.status, "WITHDRAWN", "owner") && (
-            <details>
-              <summary>{t("撤回申請", "Withdraw application")}</summary>
+            {["NEED_INFO", "REJECTED", "HOME_VISIT"].includes(a.status) &&
+              a.reviewerNote && (
+                <p>
+                  {a.decisionReason && label(a.decisionReason, lang) + " · "}
+                  {open<string>(a.reviewerNote)}
+                </p>
+              )}
+            {a.status === "NEED_INFO" && (
               <form action={transitionApplication}>
                 <input type="hidden" name="id" value={a.id} />
-                <input type="hidden" name="to" value="WITHDRAWN" />
-                <button>{t("確認撤回", "Confirm withdrawal")}</button>
+                <input type="hidden" name="to" value="IN_REVIEW" />
+                <label>
+                  {t("補充資料", "Additional information")}
+                  <textarea name="note" required maxLength={1500} />
+                </label>
+                <button>{t("送出補件", "Send information")}</button>
               </form>
-            </details>
-          )}
-          {a.status === "REJECTED" && <Alternatives lang={lang} />}
-        </article>
-      ))}
+            )}
+            {allowedTransition(a.status, "WITHDRAWN", "owner") && (
+              <details>
+                <summary>{t("撤回申請", "Withdraw application")}</summary>
+                <form action={transitionApplication}>
+                  <input type="hidden" name="id" value={a.id} />
+                  <input type="hidden" name="to" value="WITHDRAWN" />
+                  <button>{t("確認撤回", "Confirm withdrawal")}</button>
+                </form>
+              </details>
+            )}
+            {a.status === "REJECTED" && <Alternatives lang={lang} />}
+          </article>
+        );
+      })}
     </div>
   );
 }

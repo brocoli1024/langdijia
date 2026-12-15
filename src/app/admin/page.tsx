@@ -8,17 +8,30 @@ import Link from "next/link";
 import { admin } from "@/server/staff";
 import { db } from "@/server/db";
 import { configure } from "./actions";
-export default async function Admin() {
+
+const PENDING_CASE_STATUSES = [
+  "SUBMITTED",
+  "IN_REVIEW",
+  "HOME_VISIT",
+  "NEED_INFO",
+];
+
+export default async function Admin({
+  searchParams,
+}: {
+  searchParams: Promise<{ shelterId?: string | string[] }>;
+}) {
   const localize = await recordLabel();
   await admin();
   const { m, locale } = await shelterLabels();
+  const query = await searchParams;
+  const en = locale === "en";
   const qText = (s: string) =>
-    locale === "en" ? (quiz as Record<string, string>)[s] || s : s;
-  const [tasks, qs, logs, shelters, users] = await Promise.all([
+    en ? (quiz as Record<string, string>)[s] || s : s;
+  const [tasks, qs, logs, shelters, users, pendingCases] = await Promise.all([
     db.task.findMany(),
     db.quizQuestion.findMany(),
     db.auditLog.findMany({ take: 40, orderBy: { createdAt: "desc" } }),
-
     db.shelter.findMany(),
     db.user.findMany({
       where: {
@@ -28,13 +41,47 @@ export default async function Admin() {
       take: 400,
       select: { id: true, name: true },
     }),
+    db.adoptionApplication.findMany({
+      where: {
+        status: { in: PENDING_CASE_STATUSES },
+        pet: {
+          listing: { is: null },
+          shelter: { staff: { none: { role: "SHELTER_STAFF" } } },
+        },
+      },
+      select: { pet: { select: { shelterId: true } } },
+    }),
   ]);
+  const pendingByShelter = new Map<string, number>();
+  for (const row of pendingCases) {
+    pendingByShelter.set(
+      row.pet.shelterId,
+      (pendingByShelter.get(row.pet.shelterId) ?? 0) + 1,
+    );
+  }
+  const unstaffed = shelters
+    .filter((s) => (pendingByShelter.get(s.id) ?? 0) > 0)
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      pendingCount: pendingByShelter.get(s.id) ?? 0,
+    }))
+    .sort((a, b) => b.pendingCount - a.pendingCount);
+  const totalPending = unstaffed.reduce((sum, s) => sum + s.pendingCount, 0);
+  const rawShelterId = Array.isArray(query.shelterId)
+    ? query.shelterId[0]
+    : query.shelterId;
+  const selectedShelterId =
+    typeof rawShelterId === "string" &&
+    shelters.some((s) => s.id === rawShelterId)
+      ? rawShelterId
+      : "";
   return (
     <section className="pm-panel">
       <Link href="/me">{m.back}</Link>
       <h1>{m.admin}</h1>
       <Link href="/admin/rehoming">
-        {locale === "en" ? "Review rehoming requests" : "審核會員送養申請"}
+        {en ? "Review rehoming requests" : "審核會員送養申請"}
       </Link>
       <h2>{m.tasks}</h2>
       {tasks.map((t) => (
@@ -42,7 +89,7 @@ export default async function Admin() {
           <input type="hidden" name="kind" value="task" />
           <input type="hidden" name="id" value={t.id} />
           <label>
-            {locale === "en"
+            {en
               ? (play.taskNames as Record<string, string>)[t.key] || t.title
               : t.title}
             <input
@@ -85,31 +132,82 @@ export default async function Admin() {
           </form>
         ))}
       </details>
-      <h2>{m.staff}</h2>
-      <form action={configure}>
-        <input type="hidden" name="kind" value="staff" />
-        <label>
-          {m.user}
-          <select name="id">
-            {users.map((v) => (
-              <option key={v.id} value={v.id}>
-                {accountName(v.id, v.name, locale === "en")}
+      <section id="staff" className="scroll-mt-24">
+        <h2>{m.staff}</h2>
+        {unstaffed.length > 0 && (
+          <div
+            role="alert"
+            className="pm-task"
+            style={{ borderLeft: "4px solid var(--accent)" }}
+          >
+            <p>
+              <strong>
+                {en
+                  ? `Unstaffed shelters with pending cases: ${unstaffed.length} (${totalPending} pending)`
+                  : `尚無人員且有待處理案件：${unstaffed.length} 間收容所（共 ${totalPending} 件）`}
+              </strong>
+            </p>
+            <p>
+              {en
+                ? "Select a shelter to prefill below, then pick a user and submit."
+                : "點選收容所可帶入下方表單，選擇使用者並送出後才會指派。"}
+            </p>
+            <ul className="my-2 list-disc pl-5 space-y-1">
+              {unstaffed.map((s) => (
+                <li key={s.id}>
+                  <span>
+                    {localize(s.name)} ·{" "}
+                    {en
+                      ? `${s.pendingCount} pending`
+                      : `${s.pendingCount} 件待處理`}
+                  </span>{" "}
+                  <Link
+                    prefetch={false}
+                    href={`/admin?shelterId=${encodeURIComponent(s.id)}#staff`}
+                    style={{
+                      color: "var(--accent)",
+                      textDecoration: "underline",
+                    }}
+                  >
+                    {en ? "Select shelter" : "選取收容所"}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <form key={selectedShelterId} action={configure}>
+          <input type="hidden" name="kind" value="staff" />
+          <label>
+            {m.user}
+            <select name="id" required defaultValue="">
+              <option value="">
+                {en ? "Select a user" : "請選擇使用者"}
               </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {m.shelter}
-          <select name="shelterId">
-            {shelters.map((s) => (
-              <option key={s.id} value={s.id}>
-                {localize(s.name)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button>{m.assign}</button>
-      </form>
+              {users.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {accountName(v.id, v.name, en)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {m.shelter}
+            <select
+              name="shelterId"
+              required
+              defaultValue={selectedShelterId || undefined}
+            >
+              {shelters.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {localize(s.name)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button>{m.assign}</button>
+        </form>
+      </section>
 
       <h2>{m.audit}</h2>
       {logs.map((l) => (

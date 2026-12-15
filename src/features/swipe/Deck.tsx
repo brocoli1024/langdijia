@@ -299,11 +299,16 @@ export default function Deck({
                   )}
                 </div>
                 <div className="deck-info">
-                  <h2>
+                  <div className="pet-actions">
+                    <h2>
+                      <Link href={"/pets/" + first.id}>
+                        {localize(first.name)}
+                      </Link>
+                    </h2>
                     <Link href={"/pets/" + first.id}>
-                      {localize(first.name)}
+                      {t.detail} <span aria-hidden="true">→</span>
                     </Link>
-                  </h2>
+                  </div>
                   <p>
                     {[
                       localize(first.breed),
@@ -366,7 +371,9 @@ export default function Deck({
               {t.liked} {localize(last.card.name)}
             </p>
             <div className="pet-actions">
-              <Link href={"/pets/" + last.card.id}>{t.detail}</Link>
+              <Link href={"/pets/" + last.card.id}>
+                {t.detail} · {localize(last.card.name)}
+              </Link>
               <FavoriteButton key={last.card.id} petId={last.card.id} t={t} />
               <Link href="/match">{t.match}</Link>
             </div>

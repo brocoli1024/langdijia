@@ -48,7 +48,6 @@ export const groups: { title: string; fields: Field[] }[] = [
         required: true,
         max: 24,
       },
-      { key: "place", label: "送養地點名稱|Meeting place", max: 120 },
       { key: "address", label: "詳細地址|Street address", max: 255 },
       { key: "publish", label: "同意公開詳細地址|Publish my street address" },
       {
@@ -156,7 +155,6 @@ export const listing = z
 export function publicContact(a: Data) {
   return {
     city: a.city,
-    place: a.place,
     address: a.publish === "on" ? a.address : "",
     phone: a.phone,
     visit: a.visit,

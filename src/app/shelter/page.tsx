@@ -7,33 +7,74 @@ import { label } from "@/features/adoption/labels";
 import { ShelterBowls } from "@/components/ShelterBowls";
 import { staff } from "@/server/staff";
 import { db } from "@/server/db";
+import {
+  firstSearchParam,
+  matchesPetName,
+  normalizePetQuery,
+  type SearchParamValue,
+} from "@/lib/pet-search";
 import Link from "next/link";
 import { updatePet } from "./actions";
+
+const DASHBOARD_APPS_LIMIT = 30;
+
 export default async function Shelter({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; created?: string }>;
+  searchParams: Promise<{
+    page?: SearchParamValue;
+    created?: SearchParamValue;
+    pet?: SearchParamValue;
+  }>;
 }) {
   const localize = await recordLabel();
   const { m, locale } = await shelterLabels();
   const q = await searchParams;
   const u = await staff(),
-    page = Math.max(0, Math.min(100, Number((await searchParams).page) || 0));
+    page = Math.max(0, Math.min(100, Number(firstSearchParam(q.page)) || 0)),
+    createdId = firstSearchParam(q.created),
+    petQuery = normalizePetQuery(q.pet);
+  const shelter = await db.shelter.findUnique({
+    where: { id: u.shelterId },
+    select: { name: true },
+  });
   const pets = await db.pet.findMany({
     where: { shelterId: u.shelterId },
     skip: page * 10,
     take: 10,
     orderBy: { id: "asc" },
+    select: {
+      id: true,
+      name: true,
+      providerType: true,
+      status: true,
+      childFit: true,
+      petFit: true,
+    },
   });
-  const apps = await db.adoptionApplication.findMany({
+  const fetchedApps = await db.adoptionApplication.findMany({
     where: { pet: { shelterId: u.shelterId }, status: { not: "DRAFT" } },
-    include: { pet: true },
+    select: {
+      id: true,
+      status: true,
+      pet: { select: { name: true } },
+    },
     orderBy: { updatedAt: "desc" },
-    take: 30,
+    ...(petQuery ? {} : { take: DASHBOARD_APPS_LIMIT }),
   });
-  const created = q.created
+  const apps = petQuery
+    ? fetchedApps.filter((a) => matchesPetName(a.pet.name, petQuery, localize))
+    : fetchedApps;
+  const pageHref = (target: number) => {
+    const params = new URLSearchParams();
+    if (target > 0) params.set("page", String(target));
+    if (petQuery) params.set("pet", petQuery);
+    const qs = params.toString();
+    return qs ? "/shelter?" + qs : "/shelter";
+  };
+  const created = createdId
     ? await db.pet.findFirst({
-        where: { id: q.created, shelterId: u.shelterId },
+        where: { id: createdId, shelterId: u.shelterId },
         select: { id: true, name: true },
       })
     : null;
@@ -41,6 +82,14 @@ export default async function Shelter({
     <section className="pm-panel">
       <Link href="/me">{m.back}</Link>
       <h1>{m.dashboard}</h1>
+      {shelter && (
+        <p>
+          <strong>{localize(shelter.name)}</strong> ·{" "}
+          {locale === "en"
+            ? "Showing only this shelter’s pets and applications."
+            : "僅顯示本收容所的毛孩與領養申請。"}
+        </p>
+      )}
       {created && (
         <p role="status">
           {m.published}{" "}
@@ -59,6 +108,29 @@ export default async function Shelter({
         <Link href="/shelter/donations">{m.donations} →</Link>
       </nav>
       <h2>{m.apps}</h2>
+      <form method="get" className="pm-task">
+        {page > 0 && <input type="hidden" name="page" value={String(page)} />}
+        <label>
+          {locale === "en"
+            ? "Search applications by pet name"
+            : "依毛孩名字搜尋申請"}
+          <input
+            type="search"
+            name="pet"
+            maxLength={60}
+            defaultValue={petQuery}
+            placeholder={locale === "en" ? "Pet name" : "輸入毛孩名字"}
+          />
+        </label>
+        <div className="pm-game-exit">
+          <button>{locale === "en" ? "Search" : "搜尋"}</button>
+          {petQuery && (
+            <Link href={page > 0 ? "/shelter?page=" + page : "/shelter"}>
+              {locale === "en" ? "Clear" : "清除搜尋"}
+            </Link>
+          )}
+        </div>
+      </form>
       {apps.length ? (
         apps.map((a) => (
           <p key={a.id}>
@@ -68,7 +140,24 @@ export default async function Shelter({
           </p>
         ))
       ) : (
-        <p>{m.noApps}</p>
+        <p>
+          {petQuery
+            ? locale === "en"
+              ? "No matching applications."
+              : "尚無符合的申請。"
+            : m.noApps}
+        </p>
+      )}
+      {!petQuery && (
+        <p>
+          {apps.length > 0 &&
+            (locale === "en"
+              ? `Showing up to ${DASHBOARD_APPS_LIMIT} latest applications. `
+              : `最多顯示最新 ${DASHBOARD_APPS_LIMIT} 筆申請。`)}
+          <Link href="/shelter/applications">
+            {locale === "en" ? "View all cases →" : "查看全部案件 →"}
+          </Link>
+        </p>
       )}
       <ShelterBowls shelterId={u.shelterId} />
       <h2>{m.pets}</h2>
@@ -121,9 +210,9 @@ export default async function Shelter({
         </form>
       ))}
       <nav>
-        {page > 0 && <Link href={"?page=" + (page - 1)}>{m.previous}　</Link>}
+        {page > 0 && <Link href={pageHref(page - 1)}>{m.previous}　</Link>}
         {pets.length === 10 && (
-          <Link href={"?page=" + (page + 1)}>{m.next} →</Link>
+          <Link href={pageHref(page + 1)}>{m.next} →</Link>
         )}
       </nav>
     </section>

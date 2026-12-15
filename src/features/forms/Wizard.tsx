@@ -8,6 +8,8 @@ import {
   saveApplication,
   attachPhoto,
   changeAttachment,
+  type AttachPhotoError,
+  type AttachPhotoResult,
 } from "../adoption/actions";
 
 import {
@@ -310,31 +312,83 @@ export function Wizard({
     setBusy(true);
     setNotice(t("上傳中…", "Uploading…"));
     try {
-      if (!(await save())) throw Error();
-      const failed: string[] = [];
+      if (!(await save())) {
+        setNotice(
+          t(
+            "無法儲存草稿，請確認網路或重新整理頁面後再重新選擇檔案。",
+            "Could not save the draft. Check your connection or refresh the page, then select your files to retry.",
+          ),
+        );
+        return;
+      }
+      const failures: Record<AttachPhotoError, string[]> = {
+        INVALID_IMAGE: [],
+        STORAGE_FAILED: [],
+        DRAFT_UNAVAILABLE: [],
+        LIMIT_REACHED: [],
+      };
       for (const f of files) {
         const fd = new FormData();
         fd.set("kind", type);
         fd.set("file", f);
-        const result =
-          f.size <= 4000000 &&
-          (await attachPhoto(petId, attempt, fd).catch(() => false as const));
-        if (result) setUploaded((old) => [...old, result]);
-        else failed.push(f.name);
+        const result: AttachPhotoResult =
+          f.size === 0 || f.size > 4000000
+            ? { ok: false, error: "INVALID_IMAGE" }
+            : await attachPhoto(petId, attempt, fd).catch((err) => {
+                if (isNextRedirect(err)) throw err;
+                return { ok: false, error: "STORAGE_FAILED" } as const;
+              });
+        if (result.ok) {
+          setUploaded((old) => [...old, result.attachment]);
+        } else {
+          failures[result.error].push(f.name);
+          if (
+            result.error === "DRAFT_UNAVAILABLE" ||
+            result.error === "LIMIT_REACHED"
+          )
+            break;
+        }
       }
+      const messages: string[] = [];
+      if (failures.INVALID_IMAGE.length)
+        messages.push(
+          t(
+            "以下檔案不是有效的 JPG、PNG 或 WebP 圖片，或超過 4 MB，請重新轉存或改選其他圖片後重試：",
+            "These files are not valid JPG, PNG, or WebP images or exceed 4 MB. Re-export or choose another image and retry: ",
+          ) + failures.INVALID_IMAGE.join(", "),
+        );
+      if (failures.STORAGE_FAILED.length)
+        messages.push(
+          t(
+            "圖片儲存服務或網路暫時異常，請確認連線後重新選擇以下檔案重試：",
+            "Image storage or network failed. Check your connection, then select these files to retry: ",
+          ) + failures.STORAGE_FAILED.join(", "),
+        );
+      if (failures.DRAFT_UNAVAILABLE.length)
+        messages.push(
+          t(
+            "目前草稿已無法編輯或狀態已變更，請重新整理頁面確認草稿後再重試。",
+            "This draft is no longer available. Refresh the page to check your draft, then try again.",
+          ),
+        );
+      if (failures.LIMIT_REACHED.length)
+        messages.push(
+          t(
+            "附件已達六張上限，請先刪除不需要的附件後再重新選擇檔案。",
+            "Attachment limit reached (6 maximum). Delete an existing attachment before uploading more.",
+          ),
+        );
       setNotice(
-        failed.length
-          ? t(
-              "以下檔案未上傳，請確認格式、大小後重試。",
-              "Check format and size, then retry these files. ",
-            ) + failed.join(", ")
+        messages.length
+          ? messages.join(" ")
           : t("已儲存至草稿。", "Saved to draft."),
       );
-    } catch {
+    } catch (err) {
+      if (isNextRedirect(err)) throw err;
       setNotice(
         t(
-          "無法儲存，請重新選擇檔案再試。",
-          "Could not save. Select files to retry.",
+          "無法儲存草稿，請確認網路或重新整理頁面後再重新選擇檔案。",
+          "Could not save the draft. Check your connection or refresh the page, then select your files to retry.",
         ),
       );
     } finally {
@@ -652,6 +706,15 @@ export function Wizard({
   );
 }
 import type { Field } from "./fields";
+function isNextRedirect(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "digest" in err &&
+    typeof (err as { digest?: unknown }).digest === "string" &&
+    (err as { digest: string }).digest.startsWith("NEXT_REDIRECT")
+  );
+}
 function formatAnswer(f: Field, v: string | undefined, l: Lang) {
   if (f.input === "checkbox")
     return v === "1" ? tr(["是", "Yes"], l) : tr(["否", "No"], l);

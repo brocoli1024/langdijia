@@ -1,6 +1,30 @@
 import { it, expect } from "vitest";
 import sharp from "sharp";
 import { storage } from "../../src/server/adoption/attachments";
+it.each(["", "application/octet-stream", "image/x-png", "image/png"])(
+  "validates PNG contents when the browser reports %s",
+  async (type) => {
+    const source = sharp({
+      create: { width: 64, height: 64, channels: 3, background: "white" },
+    });
+    const png = await source.clone().png().toBuffer();
+    const file = (bytes: Buffer) =>
+      new File([new Uint8Array(bytes)], "Pic_1.png", { type });
+    const saved = await storage.save(file(png));
+    try {
+      const meta = await sharp(await storage.read(saved.storageKey)).metadata();
+      expect(meta.format).toBe("webp");
+      await expect(
+        storage.save(file(await source.jpeg().toBuffer())),
+      ).rejects.toThrow();
+      await expect(
+        storage.save(file(Buffer.from("not a PNG"))),
+      ).rejects.toThrow();
+    } finally {
+      await storage.remove(saved.storageKey);
+    }
+  },
+);
 it("rejects non-images, mismatched MIME and oversize uploads", async () => {
   await expect(
     storage.save(new File(["invalid"], "x.jpg", { type: "image/jpeg" })),
