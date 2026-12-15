@@ -5,6 +5,7 @@ import { pageTitle } from "@/server/pageTitle";
 import { followupLabels } from "@/features/followups/labels";
 import { shelterLabels } from "@/features/shelter/labels";
 import { label } from "@/features/adoption/labels";
+import { OPEN_APPLICATION_STATUSES } from "@/lib/adoption/state";
 import { ShelterBowls } from "@/components/ShelterBowls";
 import { staff } from "@/server/staff";
 import { db } from "@/server/db";
@@ -49,7 +50,7 @@ export default async function Shelter({
   if (accessibleShelters.length > 1) {
     const countRows = await db.adoptionApplication.findMany({
       where: {
-        status: { not: "DRAFT" },
+        status: { in: [...OPEN_APPLICATION_STATUSES] },
         pet: {
           shelterId: { in: accessibleShelters.map((s) => s.id) },
         },
@@ -130,8 +131,8 @@ export default async function Shelter({
                   <option key={s.id} value={s.id}>
                     {localize(s.name)} (
                     {locale === "en"
-                      ? `${count} ${count === 1 ? "application" : "applications"}`
-                      : `${count} 筆申請`}
+                      ? `${count} open ${count === 1 ? "case" : "cases"}`
+                      : `${count} 筆未結案`}
                     )
                   </option>
                 );

@@ -12,6 +12,7 @@ import {
   transitions,
   canReview,
 } from "@/lib/adoption/state";
+import { applicationAdvice } from "@/lib/adoption/scoring";
 import { label } from "@/features/adoption/labels";
 import {
   transitionApplication,
@@ -36,6 +37,7 @@ export default async function Review({
   const t = (z: string, e: string) => (lang === "en" ? e : z);
   const data = open<{ answers?: Answers; supplement?: string }>(a.answers);
   const flags = JSON.parse(a.flags) as { hard?: string[]; soft?: string[] };
+  const advice = applicationAdvice(a.suitabilityScore, flags.hard ?? []);
   return (
     <div className="flow-wrap">
       <Link href="/shelter/applications">
@@ -55,9 +57,9 @@ export default async function Review({
           )}
         </p>
         <p>
-          {a.suitabilityScore >= 80
+          {advice === "approve"
             ? t("規則建議：可考慮核准", "Rule guidance · consider approval")
-            : a.suitabilityScore >= 60
+            : advice === "visit"
               ? t(
                   "規則建議：補件或視訊家訪",
                   "Rule guidance · request information or a video visit",

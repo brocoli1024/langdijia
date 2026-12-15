@@ -56,7 +56,9 @@ export function Wizard({
   const stopping = useRef(false);
   const [uploaded, setUploaded] = useState(attachments);
   const picker = useRef<HTMLInputElement>(null);
+  const uploadBtn = useRef<HTMLButtonElement>(null);
   const kind = useRef<HTMLSelectElement>(null);
+  const hasHomePhoto = uploaded.some((a) => a.kind === "HOME_PHOTO");
   const [draft, setDraft] = useState<"idle" | "pending" | "saved" | "failed">(
     "idle",
   );
@@ -185,6 +187,24 @@ export function Wizard({
         }
       }
     }
+    if (
+      petId &&
+      (step === 4 || step === groups.length - 1) &&
+      !hasHomePhoto
+    ) {
+      if (step !== 4) setStep(4);
+      setNotice(
+        t(
+          "請先成功上傳至少一張住家照片（房東同意書不計入），才能繼續或送出申請。",
+          "Upload at least one home photo (landlord consent does not count) before continuing or submitting.",
+        ),
+      );
+      requestAnimationFrame(() => {
+        uploadBtn.current?.focus();
+        uploadBtn.current?.scrollIntoView({ block: "center" });
+      });
+      return;
+    }
     if (step < groups.length - 1) {
       setStep(step + 1);
       setDirty(true);
@@ -197,8 +217,8 @@ export function Wizard({
         if (!(await save(true))) {
           setNotice(
             t(
-              "暫時無法送件，請確認毛孩狀態。",
-              "Unable to submit. Check the pet’s availability.",
+              "暫時無法送件，請確認毛孩狀態及已上傳至少一張住家照片。",
+              "Unable to submit. Check the pet’s availability and that at least one home photo is uploaded.",
             ),
           );
           return;
@@ -556,8 +576,8 @@ export function Wizard({
           <fieldset>
             <legend>
               {t(
-                "環境照片與房東同意書（選填）",
-                "Home photos and landlord permission (optional)",
+                "環境照片（至少 1 張必填）與房東同意書（選填）",
+                "Home photos (at least 1 required) and landlord consent (optional)",
               )}
             </legend>
             <select aria-label={t("附件種類", "Attachment type")} ref={kind}>
@@ -585,6 +605,7 @@ export function Wizard({
               }}
             />
             <button
+              ref={uploadBtn}
               type="button"
               disabled={busy || uploaded.length >= 6}
               onClick={() => picker.current?.click()}

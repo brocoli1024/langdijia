@@ -67,8 +67,28 @@ export async function saveApplication(
       draft.status !== "DRAFT"
     )
       return null;
-    const score = submit ? scoreApplication(evidence(answers), pet) : null;
     const now = new Date();
+    const locked = await tx.adoptionApplication.updateMany({
+      where: { id, userId: user.id, status: "DRAFT" },
+      data: { updatedAt: now },
+    });
+    if (!locked.count) return null;
+    if (submit) {
+      const homePhotos = await tx.applicationAttachment.count({
+        where: {
+          applicationId: id,
+          kind: "HOME_PHOTO",
+          application: {
+            id,
+            userId: user.id,
+            petId,
+            status: "DRAFT",
+          },
+        },
+      });
+      if (homePhotos < 1) return null;
+    }
+    const score = submit ? scoreApplication(evidence(answers), pet) : null;
     const saved = await tx.adoptionApplication.updateMany({
       where: { id, userId: user.id, status: "DRAFT" },
       data: {
@@ -116,7 +136,12 @@ export async function saveApplication(
   });
   if (!alerts) return false;
   await Promise.all(alerts.map((n) => mail.deliver(n.id)));
-  if (submit) revalidatePath("/me/applications");
+  if (submit) {
+    revalidatePath("/me/applications");
+    revalidatePath("/shelter");
+    revalidatePath("/shelter/applications");
+    revalidatePath("/admin");
+  }
   return true;
 }
 export async function transitionApplication(data: FormData) {
@@ -243,8 +268,10 @@ export async function transitionApplication(data: FormData) {
   });
   await Promise.all(result.map((n) => mail.deliver(n.id)));
   revalidatePath("/me/applications");
+  revalidatePath("/shelter");
   revalidatePath("/shelter/applications");
   revalidatePath("/shelter/applications/" + id);
+  revalidatePath("/admin");
   revalidatePath("/rehome");
   revalidatePath("/rehome/applications/" + id);
 }
@@ -284,6 +311,7 @@ export async function confirmHandoff(fd: FormData) {
       if (a.userId) await startFollowups(tx, id, handoff.createdAt);
     }
   });
+  revalidatePath("/shelter");
   revalidatePath("/shelter/applications/" + id);
   revalidatePath("/rehome");
   revalidatePath("/rehome/applications/" + id);
@@ -363,13 +391,26 @@ export async function changeAttachment(id: string, fd: FormData | null) {
   const u = await requireUser();
   if (!ident.safeParse(id).success) return false;
   const where = { id, application: { userId: u.id, status: "DRAFT" } };
-  if (!(await db.applicationAttachment.count({ where }))) return false;
+  const target = await db.applicationAttachment.findFirst({
+    where,
+    select: { applicationId: true },
+  });
+  if (!target) return false;
   const file = fd?.get("file");
   if (fd !== null && !(file instanceof File)) return false;
   const saved = file instanceof File ? await storage.save(file) : null;
   let job: string;
   try {
     job = await db.$transaction(async (tx) => {
+      const locked = await tx.adoptionApplication.updateMany({
+        where: {
+          id: target.applicationId,
+          userId: u.id,
+          status: "DRAFT",
+        },
+        data: { updatedAt: new Date() },
+      });
+      if (!locked.count) throw new Error("Draft unavailable");
       const old = await tx.applicationAttachment.findFirstOrThrow({ where });
       if (saved)
         await tx.applicationAttachment.update({ where: { id }, data: saved });

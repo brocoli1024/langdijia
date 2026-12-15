@@ -15,6 +15,8 @@ const labels: Record<string, Pair> = {
   commitments: ["福祉承諾", "Care commitments"],
   history: ["過往棄養", "Previous abandonment"],
   allergy: ["重度過敏", "Severe allergy"],
+  future: ["未來照顧計畫過於簡略", "Care continuity plan lacks detail"],
+  schedule: ["在家與獨處時數矛盾", "Contradictory home and alone hours"],
   alone: ["長時間獨處", "Long hours alone"],
   safety: ["居家安全", "Home safety"],
   children: [

@@ -32,6 +32,10 @@ export default async function Apply({
     row?.status === "DRAFT"
       ? open<{ answers?: Answers; step?: number }>(row.answers)
       : {};
+  const draftAttachments = row?.status === "DRAFT" ? row.attachments : [];
+  const hasHomePhoto = draftAttachments.some((a) => a.kind === "HOME_PHOTO");
+  const startStep =
+    (data.step ?? 0) > 4 && !hasHomePhoto ? 4 : (data.step ?? 0);
   const lang = await formLocale();
   const en = lang === "en";
   return (
@@ -58,8 +62,8 @@ export default async function Apply({
           {row && row.status !== "DRAFT" && (
             <p>
               {en
-                ? "This is a new application. Your earlier record stays in My applications. Attach files again if needed."
-                : "這是新的申請，前次紀錄會保留在「我的領養申請」。如需附件，請重新上傳。"}
+                ? "This is a new application. Your earlier record stays in My applications. You still need to upload at least one home photo again."
+                : "這是新的申請，前次紀錄會保留在「我的領養申請」。仍須重新上傳至少一張住家照片。"}
             </p>
           )}
           <Wizard
@@ -73,8 +77,8 @@ export default async function Apply({
               ...(await basicFor(u.id)),
               ...data.answers,
             }}
-            attachments={row?.status === "DRAFT" ? row.attachments : []}
-            start={data.step ?? 0}
+            attachments={draftAttachments}
+            start={startStep}
           />
         </>
       ) : (

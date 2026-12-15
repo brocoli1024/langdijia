@@ -221,8 +221,66 @@ export const applicationGroups: Group[] = [
   ),
 ];
 export type Answers = Record<string, string>;
+const VAGUE_CONTINUITY = new Set([
+  "無",
+  "沒有",
+  "沒規劃",
+  "無規劃",
+  "暫無",
+  "不知道",
+  "不清楚",
+  "再說",
+  "再看看",
+  "隨便",
+  "都好",
+  "都可以",
+  "未定",
+  "略",
+  "測試",
+  "會照顧",
+  "好好照顧",
+  "會好好照顧",
+  "ok",
+  "okay",
+  "yes",
+  "no",
+  "none",
+  "na",
+  "tbd",
+  "idk",
+  "test",
+  "testing",
+  "good",
+  "fine",
+  "nothing",
+  "noplan",
+  "asdf",
+  "qwerty",
+]);
+export function isMeaningfulContinuity(value: string | undefined): boolean {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) return false;
+  const lettersOnly = trimmed.replace(/[^\p{L}]/gu, "");
+  if (!lettersOnly) return false;
+  const normalized = lettersOnly.toLowerCase();
+  if (VAGUE_CONTINUITY.has(normalized)) return false;
+  if (/(.)\1{3,}/u.test(normalized)) return false;
+  if (/^(.{1,6})\1+$/u.test(normalized)) return false;
+  const uniqueChars = new Set(normalized).size;
+  const hasCjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(
+    normalized,
+  );
+  if (hasCjk) return normalized.length >= 8 && uniqueChars >= 5;
+  const words = trimmed
+    .toLowerCase()
+    .split(/[^a-z]+/i)
+    .filter((w) => w.length >= 2);
+  const uniqueWords = new Set(words).size;
+  return normalized.length >= 10 && uniqueChars >= 6 && uniqueWords >= 2;
+}
 export function evidence(a: Answers) {
   const on = (k: string) => a[k] === "1";
+  const reserve = Number(a.reserve);
   return {
     adult: on("adult"),
     rental: on("rental"),
@@ -239,8 +297,8 @@ export function evidence(a: Answers) {
     commitments: agreements.filter((_, i) => on("pledge" + i)).length,
     years: Number(a.years),
 
-    continuity: !!a.future?.trim(),
+    continuity: isMeaningfulContinuity(a.future),
     budget: Number(a.budget) > 0,
-    reserve: Number(a.reserve) > 0,
+    reserve: Number.isFinite(reserve) ? reserve : 0,
   };
 }

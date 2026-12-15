@@ -9,13 +9,7 @@ import Link from "next/link";
 import { admin } from "@/server/staff";
 import { db } from "@/server/db";
 import { configure } from "./actions";
-
-const PENDING_CASE_STATUSES = [
-  "SUBMITTED",
-  "IN_REVIEW",
-  "HOME_VISIT",
-  "NEED_INFO",
-];
+import { OPEN_APPLICATION_STATUSES } from "@/lib/adoption/state";
 
 export default async function Admin({
   searchParams,
@@ -48,7 +42,7 @@ export default async function Admin({
     }),
     db.adoptionApplication.findMany({
       where: {
-        status: { in: PENDING_CASE_STATUSES },
+        status: { in: [...OPEN_APPLICATION_STATUSES] },
         pet: {
           listing: { is: null },
           shelter: {

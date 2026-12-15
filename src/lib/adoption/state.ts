@@ -1,3 +1,12 @@
+export const OPEN_APPLICATION_STATUSES = [
+  "SUBMITTED",
+  "IN_REVIEW",
+  "NEED_INFO",
+  "HOME_VISIT",
+] as const;
+export function isOpenApplicationStatus(status: string): boolean {
+  return (OPEN_APPLICATION_STATUSES as readonly string[]).includes(status);
+}
 export const transitions: Record<string, readonly string[]> = {
   DRAFT: ["SUBMITTED", "WITHDRAWN"],
   SUBMITTED: ["IN_REVIEW", "WITHDRAWN"],

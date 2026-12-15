@@ -79,7 +79,37 @@ test("applicant resumes a draft and supplies information before staff approval",
           );
       }
       if (i === 4) {
+        const nextBtn = page.getByRole("button", {
+          name: "下一步",
+          exact: true,
+        });
+        await nextBtn.click();
+        await expect(page.getByRole("status")).toContainText(
+          "請先成功上傳至少一張住家照片",
+        );
+        await expect(page.getByText("步驟 5 / 9")).toBeVisible();
+        await page
+          .getByRole("button", { name: "儲存草稿", exact: true })
+          .click();
+        await expect(page.getByRole("status")).toHaveText("草稿已儲存");
+
+        const kindSelect = page.getByLabel("附件種類");
         const picker = page.locator("input[type=file][multiple]");
+        await kindSelect.selectOption("LANDLORD_CONSENT");
+        await picker.setInputFiles("public/videos/stories/ball.webp");
+        await expect(page.getByText("已上傳 1/6")).toBeVisible({
+          timeout: 30000,
+        });
+        await nextBtn.click();
+        await expect(page.getByRole("status")).toContainText(
+          "請先成功上傳至少一張住家照片",
+        );
+        await expect(page.getByText("步驟 5 / 9")).toBeVisible();
+        page.once("dialog", (dialog) => dialog.accept());
+        await page.getByRole("button", { name: "刪除附件 1" }).click();
+        await expect(page.getByText("已上傳 0/6")).toBeVisible();
+
+        await kindSelect.selectOption("HOME_PHOTO");
         await picker.setInputFiles([
           "public/videos/stories/ball.webp",
           "public/videos/stories/home.webp",
@@ -105,6 +135,18 @@ test("applicant resumes a draft and supplies information before staff approval",
         await page.getByRole("button", { name: "刪除附件 1" }).click();
         await expect(page.getByText("已上傳 1/6")).toBeVisible();
         expect((await page.request.get(url!)).status()).toBe(404);
+        page.once("dialog", (dialog) => dialog.accept());
+        await page.getByRole("button", { name: "刪除附件 1" }).click();
+        await expect(page.getByText("已上傳 0/6")).toBeVisible();
+        await nextBtn.click();
+        await expect(page.getByRole("status")).toContainText(
+          "請先成功上傳至少一張住家照片",
+        );
+        await expect(page.getByText("步驟 5 / 9")).toBeVisible();
+        await picker.setInputFiles("public/videos/stories/home.webp");
+        await expect(page.getByText("已上傳 1/6")).toBeVisible({
+          timeout: 30000,
+        });
       }
       if (i === 8) {
         const signature = page.locator("[name=signature]");

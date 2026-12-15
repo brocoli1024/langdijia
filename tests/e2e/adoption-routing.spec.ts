@@ -30,8 +30,11 @@ test("two different shelters and PNG reproduction", async ({
       for (const f of g.fields) {
         const c = page.locator("[name=" + f.key + "]");
         if (f.values) await c.selectOption(f.values.length > 1 ? "1" : "0");
-        else if (f.input === "checkbox") await c.check();
-        else
+        else if (f.input === "checkbox") {
+          if (id === "007" && (f.key === "pledge5" || f.key === "pledge6"))
+            continue;
+          await c.check();
+        } else
           await c.fill(
             f.key === "email"
               ? "test@example.org"
@@ -41,7 +44,9 @@ test("two different shelters and PNG reproduction", async ({
                   ? "4"
                   : f.key === "name" || f.key === "signature"
                     ? "Demo Applicant"
-                    : "Demo care plan",
+                    : id === "007" && f.key === "future"
+                      ? "12345"
+                      : "Demo care plan",
           );
       }
       if (i === 4) {
@@ -169,6 +174,9 @@ test("two different shelters and PNG reproduction", async ({
   const picker = manager.locator("#activeShelter");
   await expect(picker).toHaveValue("shelter-1");
   await expect(picker.locator("option")).toHaveCount(2);
+  await expect(picker.locator('option[value="shelter-2"]')).toContainText(
+    "1 筆未結案",
+  );
   await picker.selectOption("shelter-2");
   await manager.getByRole("button", { name: "切換收容所" }).click();
   await expect(
@@ -179,6 +187,29 @@ test("two different shelters and PNG reproduction", async ({
   await expect(
     manager.locator("article").filter({ hasText: "布丁寶" }),
   ).toHaveCount(0);
+  await manager.getByRole("link", { name: "小墨", exact: true }).first().click();
+  await expect(manager.locator(".flow-warning")).toContainText([
+    "福祉承諾",
+    "未來照顧計畫過於簡略",
+  ]);
+  await expect(manager.locator("main")).not.toContainText("規則建議：可考慮核准");
+  await page.goto("/me/applications");
+  const inkCard = page
+    .locator("article")
+    .filter({ hasText: "小墨" })
+    .first();
+  await inkCard.locator("summary").click();
+  await inkCard.getByText("確認撤回").click();
+  await expect(inkCard).toContainText("已撤回");
+  await manager.goto("/shelter");
+  await expect(
+    manager.locator('#activeShelter option[value="shelter-2"]'),
+  ).toContainText("0 筆未結案");
+  await expect(
+    manager
+      .locator('a[href^="/shelter/applications/"]')
+      .filter({ hasText: "小墨" }),
+  ).toContainText("已撤回");
   await access("revoke");
   await manager.goto("/shelter");
   await expect(picker).toHaveCount(0);
