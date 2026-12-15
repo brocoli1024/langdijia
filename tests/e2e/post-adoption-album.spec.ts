@@ -70,11 +70,17 @@ test("photo reminder, three shelter photos, human approval and immediate withdra
     await chosen.getByRole("button", { name: "同意並申請公開" }).click();
     await expect(chosen).toContainText("等待公開審核");
     await shelter.reload();
-    const pending = shelter
+    const reviewedPhoto = shelter
       .locator("#shelter-albums figure")
       .filter({ hasText: mark + "0" });
-    await pending.locator("[name=reviewed]").check();
-    await pending.getByRole("button", { name: "核准公開" }).click();
+    const confirmation = reviewedPhoto.locator("[name=reviewed]");
+    await confirmation.check();
+    await expect(confirmation).toBeChecked();
+    await reviewedPhoto.getByRole("button", { name: "核准公開" }).click();
+    // The visitor loads a server-rendered snapshot in a separate context.
+    // Wait for this photo's review to commit before requesting that snapshot.
+    await expect(reviewedPhoto).toContainText("已公開");
+    expect((await visitor.request.get(imageUrl!)).status()).toBe(200);
     for (const path of ["/stories", "/pets/e2e-album-pet"]) {
       await visitor.goto(path);
       await expect(
