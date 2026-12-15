@@ -17,6 +17,7 @@ model RecoveryCode {
 }
 
 model User {
+  grants ShelterGrant[]
   recoveryCodes RecoveryCode[]
   supplyPledges SupplyPledge[]
   basic MemberBasic?
@@ -57,7 +58,17 @@ model User {
   notifications         Notification[]
 }
 
+model ShelterGrant {
+  userId String
+  shelterId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shelter Shelter @relation(fields: [shelterId], references: [id], onDelete: Cascade)
+  @@id([userId, shelterId])
+  @@index([shelterId])
+}
+
 model Shelter {
+  grants ShelterGrant[]
   supplyNeeds SupplyNeed[]
   id           String               @id @default(cuid())
   name         String

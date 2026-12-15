@@ -146,6 +146,48 @@ test("two different shelters and PNG reproduction", async ({
     assigned.getByRole("link", { name: "布丁寶", exact: true }),
   ).toHaveCount(0);
   await newStaff.close();
+  const access = async (mode: string) => {
+    await admin.locator('#staff select[name="id"]').selectOption("demo-staff");
+    await admin
+      .locator('#staff select[name="shelterId"]')
+      .selectOption("shelter-2");
+    await admin.locator('#staff select[name="access"]').selectOption(mode);
+    await Promise.all([
+      admin.waitForResponse(
+        (r) =>
+          r.url().includes("/admin") &&
+          r.request().method() === "POST" &&
+          r.ok(),
+      ),
+      admin.locator("#staff form button").click(),
+    ]);
+  };
+  await access("grant");
+  const multi = await browser.newContext({ baseURL });
+  const manager = await multi.newPage();
+  await login(manager, "staff");
+  const picker = manager.locator("#activeShelter");
+  await expect(picker).toHaveValue("shelter-1");
+  await expect(picker.locator("option")).toHaveCount(2);
+  await picker.selectOption("shelter-2");
+  await manager.getByRole("button", { name: "切換收容所" }).click();
+  await expect(
+    manager.locator("section.pm-panel > p strong").first(),
+  ).toHaveText("山邊動物之家");
+  await manager.goto("/shelter/applications");
+  await expect(manager.locator("article")).toContainText(["小墨"]);
+  await expect(
+    manager.locator("article").filter({ hasText: "布丁寶" }),
+  ).toHaveCount(0);
+  await access("revoke");
+  await manager.goto("/shelter");
+  await expect(picker).toHaveCount(0);
+  await manager.goto("/shelter/applications");
+  await expect(manager.locator("article")).toContainText(["布丁寶"]);
+  await expect(
+    manager.locator("article").filter({ hasText: "小墨" }),
+  ).toHaveCount(0);
+  await multi.close();
   await adm.close();
 });
 test("current and prior cards", async ({ page }) => {

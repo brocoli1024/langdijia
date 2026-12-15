@@ -1,3 +1,4 @@
+import { managedShelters } from "@/server/session";
 import { recordLabel } from "@/server/recordLabel";
 import { ProviderSelect } from "@/features/shelter/ProviderSelect";
 import { pageTitle } from "@/server/pageTitle";
@@ -15,6 +16,7 @@ import {
 } from "@/lib/pet-search";
 import Link from "next/link";
 import { updatePet } from "./actions";
+import { switchShelter } from "./switch";
 
 const DASHBOARD_APPS_LIMIT = 30;
 
@@ -38,6 +40,29 @@ export default async function Shelter({
     where: { id: u.shelterId },
     select: { name: true },
   });
+  const accessibleShelters = await db.shelter.findMany({
+    where: managedShelters(u.id),
+    select: { id: true, name: true },
+    orderBy: { id: "asc" },
+  });
+  const appCounts = new Map<string, number>();
+  if (accessibleShelters.length > 1) {
+    const countRows = await db.adoptionApplication.findMany({
+      where: {
+        status: { not: "DRAFT" },
+        pet: {
+          shelterId: { in: accessibleShelters.map((s) => s.id) },
+        },
+      },
+      select: { pet: { select: { shelterId: true } } },
+    });
+    for (const row of countRows) {
+      appCounts.set(
+        row.pet.shelterId,
+        (appCounts.get(row.pet.shelterId) ?? 0) + 1,
+      );
+    }
+  }
   const pets = await db.pet.findMany({
     where: { shelterId: u.shelterId },
     skip: page * 10,
@@ -89,6 +114,34 @@ export default async function Shelter({
             ? "Showing only this shelter’s pets and applications."
             : "僅顯示本收容所的毛孩與領養申請。"}
         </p>
+      )}
+      {accessibleShelters.length > 1 && (
+        <form key={u.shelterId} action={switchShelter} className="pm-task">
+          <label htmlFor="activeShelter">
+            {locale === "en" ? "Active shelter" : "目前管理的收容所"}
+            <select
+              id="activeShelter"
+              name="activeShelter"
+              defaultValue={u.shelterId}
+            >
+              {accessibleShelters.map((s) => {
+                const count = appCounts.get(s.id) ?? 0;
+                return (
+                  <option key={s.id} value={s.id}>
+                    {localize(s.name)} (
+                    {locale === "en"
+                      ? `${count} ${count === 1 ? "application" : "applications"}`
+                      : `${count} 筆申請`}
+                    )
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+          <button type="submit">
+            {locale === "en" ? "Switch shelter" : "切換收容所"}
+          </button>
+        </form>
       )}
       {created && (
         <p role="status">

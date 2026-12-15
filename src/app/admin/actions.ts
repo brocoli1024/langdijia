@@ -1,4 +1,5 @@
 "use server";
+import { organizationFilter } from "@/server/session";
 import { admin } from "@/server/staff";
 import { db } from "@/server/db";
 import { z } from "zod";
@@ -34,13 +35,50 @@ export async function configure(f: FormData) {
       });
     } else if (kind === "staff") {
       const shelterId = z.string().min(1).parse(f.get("shelterId"));
-      await tx.user.updateMany({
-        where: { id, role: { not: "ADMIN" } },
-        data: { role: "SHELTER_STAFF", shelterId },
+      const target = await tx.user.findFirstOrThrow({
+        where: {
+          id,
+          role: { not: "ADMIN" },
+          email: { not: { endsWith: ".invalid" } },
+        },
+        select: { role: true, shelterId: true },
       });
+      await tx.shelter.findFirstOrThrow({
+        where: { id: shelterId, ...organizationFilter },
+        select: { id: true },
+      });
+      const key = { userId: id, shelterId };
+      if (f.get("access") === "revoke") {
+        await tx.shelterGrant.deleteMany({ where: key });
+      } else if (target.role === "SHELTER_STAFF" && target.shelterId) {
+        if (target.shelterId !== shelterId)
+          await tx.shelterGrant.upsert({
+            where: { userId_shelterId: key },
+            create: key,
+            update: {},
+          });
+      } else {
+        await tx.user.update({
+          where: { id },
+          data: { role: "SHELTER_STAFF", shelterId },
+        });
+      }
     }
     await tx.auditLog.create({
-      data: { actorId: u.id, entity: kind, entityId: id, action: "CONFIGURE" },
+      data: {
+        actorId: u.id,
+        entity: kind,
+        entityId: id,
+        action: "CONFIGURE",
+        ...(kind === "staff"
+          ? {
+              meta: JSON.stringify({
+                shelterId: f.get("shelterId"),
+                access: f.get("access") === "revoke" ? "revoke" : "grant",
+              }),
+            }
+          : {}),
+      },
     });
   });
   revalidatePath("/admin");

@@ -1,3 +1,4 @@
+import { organizationFilter } from "@/server/session";
 import { accountName } from "@/lib/display";
 import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
@@ -32,7 +33,11 @@ export default async function Admin({
     db.task.findMany(),
     db.quizQuestion.findMany(),
     db.auditLog.findMany({ take: 40, orderBy: { createdAt: "desc" } }),
-    db.shelter.findMany(),
+    db.shelter.findMany({
+      where: {
+        ...organizationFilter,
+      },
+    }),
     db.user.findMany({
       where: {
         role: { not: "ADMIN" },
@@ -46,7 +51,10 @@ export default async function Admin({
         status: { in: PENDING_CASE_STATUSES },
         pet: {
           listing: { is: null },
-          shelter: { staff: { none: { role: "SHELTER_STAFF" } } },
+          shelter: {
+            staff: { none: { role: "SHELTER_STAFF" } },
+            grants: { none: { user: { role: "SHELTER_STAFF" } } },
+          },
         },
       },
       select: { pet: { select: { shelterId: true } } },
@@ -181,9 +189,7 @@ export default async function Admin({
           <label>
             {m.user}
             <select name="id" required defaultValue="">
-              <option value="">
-                {en ? "Select a user" : "請選擇使用者"}
-              </option>
+              <option value="">{en ? "Select a user" : "請選擇使用者"}</option>
               {users.map((v) => (
                 <option key={v.id} value={v.id}>
                   {accountName(v.id, v.name, en)}
@@ -205,7 +211,22 @@ export default async function Admin({
               ))}
             </select>
           </label>
-          <button>{m.assign}</button>
+          <label>
+            {en ? "Access" : "管理權限"}
+            <select name="access">
+              <option value="grant">
+                {en
+                  ? "Add shelter, keep existing access"
+                  : "新增管理權限，保留原有收容所"}
+              </option>
+              <option value="revoke">
+                {en
+                  ? "Remove additional shelter only"
+                  : "移除額外授權（保留主收容所）"}
+              </option>
+            </select>
+          </label>
+          <button>{en ? "Apply" : "套用權限"}</button>
         </form>
       </section>
 
