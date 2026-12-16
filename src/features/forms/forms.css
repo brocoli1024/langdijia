@@ -113,3 +113,128 @@
   font-weight: 500;
   color: #505d51;
 }
+.flow-panel details.flow-match-summary {
+  padding: 0;
+  margin: 0.9rem 0 1rem;
+  background: #f6f4ea;
+  border-color: #c9d2be;
+}
+.flow-match-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  min-height: 44px;
+  padding: 0.55rem 0.9rem;
+  font-weight: 650;
+  list-style: none;
+}
+.flow-match-toggle::-webkit-details-marker {
+  display: none;
+}
+.flow-match-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.flow-match-title::before {
+  content: "▸";
+  font-size: 0.85em;
+  color: #505d51;
+  transition: transform 0.15s ease;
+}
+.flow-match-summary[open] .flow-match-title::before {
+  transform: rotate(90deg);
+}
+.flow-match-status {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #295b47;
+  background: #dce8d3;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+}
+.flow-match-body {
+  padding: 0.75rem 0.9rem 0.9rem;
+  border-top: 1px solid #d9dccb;
+  display: grid;
+  gap: 0.65rem;
+}
+.flow-match-detail,
+.flow-match-hint {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: #4b594e;
+}
+.flow-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  min-height: 44px;
+  padding: 0.35rem 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.flow-check-row input[type="checkbox"] {
+  margin: 0.2rem 0 0;
+  flex-shrink: 0;
+}
+.flow-panel fieldset.flow-skill-group {
+  margin: 1.25rem 0 0.5rem;
+  padding: 1rem;
+  background: #fbf9f1;
+}
+.flow-skill-group legend {
+  font-weight: 750;
+  padding: 0 0.35rem;
+  color: #243e33;
+}
+.flow-skill-hint {
+  margin: 0 0 0.8rem;
+  font-size: 0.92rem;
+  color: #505d51;
+}
+.flow-skill-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 0.65rem;
+}
+.flow-skill-option {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid #c9d2be;
+  border-radius: 10px;
+  background: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+.flow-skill-option:hover {
+  border-color: #295b47;
+  background: #f3f7ef;
+}
+.flow-skill-option:has(input:checked) {
+  border-color: #295b47;
+  background: #e7f0e2;
+}
+.flow-skill-option:has(input:focus-visible) {
+  outline: 3px solid var(--accent, #a84521);
+  outline-offset: 2px;
+}
+.flow-skill-option input[type="checkbox"] {
+  margin: 0;
+  flex-shrink: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flow-match-title::before,
+  .flow-skill-option {
+    transition: none;
+  }
+}

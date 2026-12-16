@@ -284,7 +284,7 @@
   background: #93401f;
 }
 .gesture-label[data-action="SUPERLIKE"] {
-  background: #574184;
+  background: #8a5a00;
 }
 
 .deck-layout .session-note,
@@ -336,4 +336,96 @@
 .deck-portrait img[src^="/pets/portraits/"] {
   object-fit: cover;
   object-position: 50% 38%;
+}
+
+.superlike-hint {
+  color: #6b4700;
+  background: #fdf6dc;
+  border: 1px solid #e6cb7a;
+  border-radius: 10px;
+  padding: 6px 12px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  margin: 0 0 0.75rem;
+}
+
+.swipe-controls button[data-action="SUPERLIKE"] {
+  background: #f6e199;
+  border-color: #b78114;
+  color: #4a3100;
+}
+
+.swipe-controls button[data-action="SUPERLIKE"]:hover:not(:disabled) {
+  background: #efd06b;
+  border-color: #8f620a;
+}
+
+.swipe-controls button[data-action="SUPERLIKE"] b {
+  color: #9e6800;
+}
+
+.deck-last[data-action="SUPERLIKE"] {
+  background: #fdf6dc;
+  border: 1px solid #d4a638;
+  border-left: 4px solid #b78114;
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+
+.superlike-star {
+  color: #b78114;
+}
+
+.deck-last-note {
+  display: block;
+  margin-top: 2px;
+  margin-bottom: 6px;
+  color: #6b4700;
+  font-size: 0.85rem;
+}
+
+.likes-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 18px;
+}
+
+.likes-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 650;
+  font-size: 0.92rem;
+}
+
+.likes-tab:hover {
+  border-color: #b78114;
+  background: #fdf6dc;
+}
+
+.likes-tab.active {
+  background: #f6e199;
+  border-color: #b78114;
+  color: #4a3100;
+}
+
+.superlike-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #f6e199;
+  border: 1px solid #d4a638;
+  color: #4a3100;
+  font-size: 0.78rem;
+  font-weight: 700;
 }

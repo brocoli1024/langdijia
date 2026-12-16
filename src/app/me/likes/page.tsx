@@ -12,48 +12,77 @@ import "@/features/swipe/discovery.css";
 export default async function Likes({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; filter?: string }>;
 }) {
   const localize = await recordLabel();
+  const params = await searchParams;
   const user = await currentUser(),
+    superOnly = params.filter === "super",
     page = Math.max(
       1,
-      Math.min(10000, Number.parseInt((await searchParams).page ?? "1") || 1),
+      Math.min(10000, Number.parseInt(params.page ?? "1") || 1),
     );
-  const t = swipeText((await cookies()).get("NEXT_LOCALE")?.value === "en");
   const jar = await cookies();
   const english = jar.get("NEXT_LOCALE")?.value === "en";
+  const t = swipeText(english);
   const anonId = jar.get("paw_anon")?.value;
-  const recent =
-    user || anonId
-      ? await db.swipeEvent.groupBy({
-          by: ["petId"],
-          where: {
-            ...(user ? { userId: user.id } : { anonId, userId: null }),
-            undo: null,
-            action: { in: ["LIKE", "SUPERLIKE"] },
-          },
-          _max: { createdAt: true },
-          orderBy: [{ _max: { createdAt: "desc" } }, { petId: "asc" }],
-          skip: (page - 1) * 18,
-          take: 19,
-        })
-      : [];
+  const who = user
+    ? { userId: user.id }
+    : anonId
+      ? { anonId, userId: null }
+      : null;
+  const recent = who
+    ? await db.swipeEvent.groupBy({
+        by: ["petId"],
+        where: {
+          ...who,
+          undo: null,
+          action: superOnly ? "SUPERLIKE" : { in: ["LIKE", "SUPERLIKE"] },
+        },
+        _max: { createdAt: true },
+        orderBy: [{ _max: { createdAt: "desc" } }, { petId: "asc" }],
+        skip: (page - 1) * 18,
+        take: 19,
+      })
+    : [];
   const ids = recent.map((row) => row.petId);
-  const pets = await db.pet.findMany({ where: { id: { in: ids } } });
-  const saved =
-    user || anonId
-      ? await db.favorite.findMany({
+  const [pets, saved, superRows] = await Promise.all([
+    ids.length ? db.pet.findMany({ where: { id: { in: ids } } }) : [],
+    who && ids.length
+      ? db.favorite.findMany({
           where: {
-            ...(user ? { userId: user.id } : { anonId, userId: null }),
+            ...who,
             petId: { in: ids },
           },
           select: { petId: true },
         })
-      : [];
+      : [],
+    who && ids.length && !superOnly
+      ? db.swipeEvent.findMany({
+          where: {
+            ...who,
+            undo: null,
+            action: "SUPERLIKE",
+            petId: { in: ids },
+          },
+          distinct: ["petId"],
+          select: { petId: true },
+        })
+      : [],
+  ]);
+  const superIds = new Set(
+    superOnly ? ids : superRows.map((row) => row.petId),
+  );
   const rows = ids.flatMap((id) =>
     pets.filter((pet) => pet.id === id).map((pet) => ({ pet })),
   );
+  const pageHref = (nextPage: number) => {
+    const sp = new URLSearchParams();
+    if (superOnly) sp.set("filter", "super");
+    if (nextPage > 1) sp.set("page", String(nextPage));
+    const qs = sp.toString();
+    return qs ? `/me/likes?${qs}` : "/me/likes";
+  };
   return (
     <section className="discovery-shell">
       <h1>{t.history}</h1>
@@ -66,6 +95,25 @@ export default async function Likes({
           ? "Likes and super likes appear here, newest first."
           : "喜歡和超級喜歡的毛孩會自動出現在這裡，最近喜歡的排在前面。"}
       </p>
+      <nav
+        className="likes-filter"
+        aria-label={english ? "Filter liked pets" : "篩選喜歡紀錄"}
+      >
+        <Link
+          href="/me/likes"
+          className={!superOnly ? "likes-tab active" : "likes-tab"}
+          aria-current={!superOnly ? "page" : undefined}
+        >
+          {t.allLikes}
+        </Link>
+        <Link
+          href="/me/likes?filter=super"
+          className={superOnly ? "likes-tab active" : "likes-tab"}
+          aria-current={superOnly ? "page" : undefined}
+        >
+          <span aria-hidden="true">★</span> {t.superOnly}
+        </Link>
+      </nav>
       {!user && (
         <p>
           {english
@@ -80,6 +128,11 @@ export default async function Likes({
         <div className="fav-list">
           {rows.slice(0, 18).map(({ pet }) => (
             <article key={pet.id}>
+              {superIds.has(pet.id) && (
+                <span className="superlike-badge">
+                  <span aria-hidden="true">★</span> {t.superBadge}
+                </span>
+              )}
               <Link href={"/pets/" + pet.id}>
                 <Image
                   src={petPhotos(pet.photoUrls)[0]}
@@ -102,15 +155,19 @@ export default async function Likes({
         </div>
       ) : (
         <p>
-          {english ? "No likes yet." : "還沒有喜歡的毛孩。"}{" "}
+          {superOnly
+            ? t.emptySuper
+            : english
+              ? "No likes yet."
+              : "還沒有喜歡的毛孩。"}{" "}
           <Link className="secondary" href="/discover">
             {t.discover}
           </Link>
         </p>
       )}
       <nav className="pet-actions">
-        {page > 1 && <Link href={"?page=" + (page - 1)}>{t.back}</Link>}
-        {rows.length > 18 && <Link href={"?page=" + (page + 1)}>{t.more}</Link>}
+        {page > 1 && <Link href={pageHref(page - 1)}>{t.back}</Link>}
+        {rows.length > 18 && <Link href={pageHref(page + 1)}>{t.more}</Link>}
       </nav>
     </section>
   );

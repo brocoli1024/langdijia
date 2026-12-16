@@ -1,0 +1,92 @@
+.stack {
+  display: grid;
+  gap: 14px;
+}
+
+.selectDisabled {
+  background: var(--fog);
+  color: var(--quiet);
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
+.petsBox {
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  display: grid;
+  gap: 12px;
+}
+
+.legend {
+  font-weight: 700;
+  padding: 0 4px;
+  color: var(--ink);
+}
+
+.subGroup {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.subLegend {
+  font-weight: 650;
+  padding: 0;
+  color: var(--ink);
+}
+
+.choiceGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.choiceGroup .choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #a5b3a4;
+  border-radius: 9px;
+  background: var(--white);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.choiceGroup .choice:has(input:checked) {
+  border-color: var(--leaf);
+  background: var(--mint);
+}
+
+.petsBox .choiceGroup .choice input[type="radio"],
+.petsBox .choiceGroup .choice input[type="checkbox"] {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--leaf);
+  flex-shrink: 0;
+}
+
+.petsDetails {
+  display: grid;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--quiet);
+  font-weight: 400;
+  font-size: 0.875rem;
+}

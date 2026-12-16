@@ -24,7 +24,7 @@ test("member export includes every registration field and readable choices", asy
     basic: {
       phone: "0000000000",
       city: "台北市",
-      district: "測試區",
+      district: "大安區",
       people: "2",
       years: "1",
       pets: "無",

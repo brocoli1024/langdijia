@@ -1,7 +1,10 @@
-import { accountName } from "@/lib/display";
+import { randomInt } from "node:crypto";
+import { accountName, display } from "@/lib/display";
 import { checkinPath, noticeBody, noticeTitle } from "@/lib/notice-display";
+import { petPhotos } from "@/lib/pet-photos";
 import { pageTitle } from "@/server/pageTitle";
 import { db } from "@/server/db";
+import Image from "next/image";
 import Link from "next/link";
 import { requireUser } from "@/server/session";
 import { language } from "@/server/language";
@@ -388,19 +391,95 @@ function CompanionIllustration() {
   );
 }
 
+function isEligiblePetPhoto(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  const pathOnly = lower.split(/[?#]/, 1)[0] ?? "";
+  if (
+    pathOnly.startsWith("/api/pet-art/") ||
+    pathOnly.startsWith("/art/") ||
+    pathOnly.endsWith(".svg") ||
+    lower.startsWith("data:image/svg+xml")
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function resolvePetPhoto(photoUrls: string): string | null {
+  try {
+    const raw = JSON.parse(photoUrls);
+    if (!Array.isArray(raw) || raw.length === 0) return null;
+    const candidates = petPhotos(photoUrls).filter(
+      (url): url is string =>
+        typeof url === "string" && isEligiblePetPhoto(url),
+    );
+    if (candidates.length === 0) return null;
+    const uploaded = candidates.find((url) =>
+      url.trim().toLowerCase().startsWith("/api/rehoming/"),
+    );
+    if (uploaded) return uploaded;
+    const nonPortrait = candidates.find(
+      (url) => !url.trim().toLowerCase().startsWith("/pets/portraits/"),
+    );
+    return nonPortrait ?? candidates[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+interface FeaturedPet {
+  id: string;
+  name: string;
+  photo: string;
+  isDemo: boolean;
+}
+
+async function loadFeaturedPet(): Promise<FeaturedPet | null> {
+  const publicPets = await db.pet.findMany({
+    where: {
+      status: "AVAILABLE",
+      OR: [{ listing: null }, { listing: { status: "PUBLISHED" } }],
+    },
+    select: {
+      id: true,
+      name: true,
+      photoUrls: true,
+      isDemo: true,
+    },
+  });
+  const withPhoto: FeaturedPet[] = publicPets.flatMap((pet) => {
+    const photo = resolvePetPhoto(pet.photoUrls);
+    return photo
+      ? [{ id: pet.id, name: pet.name, photo, isDemo: pet.isDemo }]
+      : [];
+  });
+  if (withPhoto.length === 0) return null;
+  const nonDemoPets = withPhoto.filter((pet) => !pet.isDemo);
+  const petPool = nonDemoPets.length > 0 ? nonDemoPets : withPhoto;
+  if (petPool.length === 0) return null;
+  return petPool[randomInt(0, petPool.length)] ?? null;
+}
+
 export default async function Me() {
   const u = await requireUser(),
     t = await language();
   const en = t("zh", "en") === "en";
-  const needsBackup =
-    !u.isDemo &&
-    !(await db.recoveryCode.count({ where: { userId: u.id, kind: "backup" } }));
-  const notices = await db.notification.findMany({
-    where: { userId: u.id },
-    orderBy: { createdAt: "desc" },
-    take: 8,
-    select: { id: true, title: true, message: true, createdAt: true },
-  });
+  const [backupCount, notices, featuredPet] = await Promise.all([
+    u.isDemo
+      ? Promise.resolve(1)
+      : db.recoveryCode.count({ where: { userId: u.id, kind: "backup" } }),
+    db.notification.findMany({
+      where: { userId: u.id },
+      orderBy: { createdAt: "desc" },
+      take: 8,
+      select: { id: true, title: true, message: true, createdAt: true },
+    }),
+    loadFeaturedPet(),
+  ]);
+  const needsBackup = !u.isDemo && !backupCount;
+  const isAdmin = u.role === "ADMIN";
   const applicationHref =
     u.role === "SHELTER_STAFF" && u.shelterId
       ? "/shelter/applications"
@@ -431,7 +510,34 @@ export default async function Me() {
           )}
         </div>
         <div className={styles.bannerArt}>
-          <CompanionIllustration />
+          {featuredPet ? (
+            <Link
+              href={`/pets/${featuredPet.id}`}
+              className={styles.petSpot}
+              aria-label={`${display(featuredPet.name, en)} · ${t("查看詳情", "View profile")}`}
+            >
+              <Image
+                src={featuredPet.photo}
+                alt={display(featuredPet.name, en)}
+                width={360}
+                height={220}
+                unoptimized
+                className={styles.petSpotImg}
+              />
+              <span className={styles.petSpotCaption}>
+                <strong className={styles.petSpotName}>
+                  {display(featuredPet.name, en)}
+                </strong>
+                {featuredPet.isDemo && (
+                  <span className={styles.petSpotDemo}>
+                    {t("示意照", "Illustrative photo")}
+                  </span>
+                )}
+              </span>
+            </Link>
+          ) : (
+            <CompanionIllustration />
+          )}
         </div>
       </header>
 
@@ -449,51 +555,116 @@ export default async function Me() {
       <div className={styles.workspace}>
         <div className={styles.navColumn}>
           <nav aria-label={t("帳戶導覽", "Account navigation")}>
-            <div className={styles.navGroup}>
-              <h2 className={styles.groupTitle}>
-                {t("領養與陪伴", "Adoption & care")}
-              </h2>
-              <div className={styles.navList}>
-                {COMPANION_LINKS.map(([path, zh, enLabel]) => (
-                  <Link
-                    key={path}
-                    href={"/me/" + path}
-                    className={styles.navRow}
-                  >
-                    <span className={styles.navIcon}>
-                      <NavIcon kind={path} />
-                    </span>
-                    <span className={styles.navLabel}>{t(zh, enLabel)}</span>
-                    <span className={styles.navArrow}>
-                      <ChevronIcon />
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </div>
+            {isAdmin ? (
+              <>
+                <div className={styles.navGroup}>
+                  <h2 className={styles.groupTitle}>
+                    {t("帳戶設定", "Account settings")}
+                  </h2>
+                  <div className={styles.navList}>
+                    {SETTING_LINKS.map(([path, zh, enLabel]) => (
+                      <Link
+                        key={path}
+                        href={"/me/" + path}
+                        className={styles.navRow}
+                      >
+                        <span className={styles.navIcon}>
+                          <NavIcon kind={path} />
+                        </span>
+                        <span className={styles.navLabel}>
+                          {t(zh, enLabel)}
+                        </span>
+                        <span className={styles.navArrow}>
+                          <ChevronIcon />
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
 
-            <div className={styles.navGroup}>
-              <h2 className={styles.groupTitle}>
-                {t("帳戶設定", "Account settings")}
-              </h2>
-              <div className={styles.navList}>
-                {SETTING_LINKS.map(([path, zh, enLabel]) => (
-                  <Link
-                    key={path}
-                    href={"/me/" + path}
-                    className={styles.navRow}
-                  >
-                    <span className={styles.navIcon}>
-                      <NavIcon kind={path} />
+                <details className={styles.personalDetails}>
+                  <summary className={styles.personalSummary}>
+                    <span>
+                      {t("個人領養功能", "Personal adoption features")}
                     </span>
-                    <span className={styles.navLabel}>{t(zh, enLabel)}</span>
-                    <span className={styles.navArrow}>
+                    <span className={styles.summaryArrow}>
                       <ChevronIcon />
                     </span>
-                  </Link>
-                ))}
-              </div>
-            </div>
+                  </summary>
+                  <div className={styles.navList}>
+                    {COMPANION_LINKS.map(([path, zh, enLabel]) => (
+                      <Link
+                        key={path}
+                        href={"/me/" + path}
+                        className={styles.navRow}
+                      >
+                        <span className={styles.navIcon}>
+                          <NavIcon kind={path} />
+                        </span>
+                        <span className={styles.navLabel}>
+                          {t(zh, enLabel)}
+                        </span>
+                        <span className={styles.navArrow}>
+                          <ChevronIcon />
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                </details>
+              </>
+            ) : (
+              <>
+                <div className={styles.navGroup}>
+                  <h2 className={styles.groupTitle}>
+                    {t("領養與陪伴", "Adoption & care")}
+                  </h2>
+                  <div className={styles.navList}>
+                    {COMPANION_LINKS.map(([path, zh, enLabel]) => (
+                      <Link
+                        key={path}
+                        href={"/me/" + path}
+                        className={styles.navRow}
+                      >
+                        <span className={styles.navIcon}>
+                          <NavIcon kind={path} />
+                        </span>
+                        <span className={styles.navLabel}>
+                          {t(zh, enLabel)}
+                        </span>
+                        <span className={styles.navArrow}>
+                          <ChevronIcon />
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+
+                <div className={styles.navGroup}>
+                  <h2 className={styles.groupTitle}>
+                    {t("帳戶設定", "Account settings")}
+                  </h2>
+                  <div className={styles.navList}>
+                    {SETTING_LINKS.map(([path, zh, enLabel]) => (
+                      <Link
+                        key={path}
+                        href={"/me/" + path}
+                        className={styles.navRow}
+                      >
+                        <span className={styles.navIcon}>
+                          <NavIcon kind={path} />
+                        </span>
+                        <span className={styles.navLabel}>
+                          {t(zh, enLabel)}
+                        </span>
+                        <span className={styles.navArrow}>
+                          <ChevronIcon />
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
           </nav>
 
           <div className={styles.logoutArea}>

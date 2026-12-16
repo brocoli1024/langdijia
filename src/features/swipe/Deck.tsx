@@ -233,6 +233,7 @@ export default function Deck({
           <Link href="/me/favorites">{t.favs}</Link>
         </nav>
         <p className="swipe-instructions">{t.hint}</p>
+        <p className="superlike-hint">{t.superHint}</p>
         {first ? (
           <>
             <div className="deck-stack" data-count={Math.min(3, cards.length)}>
@@ -343,11 +344,16 @@ export default function Deck({
               {(
                 [
                   ["PASS", "×", t.pass],
-                  ["SUPERLIKE", "☆", t.super],
+                  ["SUPERLIKE", "★", t.super],
                   ["LIKE", "♡", t.like],
                 ] as const
               ).map(([a, icon, label]) => (
-                <button key={a} disabled={busy} onClick={() => void swipe(a)}>
+                <button
+                  key={a}
+                  data-action={a}
+                  disabled={busy}
+                  onClick={() => void swipe(a)}
+                >
                   <b aria-hidden="true">{icon}</b>
                   {label}
                 </button>
@@ -366,10 +372,28 @@ export default function Deck({
           </button>
         )}
         {last && last.action !== "PASS" && (
-          <div className="deck-last" aria-live="polite">
+          <div
+            className="deck-last"
+            data-action={last.action}
+            aria-live="polite"
+          >
             <p>
-              {t.liked} {localize(last.card.name)}
+              {last.action === "SUPERLIKE" ? (
+                <>
+                  <span className="superlike-star" aria-hidden="true">
+                    ★
+                  </span>{" "}
+                  {t.superLiked} {localize(last.card.name)}
+                </>
+              ) : (
+                <>
+                  {t.liked} {localize(last.card.name)}
+                </>
+              )}
             </p>
+            {last.action === "SUPERLIKE" && (
+              <small className="deck-last-note">{t.superLikedNote}</small>
+            )}
             <div className="pet-actions">
               <Link href={"/pets/" + last.card.id}>
                 {t.detail} · {localize(last.card.name)}

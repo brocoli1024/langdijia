@@ -432,6 +432,12 @@ export function Wizard({
       </section>
     );
   const current = groups[step];
+  const skillFields = !petId
+    ? current.fields.filter((f) => /^skill[0-5]$/.test(f.key))
+    : [];
+  const regularFields = skillFields.length
+    ? current.fields.filter((f) => !/^skill[0-5]$/.test(f.key))
+    : current.fields;
   return (
     <section className="flow-panel">
       <div className="flow-steps">
@@ -445,29 +451,45 @@ export function Wizard({
         />
       </div>
       {!petId && (
-        <fieldset>
-          <legend>{t("本次配對條件", "Filters for this match")}</legend>
-          <p>
-            {matchOptions || t("沒有儲存的必要條件", "No saved restrictions")}
-          </p>
-          <label>
-            <input
-              type="checkbox"
-              checked={ignore}
-              onChange={(e) => setIgnore(e.target.checked)}
-            />
-            {t(
-              "本次只依問卷配對，忽略已儲存的篩選條件與滑卡偏好",
-              "Use questionnaire answers only. Ignore saved filters and swipe preferences.",
-            )}
-          </label>
-          <p>
-            {t(
-              "已帶入的問卷答案仍會使用，可逐題修改。這個選項不會更動已儲存的偏好。",
-              "Prefilled answers still count and can be edited. Your saved preferences stay unchanged.",
-            )}
-          </p>
-        </fieldset>
+        <details className="flow-match-summary">
+          <summary className="flow-match-toggle">
+            <span className="flow-match-title">
+              {t("本次配對條件", "Filters for this match")}
+            </span>
+            <span className="flow-match-status">
+              {ignore
+                ? t("僅依問卷配對", "Questionnaire only")
+                : matchOptions
+                  ? t("已套用儲存偏好", "Saved preferences active")
+                  : t("無儲存條件", "No saved filters")}
+            </span>
+          </summary>
+          <div className="flow-match-body">
+            <p className="flow-match-detail">
+              {matchOptions ||
+                t("沒有儲存的必要條件", "No saved restrictions")}
+            </p>
+            <label className="flow-check-row">
+              <input
+                type="checkbox"
+                checked={ignore}
+                onChange={(e) => setIgnore(e.target.checked)}
+              />
+              <span>
+                {t(
+                  "本次只依問卷配對，忽略已儲存的篩選條件與滑卡偏好",
+                  "Use questionnaire answers only. Ignore saved filters and swipe preferences.",
+                )}
+              </span>
+            </label>
+            <p className="flow-match-hint">
+              {t(
+                "已帶入的問卷答案仍會使用，可逐題修改。這個選項不會更動已儲存的偏好。",
+                "Prefilled answers still count and can be edited. Your saved preferences stay unchanged.",
+              )}
+            </p>
+          </div>
+        </details>
       )}
       <h2>{tr(current.title, lang)}</h2>
       <form
@@ -505,7 +527,7 @@ export function Wizard({
           </p>
         )}
         <div className="flow-fields">
-          {current.fields.map((f) => (
+          {regularFields.map((f) => (
             <label key={f.key}>
               {f.input === "checkbox" ? (
                 <>
@@ -572,6 +594,38 @@ export function Wizard({
             </label>
           ))}
         </div>
+        {skillFields.length > 0 && (
+          <fieldset className="flow-skill-group">
+            <legend>
+              {t(
+                "你能提供哪些照顧？（選填，可複選）",
+                "Which care tasks can you handle? (Optional, select all that apply)",
+              )}
+            </legend>
+            <p className="flow-skill-hint">
+              {t(
+                "勾選你願意或有經驗的項目，幫助我們推薦照護需求相符的毛孩。",
+                "Select any care tasks you are comfortable with so we can match pets with compatible needs.",
+              )}
+            </p>
+            <div className="flow-skill-grid">
+              {skillFields.map((f) => (
+                <label key={f.key} className="flow-skill-option">
+                  <input
+                    type="checkbox"
+                    name={f.key}
+                    checked={values[f.key] === "1"}
+                    onChange={(e) => {
+                      setValue(f.key, e.target.checked ? "1" : "0");
+                      setDirty(true);
+                    }}
+                  />
+                  <span>{tr(f.label, lang)}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
         {petId && step === 4 && (
           <fieldset>
             <legend>
