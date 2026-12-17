@@ -25,6 +25,10 @@ export interface Animal {
   specialNeeds: string | boolean | null;
 }
 export type Advice = "approve" | "visit" | "discuss";
+export function hardFlagScoreCap(hardCount: number): number {
+  if (!Number.isFinite(hardCount) || hardCount <= 0) return 100;
+  return Math.max(0, 79 - 4 * Math.floor(hardCount));
+}
 export function applicationAdvice(
   total: number,
   hard: readonly string[] = [],
@@ -54,6 +58,82 @@ function capBreakdown<T extends Record<string, number>>(
     }
   }
   return Object.fromEntries(scaled.map((item) => [item.k, item.floored])) as T;
+}
+export interface StoredFlags {
+  hard: string[];
+  soft: string[];
+}
+export interface CalibratedScore {
+  total: number;
+  rawTotal: number;
+  cap: number | null;
+  capped: boolean;
+  breakdown: Record<string, number>;
+  hard: string[];
+  soft: string[];
+  advice: Advice;
+}
+function parseStoredFlags(raw: unknown): StoredFlags {
+  let obj: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      return { hard: [], soft: [] };
+    }
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+    return { hard: [], soft: [] };
+  }
+  const rec = obj as Record<string, unknown>;
+  const toList = (v: unknown) =>
+    Array.isArray(v)
+      ? v.filter((x): x is string => typeof x === "string" && x.length > 0)
+      : [];
+  return { hard: toList(rec.hard), soft: toList(rec.soft) };
+}
+function parseStoredBreakdown(raw: unknown): Record<string, number> {
+  let obj: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
+  const result: Record<string, number> = {};
+  for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+    if (typeof v === "number" && Number.isFinite(v) && v >= 0) {
+      result[k] = v;
+    }
+  }
+  return result;
+}
+export function calibrateStoredScore(input: {
+  suitabilityScore: number;
+  scoreBreakdown?: Record<string, number> | string | null;
+  flags?: { hard?: readonly string[]; soft?: readonly string[] } | string | null;
+}): CalibratedScore {
+  const rawTotal = Number.isFinite(input.suitabilityScore)
+    ? Math.max(0, Math.min(100, Math.round(input.suitabilityScore)))
+    : 0;
+  const { hard, soft } = parseStoredFlags(input.flags);
+  const rawBreakdown = parseStoredBreakdown(input.scoreBreakdown);
+  const cap = hard.length > 0 ? hardFlagScoreCap(hard.length) : null;
+  const total = cap !== null ? Math.min(rawTotal, cap) : rawTotal;
+  const breakdown =
+    cap !== null ? capBreakdown(rawBreakdown, total) : rawBreakdown;
+  return {
+    total,
+    rawTotal,
+    cap,
+    capped: total < rawTotal,
+    breakdown,
+    hard,
+    soft,
+    advice: applicationAdvice(total, hard),
+  };
 }
 export function scoreApplication(a: Evidence, p: Animal) {
   const highEnergyDog = p.size === "L" && p.energy >= 4;
@@ -103,7 +183,7 @@ export function scoreApplication(a: Evidence, p: Animal) {
   ].filter((x): x is string => !!x);
   const breakdown =
     hard.length > 0
-      ? capBreakdown(rawBreakdown, Math.max(0, 79 - 4 * hard.length))
+      ? capBreakdown(rawBreakdown, hardFlagScoreCap(hard.length))
       : rawBreakdown;
   const total = Object.values(breakdown).reduce((x, y) => x + y, 0);
   return {

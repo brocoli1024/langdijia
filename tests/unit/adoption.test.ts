@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   scoreApplication,
   applicationAdvice,
+  hardFlagScoreCap,
+  calibrateStoredScore,
   type Evidence,
 } from "../../src/lib/adoption/scoring";
 import {
@@ -272,5 +274,93 @@ describe("adoption-002 scoring and open status rules", () => {
     for (const s of ["DRAFT", "APPROVED", "REJECTED", "WITHDRAWN"]) {
       expect(isOpenApplicationStatus(s)).toBe(false);
     }
+  });
+});
+
+describe("role-006 historical score calibration", () => {
+  const breakdown96 = {
+    environment: 20,
+    permission: 15,
+    family: 15,
+    companionship: 15,
+    welfare: 11,
+    continuity: 10,
+    preparation: 10,
+  };
+
+  it("caps stored 96 with commitments hard flag to 75 and scales breakdown sum to 75", () => {
+    expect(hardFlagScoreCap(1)).toBe(75);
+    expect(hardFlagScoreCap(2)).toBe(71);
+    const res = calibrateStoredScore({
+      suitabilityScore: 96,
+      scoreBreakdown: JSON.stringify(breakdown96),
+      flags: JSON.stringify({ hard: ["commitments"], soft: [] }),
+    });
+    expect(res.total).toBe(75);
+    expect(res.capped).toBe(true);
+    expect(res.cap).toBe(75);
+    expect(res.advice).toBe("visit");
+    expect(Object.values(res.breakdown).reduce((a, b) => a + b, 0)).toBe(75);
+    for (const [k, orig] of Object.entries(breakdown96)) {
+      expect(res.breakdown[k]).toBeLessThanOrEqual(orig);
+    }
+  });
+
+  it("keeps score and breakdown unchanged when there are no hard flags", () => {
+    const res = calibrateStoredScore({
+      suitabilityScore: 96,
+      scoreBreakdown: JSON.stringify(breakdown96),
+      flags: JSON.stringify({ hard: [], soft: ["alone"] }),
+    });
+    expect(res.total).toBe(96);
+    expect(res.capped).toBe(false);
+    expect(res.cap).toBeNull();
+    expect(res.breakdown).toEqual(breakdown96);
+    expect(res.advice).toBe("approve");
+  });
+
+  it("never raises low scores when hard flags are present", () => {
+    const lowBreakdown = {
+      environment: 10,
+      permission: 8,
+      family: 8,
+      companionship: 9,
+      welfare: 8,
+      continuity: 6,
+      preparation: 6,
+    };
+    const res = calibrateStoredScore({
+      suitabilityScore: 55,
+      scoreBreakdown: JSON.stringify(lowBreakdown),
+      flags: JSON.stringify({ hard: ["commitments"], soft: [] }),
+    });
+    expect(res.total).toBe(55);
+    expect(res.capped).toBe(false);
+    expect(res.cap).toBe(75);
+    expect(res.breakdown).toEqual(lowBreakdown);
+    expect(res.advice).toBe("discuss");
+  });
+
+  it("safely handles missing or malformed stored breakdown and flags", () => {
+    const malformed = calibrateStoredScore({
+      suitabilityScore: 96,
+      scoreBreakdown: "{invalid-json",
+      flags: JSON.stringify({ hard: ["commitments"] }),
+    });
+    expect(malformed.total).toBe(75);
+    expect(malformed.capped).toBe(true);
+    expect(malformed.breakdown).toEqual({});
+
+    const missing = calibrateStoredScore({
+      suitabilityScore: 84,
+      scoreBreakdown: null,
+      flags: null,
+    });
+    expect(missing.total).toBe(84);
+    expect(missing.capped).toBe(false);
+    expect(missing.hard).toEqual([]);
+    expect(missing.soft).toEqual([]);
+    expect(missing.breakdown).toEqual({});
+    expect(missing.advice).toBe("approve");
   });
 });

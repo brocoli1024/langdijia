@@ -86,8 +86,8 @@ export default async function RootLayout({
                 {process.env.RENDER === "true" && (
                   <div>
                     {locale === "en"
-                      ? "Use fictional details, sample photos and a unique test password. Data may reset."
-                      : "限展示使用，請填虛構資料、使用專用測試密碼及範例照片。服務重啟後資料可能清除。"}
+                      ? "Use fictional details, sample photos and a unique test password."
+                      : "限展示使用，請填虛構資料、使用專用測試密碼及範例照片。"}
                   </div>
                 )}
               </div>

@@ -6,6 +6,7 @@ import { db } from "@/server/db";
 import { requireUser } from "@/server/session";
 import { formLocale } from "@/features/forms/locale";
 import { label } from "@/features/adoption/labels";
+import { calibrateStoredScore } from "@/lib/adoption/scoring";
 import { transitions } from "@/lib/adoption/state";
 import {
   firstSearchParam,
@@ -29,6 +30,7 @@ export default async function Applications({
   const statusParam = firstSearchParam(q.status);
   const minParam = firstSearchParam(q.min);
   const sortParam = firstSearchParam(q.sort);
+  const minScore = Math.max(0, Math.min(100, Number(minParam) || 0));
   const shelter = await db.shelter.findUnique({
     where: { id: u.shelterId },
     select: { name: true },
@@ -43,23 +45,39 @@ export default async function Applications({
           ? statusParam
           : { not: "DRAFT" },
       suitabilityScore: {
-        gte: Math.max(0, Math.min(100, Number(minParam) || 0)),
+        gte: minScore,
       },
     },
     select: {
       id: true,
       status: true,
       suitabilityScore: true,
+      flags: true,
+      submittedAt: true,
       pet: { select: { name: true } },
     },
-    orderBy:
-      sortParam === "score"
-        ? { suitabilityScore: "desc" }
-        : { submittedAt: "desc" },
+    orderBy: { submittedAt: "desc" },
   });
-  const rows = petQuery
-    ? allRows.filter((a) => matchesPetName(a.pet.name, petQuery, localize))
-    : allRows;
+  const calibratedRows = allRows
+    .map((a) => ({
+      ...a,
+      calibrated: calibrateStoredScore({
+        suitabilityScore: a.suitabilityScore,
+        flags: a.flags,
+      }),
+    }))
+    .filter((a) => a.calibrated.total >= minScore)
+    .filter((a) =>
+      petQuery ? matchesPetName(a.pet.name, petQuery, localize) : true,
+    );
+  const rows =
+    sortParam === "score"
+      ? [...calibratedRows].sort(
+          (a, b) =>
+            b.calibrated.total - a.calibrated.total ||
+            (b.submittedAt?.getTime() ?? 0) - (a.submittedAt?.getTime() ?? 0),
+        )
+      : calibratedRows;
   return (
     <div className="flow-wrap">
       <Link href="/shelter">
@@ -138,7 +156,17 @@ export default async function Applications({
               {localize(a.pet.name)}
             </Link>
           </h2>
-          {label(a.status, lang)} · {a.suitabilityScore}/100
+          <p>
+            {label(a.status, lang)} · {a.calibrated.total}/100
+          </p>
+          {a.calibrated.capped && (
+            <p className="flow-warning">
+              {t(
+                "因含需人工確認項目，分數已依規則限制上限。",
+                "Score capped due to items requiring manual review.",
+              )}
+            </p>
+          )}
         </article>
       ))}
     </div>

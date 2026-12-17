@@ -12,7 +12,7 @@ import {
   transitions,
   canReview,
 } from "@/lib/adoption/state";
-import { applicationAdvice } from "@/lib/adoption/scoring";
+import { calibrateStoredScore } from "@/lib/adoption/scoring";
 import { label } from "@/features/adoption/labels";
 import {
   transitionApplication,
@@ -36,8 +36,11 @@ export default async function Review({
   const lang = await formLocale();
   const t = (z: string, e: string) => (lang === "en" ? e : z);
   const data = open<{ answers?: Answers; supplement?: string }>(a.answers);
-  const flags = JSON.parse(a.flags) as { hard?: string[]; soft?: string[] };
-  const advice = applicationAdvice(a.suitabilityScore, flags.hard ?? []);
+  const assessment = calibrateStoredScore({
+    suitabilityScore: a.suitabilityScore,
+    scoreBreakdown: a.scoreBreakdown,
+    flags: a.flags,
+  });
   return (
     <div className="flow-wrap">
       <Link href="/shelter/applications">
@@ -48,8 +51,16 @@ export default async function Review({
       </h1>
       <section className="flow-panel">
         <h2>
-          {t("照護適配評估", "Care fit assessment")} · {a.suitabilityScore}/100
+          {t("照護適配評估", "Care fit assessment")} · {assessment.total}/100
         </h2>
+        {assessment.capped && (
+          <p className="flow-warning">
+            {t(
+              "因含需人工確認項目，分數已依規則限制上限。",
+              "Score capped due to items requiring manual review.",
+            )}
+          </p>
+        )}
         <p>
           {t(
             "分數供人員參考，請綜合申請內容決定後續安排。",
@@ -57,9 +68,9 @@ export default async function Review({
           )}
         </p>
         <p>
-          {advice === "approve"
+          {assessment.advice === "approve"
             ? t("規則建議：可考慮核准", "Rule guidance · consider approval")
-            : advice === "visit"
+            : assessment.advice === "visit"
               ? t(
                   "規則建議：補件或視訊家訪",
                   "Rule guidance · request information or a video visit",
@@ -69,13 +80,13 @@ export default async function Review({
                   "Rule guidance · discuss in an interview",
                 )}
         </p>
-        <RadarPlot values={JSON.parse(a.scoreBreakdown)} lang={lang} />
-        {flags.hard?.map((k) => (
+        <RadarPlot values={assessment.breakdown} lang={lang} />
+        {assessment.hard.map((k) => (
           <p className="flow-warning" key={k}>
             {t("需人工確認", "Review required")} · {label(k, lang)}
           </p>
         ))}
-        {flags.soft?.map((k) => (
+        {assessment.soft.map((k) => (
           <p key={k}>
             {t("可進一步討論", "Discuss")} · {label(k, lang)}
           </p>
