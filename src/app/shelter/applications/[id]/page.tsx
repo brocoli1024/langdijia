@@ -50,6 +50,7 @@ export default async function Review({
     scoreBreakdown: a.scoreBreakdown,
     flags: a.flags,
     answers: a.answers,
+    pet: a.pet,
   });
   let reviewerNoteText: string | null = null;
   if (a.reviewerNote) {
@@ -69,13 +70,40 @@ export default async function Review({
       </h1>
       <section className="flow-panel">
         <h2>
-          {t("照護適配評估", "Care fit assessment")} · {assessment.total}/100
+          {t("綜合評分", "Composite score")} · {assessment.total}/100
         </h2>
+        <ul>
+          <li>
+            {t("客觀照護條件", "Objective care conditions")}：
+            {assessment.objectiveScore !== null
+              ? `${assessment.objectiveScore}/100`
+              : t("無法評估", "Unavailable")}
+          </li>
+          <li>
+            {t("回答品質", "Response quality")}：
+            {assessment.qualityScore !== null
+              ? `${assessment.qualityScore}/100`
+              : t("無法評估", "Unavailable")}
+          </li>
+          <li>
+            {t("綜合評分", "Composite score")}：{assessment.total}/100
+          </li>
+          <li>
+            {t("可信度", "Credibility")}：
+            {credibilityLabel(assessment.credibility.level, lang)}
+          </li>
+        </ul>
+        <p>
+          {t(
+            "綜合評分取「客觀照護條件」、「回答品質」與既有安全限制上限三者之最低值；雷達圖與七項分項僅反映結構化客觀條件原始分，不會因文字回答異常而縮減。",
+            "Composite score takes the lowest of objective care conditions, response quality, and any safety cap. The radar chart and seven dimensions reflect unscaled objective conditions only and are never reduced by text issues.",
+          )}
+        </p>
         {assessment.capped && (
           <p className="flow-warning">
             {t(
-              "因含需人工確認項目，分數已依規則限制上限。",
-              "Score capped due to items requiring manual review.",
+              "因回答品質或需人工確認之安全限制，綜合評分依取低規則低於客觀照護條件分。",
+              "Composite score is lower than objective care conditions due to response quality or safety review limits.",
             )}
           </p>
         )}
@@ -98,6 +126,14 @@ export default async function Review({
                   "Rule guidance · discuss in an interview",
                 )}
         </p>
+        <p>
+          <strong>
+            {t(
+              "客觀照護條件七項分項（原始分）",
+              "Seven objective care dimensions (unscaled)",
+            )}
+          </strong>
+        </p>
         <RadarPlot values={assessment.breakdown} lang={lang} />
         {assessment.hard.map((k) => (
           <p className="flow-warning" key={k}>
@@ -112,7 +148,10 @@ export default async function Review({
       </section>
       <section className="flow-panel">
         <h2>
-          {t("回答可信度檢核", "Response credibility check")} ·{" "}
+          {t("回答品質與可信度檢核", "Response quality & credibility check")} ·{" "}
+          {assessment.qualityScore !== null
+            ? `${assessment.qualityScore}/100 · `
+            : `${t("無法評估", "Unavailable")} · `}
           {credibilityLabel(assessment.credibility.level, lang)}
         </h2>
         <p>{credibilityDisclaimer(lang)}</p>

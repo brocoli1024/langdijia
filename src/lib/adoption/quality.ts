@@ -75,6 +75,7 @@ export interface TextEvaluation {
 
 export interface ResponseQualityAssessment {
   level: CredibilityStatus;
+  qualityScore: number | null;
   futureValid: boolean;
   travelValid: boolean;
   duplicated: boolean;
@@ -117,6 +118,7 @@ const ALL_TEXT_ANSWER_KEYS = [
 
 export const UNAVAILABLE_QUALITY_ASSESSMENT: ResponseQualityAssessment = {
   level: "unavailable",
+  qualityScore: null,
   futureValid: false,
   travelValid: false,
   duplicated: false,
@@ -1159,6 +1161,28 @@ export function assessResponseQuality(
     !travelEval.valid ||
     duplicated ||
     hasInterviewLowIssue;
+  const severeTextCategories =
+    Number(!futureEval.valid) +
+    Number(!travelEval.valid) +
+    Number(duplicated) +
+    Number(badInterviewCount >= 2) +
+    Number(hasRepeatedInterview);
+  const hasSingleMinorInterviewIssue =
+    badInterviewCount === 1 && severeInterviewIssues.length === 1;
+
+  let qualityScore: number;
+  if (severeTextCategories >= 3) {
+    qualityScore = 20;
+  } else if (severeTextCategories === 2) {
+    qualityScore = 30;
+  } else if (severeTextCategories === 1) {
+    qualityScore = 40;
+  } else if (hasSingleMinorInterviewIssue) {
+    qualityScore = 85;
+  } else {
+    qualityScore = 100;
+  }
+
   let level: CredibilityLevel;
   let maxScore: number | null = null;
 
@@ -1175,6 +1199,7 @@ export function assessResponseQuality(
 
   return {
     level,
+    qualityScore,
     futureValid: futureEval.valid && !duplicated,
     travelValid: travelEval.valid && !duplicated,
     duplicated,

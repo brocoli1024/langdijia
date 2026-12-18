@@ -15,12 +15,14 @@ export interface Evidence {
   alone: number;
   commitments: number;
   years: number;
+  updates?: boolean;
   continuity: boolean;
   budget: boolean;
   reserve: boolean | number;
   travel?: boolean;
   qualityHardFlags?: readonly string[];
   qualityCap?: number | null;
+  qualityScore?: number | null;
   credibility?: CredibilityStatus;
 }
 export interface Animal {
@@ -39,39 +41,23 @@ export function applicationAdvice(
   total: number,
   hard: readonly string[] = [],
   credibility?: CredibilityStatus,
+  qualityScore?: number | null,
 ): Advice {
-  if (credibility === "low") return "discuss";
+  if (
+    credibility === "low" ||
+    (typeof qualityScore === "number" && qualityScore < 60)
+  ) {
+    return "discuss";
+  }
   if (
     hard.length > 0 ||
     credibility === "medium" ||
-    credibility === "unavailable"
+    credibility === "unavailable" ||
+    (typeof qualityScore === "number" && qualityScore < 100)
   ) {
     return total >= 60 ? "visit" : "discuss";
   }
   return total >= 80 ? "approve" : total >= 60 ? "visit" : "discuss";
-}
-function capBreakdown<T extends Record<string, number>>(
-  breakdown: T,
-  cap: number,
-): T {
-  const entries = Object.entries(breakdown) as [keyof T, number][];
-  const sum = entries.reduce((acc, [, v]) => acc + v, 0);
-  if (sum <= cap || sum <= 0) return breakdown;
-  const ratio = cap / sum;
-  const scaled = entries.map(([k, v]) => {
-    const exact = v * ratio;
-    const floored = Math.floor(exact);
-    return { k, floored, frac: exact - floored, orig: v };
-  });
-  let rem = cap - scaled.reduce((acc, item) => acc + item.floored, 0);
-  for (const item of [...scaled].sort((a, b) => b.frac - a.frac)) {
-    if (rem <= 0) break;
-    if (item.floored < item.orig) {
-      item.floored += 1;
-      rem -= 1;
-    }
-  }
-  return Object.fromEntries(scaled.map((item) => [item.k, item.floored])) as T;
 }
 export interface StoredFlags {
   hard: string[];
@@ -80,6 +66,8 @@ export interface StoredFlags {
 export interface CalibratedScore {
   total: number;
   rawTotal: number;
+  objectiveScore: number | null;
+  qualityScore: number | null;
   cap: number | null;
   capped: boolean;
   breakdown: Record<string, number>;
@@ -154,6 +142,7 @@ export function calibrateStoredScore(input: {
   flags?: { hard?: readonly string[]; soft?: readonly string[] } | string | null;
   extraHard?: readonly string[];
   maxScoreCap?: number | null;
+  qualityScore?: number | null;
   credibility?: CredibilityStatus;
 }): CalibratedScore {
   const rawTotal = Number.isFinite(input.suitabilityScore)
@@ -162,20 +151,29 @@ export function calibrateStoredScore(input: {
   const parsedFlags = parseStoredFlags(input.flags);
   const hard = mergeUnique(parsedFlags.hard, input.extraHard);
   const soft = parsedFlags.soft;
-  const rawBreakdown = parseStoredBreakdown(input.scoreBreakdown);
+  const breakdown = parseStoredBreakdown(input.scoreBreakdown);
+  const breakdownEntries = Object.values(breakdown);
+  const objectiveScore =
+    breakdownEntries.length > 0
+      ? breakdownEntries.reduce((acc, v) => acc + v, 0)
+      : null;
+  const qualityScore =
+    typeof input.qualityScore === "number" && Number.isFinite(input.qualityScore)
+      ? Math.max(0, Math.min(100, Math.round(input.qualityScore)))
+      : null;
   const cap = combineCaps(hard.length, input.maxScoreCap);
-  const total = cap !== null ? Math.min(rawTotal, cap) : rawTotal;
-  const breakdown =
-    cap !== null ? capBreakdown(rawBreakdown, total) : rawBreakdown;
+  const total = Math.min(rawTotal, qualityScore ?? 100, cap ?? 100);
   return {
     total,
     rawTotal,
+    objectiveScore,
+    qualityScore,
     cap,
-    capped: total < rawTotal,
+    capped: total < (objectiveScore ?? rawTotal),
     breakdown,
     hard,
     soft,
-    advice: applicationAdvice(total, hard, input.credibility),
+    advice: applicationAdvice(total, hard, input.credibility, qualityScore),
   };
 }
 export function scoreApplication(a: Evidence, p: Animal) {
@@ -191,7 +189,7 @@ export function scoreApplication(a: Evidence, p: Animal) {
       : a.reserve
         ? 5
         : 0;
-  const rawBreakdown = {
+  const breakdown = {
     environment:
       (a.safe ? 9 : 0) +
       (a.rest ? 6 : 0) +
@@ -206,7 +204,7 @@ export function scoreApplication(a: Evidence, p: Animal) {
       : (a.alone <= (p.ageMonths < 12 ? 4 : 6 + p.independence) ? 9 : 0) +
         (a.home >= (p.independence >= 4 ? 4 : 6) ? 6 : 0),
     welfare: Math.round((15 * Math.max(0, Math.min(7, a.commitments))) / 7),
-    continuity: (a.years > 0 ? 2 : 0) + (a.continuity ? 8 : 0),
+    continuity: (a.years > 0 ? 2 : 0) + ((a.updates ?? true) ? 8 : 0),
     preparation: (a.budget ? 5 : 0) + reservePoints,
   };
   const baseHard = [
@@ -226,17 +224,26 @@ export function scoreApplication(a: Evidence, p: Animal) {
     a.child && highEnergyDog && "children",
     a.years === 0 && !!p.specialNeeds && "experience",
   ].filter((x): x is string => !!x);
+  const objectiveScore = Object.values(breakdown).reduce((x, y) => x + y, 0);
+  const qualityScore =
+    typeof a.qualityScore === "number" && Number.isFinite(a.qualityScore)
+      ? Math.max(0, Math.min(100, Math.round(a.qualityScore)))
+      : null;
   const effectiveCap = combineCaps(hard.length, a.qualityCap);
-  const breakdown =
-    effectiveCap !== null
-      ? capBreakdown(rawBreakdown, effectiveCap)
-      : rawBreakdown;
-  const total = Object.values(breakdown).reduce((x, y) => x + y, 0);
+  const total = Math.min(
+    objectiveScore,
+    qualityScore ?? 100,
+    effectiveCap ?? 100,
+  );
   return {
     total,
+    objectiveScore,
+    qualityScore,
+    cap: effectiveCap,
+    capped: total < objectiveScore,
     breakdown,
     hard,
     soft,
-    advice: applicationAdvice(total, hard, a.credibility),
+    advice: applicationAdvice(total, hard, a.credibility, qualityScore),
   };
 }

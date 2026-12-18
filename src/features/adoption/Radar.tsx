@@ -25,7 +25,17 @@ export function RadarPlot({
     continuity: 10,
     preparation: 10,
   };
-  const data = Object.entries(values).map(([k, v]) => ({
+  const entries = Object.entries(values).filter(([k]) => k in maxima);
+  if (entries.length === 0) {
+    return (
+      <p>
+        {lang === "en"
+          ? "Objective care dimensions unavailable."
+          : "無法評估客觀照護條件分項。"}
+      </p>
+    );
+  }
+  const data = entries.map(([k, v]) => ({
     dimension: label(k, lang),
     value: (100 * v) / maxima[k],
   }));
@@ -47,7 +57,7 @@ export function RadarPlot({
         </ResponsiveContainer>
       </div>
       <ul>
-        {Object.entries(values).map(([k, v]) => (
+        {entries.map(([k, v]) => (
           <li key={k}>
             {label(k, lang)} · {v}/{maxima[k]}
           </li>

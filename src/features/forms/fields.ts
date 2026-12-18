@@ -260,11 +260,12 @@ export function evidence(a: Answers) {
     alone: Number(a.alone),
     commitments: agreements.filter((_, i) => on("pledge" + i)).length,
     years: Number(a.years),
-
+    updates: a.updates === undefined ? undefined : on("updates"),
     continuity: quality.futureValid,
     travel: quality.travelValid,
     qualityHardFlags: quality.hardFlags,
     qualityCap: quality.maxScore,
+    qualityScore: quality.qualityScore,
     credibility: quality.level,
     budget: Number(a.budget) > 0,
     reserve: Number.isFinite(reserve) ? reserve : 0,

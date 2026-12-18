@@ -52,7 +52,7 @@ const labels: Record<string, Pair> = {
   environment: ["環境適配", "Environment"],
   companionship: ["時間陪伴", "Companionship"],
   welfare: ["福祉承諾", "Welfare"],
-  continuity: ["照護延續", "Continuity"],
+  continuity: ["飼養經驗與回報意願", "Experience & updates"],
   preparation: ["經濟準備", "Preparation"],
   ENVIRONMENT: ["環境因素", "Environment"],
   CARE: ["照護需求", "Care needs"],

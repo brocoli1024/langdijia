@@ -61,7 +61,16 @@ export default async function Applications({
       flags: true,
       answers: true,
       submittedAt: true,
-      pet: { select: { name: true } },
+      pet: {
+        select: {
+          name: true,
+          size: true,
+          energy: true,
+          independence: true,
+          ageMonths: true,
+          specialNeeds: true,
+        },
+      },
     },
     orderBy: { submittedAt: "desc" },
   });
@@ -76,6 +85,7 @@ export default async function Applications({
         scoreBreakdown: a.scoreBreakdown,
         flags: a.flags,
         answers: a.answers,
+        pet: a.pet,
       }),
     }))
     .filter((a) => a.assessment.total >= minScore)
@@ -176,14 +186,28 @@ export default async function Applications({
               </Link>
             </h2>
             <p>
-              {label(a.status, lang)} · {a.assessment.total}/100 ·{" "}
-              {credibilityShortLabel(a.assessment.credibility.level, lang)}
+              {label(a.status, lang)} · {t("綜合評分", "Composite score")}{" "}
+              {a.assessment.total}/100 ·{" "}
+              {t("客觀照護條件", "Objective care conditions")}{" "}
+              {a.assessment.objectiveScore !== null
+                ? `${a.assessment.objectiveScore}/100`
+                : t("無法評估", "Unavailable")}{" "}
+              · {t("回答品質", "Response quality")}{" "}
+              {a.assessment.qualityScore !== null
+                ? `${a.assessment.qualityScore}/100`
+                : t("無法評估", "Unavailable")}{" "}
+              · {credibilityShortLabel(a.assessment.credibility.level, lang)} ·{" "}
+              {a.assessment.advice === "approve"
+                ? t("建議：可考慮核准", "Guidance: Consider approval")
+                : a.assessment.advice === "visit"
+                  ? t("建議：補件或家訪", "Guidance: Info or home visit")
+                  : t("建議：先面談", "Guidance: Discuss first")}
             </p>
             {a.assessment.capped && (
               <p className="flow-warning">
                 {t(
-                  "因含需人工確認項目，分數已依規則限制上限。",
-                  "Score capped due to items requiring manual review.",
+                  "綜合評分取客觀照護條件、回答品質與安全上限之最低值。",
+                  "Composite score takes the lowest of objective care conditions, response quality, and safety cap.",
                 )}
               </p>
             )}
