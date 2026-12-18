@@ -81,16 +81,6 @@ export default async function RootLayout({
                 />
                 <span>{m.brand}</span>
               </Link>
-              <div className="demo-banner">
-                {m.paymentNotice}
-                {process.env.RENDER === "true" && (
-                  <div>
-                    {locale === "en"
-                      ? "Use fictional details, sample photos and a unique test password."
-                      : "限展示使用，請填虛構資料、使用專用測試密碼及範例照片。"}
-                  </div>
-                )}
-              </div>
               <div className="account-tools">
                 <LanguageSwitch locale={locale} label={m.language} />
                 <Link
@@ -136,7 +126,6 @@ export default async function RootLayout({
             <div className="container footer-inner">
               <div>
                 <strong>{m.footer}</strong>
-                <p>{m.notice}</p>
               </div>
               <nav>
                 {[
