@@ -16,7 +16,32 @@ const labels: Record<string, Pair> = {
   history: ["過往棄養", "Previous abandonment"],
   allergy: ["重度過敏", "Severe allergy"],
   future: ["未來照顧計畫過於簡略", "Care continuity plan lacks detail"],
+  travel: ["旅行照顧安排過於簡略或不具體", "Travel care plan lacks concrete detail"],
+  copied: [
+    "長期照顧計畫與旅行安排內容重複",
+    "Care continuity and travel plans are duplicated",
+  ],
+  interview_repeated: [
+    "多題領養問答內容重複",
+    "Repeated answers across multiple interview questions",
+  ],
+  interview_quality: [
+    "多題領養問答敷衍、無關或含亂碼",
+    "Multiple interview answers are vague, irrelevant, or gibberish",
+  ],
   schedule: ["在家與獨處時數矛盾", "Contradictory home and alone hours"],
+  safety_risk: [
+    "陽台或庭院缺少安全防護",
+    "Balcony or yard lacks safety measures",
+  ],
+  affordability: [
+    "可支配收入負擔能力待確認",
+    "Care budget affordability needs review",
+  ],
+  preparation_gap: [
+    "照護預算與緊急預備金皆未規劃",
+    "Both care budget and emergency reserve are unplanned",
+  ],
   alone: ["長時間獨處", "Long hours alone"],
   safety: ["居家安全", "Home safety"],
   children: [

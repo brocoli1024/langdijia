@@ -33,7 +33,11 @@ function schema(groups: Group[], requiredKeys?: ReadonlySet<string>) {
         .min(1)
         .max(f.input === "textarea" ? 1500 : 120);
     const required = requiredKeys ? requiredKeys.has(f.key) : !f.optional;
-    shape[f.key] = required ? s : s.optional();
+    shape[f.key] = required
+      ? s
+      : f.values
+        ? z.union([s, z.literal("")]).optional()
+        : s.optional();
   }
   return z.object(shape).strict();
 }

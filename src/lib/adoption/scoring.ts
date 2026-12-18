@@ -1,3 +1,5 @@
+import type { CredibilityStatus } from "./quality";
+
 export interface Evidence {
   adult: boolean;
   rental: boolean;
@@ -16,6 +18,10 @@ export interface Evidence {
   continuity: boolean;
   budget: boolean;
   reserve: boolean | number;
+  travel?: boolean;
+  qualityHardFlags?: readonly string[];
+  qualityCap?: number | null;
+  credibility?: CredibilityStatus;
 }
 export interface Animal {
   size: string;
@@ -32,8 +38,16 @@ export function hardFlagScoreCap(hardCount: number): number {
 export function applicationAdvice(
   total: number,
   hard: readonly string[] = [],
+  credibility?: CredibilityStatus,
 ): Advice {
-  if (hard.length > 0) return total >= 60 ? "visit" : "discuss";
+  if (credibility === "low") return "discuss";
+  if (
+    hard.length > 0 ||
+    credibility === "medium" ||
+    credibility === "unavailable"
+  ) {
+    return total >= 60 ? "visit" : "discuss";
+  }
   return total >= 80 ? "approve" : total >= 60 ? "visit" : "discuss";
 }
 function capBreakdown<T extends Record<string, number>>(
@@ -110,17 +124,46 @@ function parseStoredBreakdown(raw: unknown): Record<string, number> {
   }
   return result;
 }
+function mergeUnique(
+  base: readonly string[],
+  extra?: readonly string[],
+): string[] {
+  const result = [...base];
+  if (extra) {
+    for (const item of extra) {
+      if (item && !result.includes(item)) result.push(item);
+    }
+  }
+  return result;
+}
+function combineCaps(
+  hardCount: number,
+  maxScoreCap?: number | null,
+): number | null {
+  const hardCap = hardCount > 0 ? hardFlagScoreCap(hardCount) : null;
+  const extraCap =
+    typeof maxScoreCap === "number" && Number.isFinite(maxScoreCap)
+      ? Math.max(0, Math.min(100, Math.floor(maxScoreCap)))
+      : null;
+  if (hardCap !== null && extraCap !== null) return Math.min(hardCap, extraCap);
+  return hardCap ?? extraCap;
+}
 export function calibrateStoredScore(input: {
   suitabilityScore: number;
   scoreBreakdown?: Record<string, number> | string | null;
   flags?: { hard?: readonly string[]; soft?: readonly string[] } | string | null;
+  extraHard?: readonly string[];
+  maxScoreCap?: number | null;
+  credibility?: CredibilityStatus;
 }): CalibratedScore {
   const rawTotal = Number.isFinite(input.suitabilityScore)
     ? Math.max(0, Math.min(100, Math.round(input.suitabilityScore)))
     : 0;
-  const { hard, soft } = parseStoredFlags(input.flags);
+  const parsedFlags = parseStoredFlags(input.flags);
+  const hard = mergeUnique(parsedFlags.hard, input.extraHard);
+  const soft = parsedFlags.soft;
   const rawBreakdown = parseStoredBreakdown(input.scoreBreakdown);
-  const cap = hard.length > 0 ? hardFlagScoreCap(hard.length) : null;
+  const cap = combineCaps(hard.length, input.maxScoreCap);
   const total = cap !== null ? Math.min(rawTotal, cap) : rawTotal;
   const breakdown =
     cap !== null ? capBreakdown(rawBreakdown, total) : rawBreakdown;
@@ -132,7 +175,7 @@ export function calibrateStoredScore(input: {
     breakdown,
     hard,
     soft,
-    advice: applicationAdvice(total, hard),
+    advice: applicationAdvice(total, hard, input.credibility),
   };
 }
 export function scoreApplication(a: Evidence, p: Animal) {
@@ -166,7 +209,7 @@ export function scoreApplication(a: Evidence, p: Animal) {
     continuity: (a.years > 0 ? 2 : 0) + (a.continuity ? 8 : 0),
     preparation: (a.budget ? 5 : 0) + reservePoints,
   };
-  const hard = [
+  const baseHard = [
     !a.adult && "age",
     a.rental && !a.permission && "permission",
     !a.family && "family",
@@ -174,16 +217,19 @@ export function scoreApplication(a: Evidence, p: Animal) {
     a.severeAllergy && "allergy",
     !a.continuity && "future",
     contradictoryHours && "schedule",
+    a.travel === false && "travel",
   ].filter((x): x is string => !!x);
+  const hard = mergeUnique(baseHard, a.qualityHardFlags);
   const soft = [
     a.alone > 10 && "alone",
     !a.safe && "safety",
     a.child && highEnergyDog && "children",
     a.years === 0 && !!p.specialNeeds && "experience",
   ].filter((x): x is string => !!x);
+  const effectiveCap = combineCaps(hard.length, a.qualityCap);
   const breakdown =
-    hard.length > 0
-      ? capBreakdown(rawBreakdown, hardFlagScoreCap(hard.length))
+    effectiveCap !== null
+      ? capBreakdown(rawBreakdown, effectiveCap)
       : rawBreakdown;
   const total = Object.values(breakdown).reduce((x, y) => x + y, 0);
   return {
@@ -191,6 +237,6 @@ export function scoreApplication(a: Evidence, p: Animal) {
     breakdown,
     hard,
     soft,
-    advice: applicationAdvice(total, hard),
+    advice: applicationAdvice(total, hard, a.credibility),
   };
 }

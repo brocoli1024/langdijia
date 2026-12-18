@@ -5,14 +5,23 @@ import Link from "next/link";
 import { db } from "@/server/db";
 import { requireUser } from "@/server/session";
 import { formLocale } from "@/features/forms/locale";
-import { applicationGroups, tr, type Answers } from "@/features/forms/fields";
+import { applicationGroups, tr } from "@/features/forms/fields";
 import { open } from "@/server/adoption/private-data";
 import {
   allowedTransition,
   transitions,
   canReview,
 } from "@/lib/adoption/state";
-import { calibrateStoredScore } from "@/lib/adoption/scoring";
+import {
+  credibilityDisclaimer,
+  credibilityLabel,
+  followUpPromptText,
+  qualityReasonText,
+} from "@/lib/adoption/quality";
+import {
+  assessStoredApplication,
+  openApplicationPayload,
+} from "@/server/adoption/assessment";
 import { label } from "@/features/adoption/labels";
 import {
   transitionApplication,
@@ -35,12 +44,21 @@ export default async function Review({
   if (!a || a.status === "DRAFT" || !canReview(u, a.pet.shelterId)) notFound();
   const lang = await formLocale();
   const t = (z: string, e: string) => (lang === "en" ? e : z);
-  const data = open<{ answers?: Answers; supplement?: string }>(a.answers);
-  const assessment = calibrateStoredScore({
+  const data = openApplicationPayload(a.answers) ?? {};
+  const assessment = assessStoredApplication({
     suitabilityScore: a.suitabilityScore,
     scoreBreakdown: a.scoreBreakdown,
     flags: a.flags,
+    answers: a.answers,
   });
+  let reviewerNoteText: string | null = null;
+  if (a.reviewerNote) {
+    try {
+      reviewerNoteText = open<string>(a.reviewerNote);
+    } catch {
+      reviewerNoteText = null;
+    }
+  }
   return (
     <div className="flow-wrap">
       <Link href="/shelter/applications">
@@ -93,7 +111,48 @@ export default async function Review({
         ))}
       </section>
       <section className="flow-panel">
+        <h2>
+          {t("回答可信度檢核", "Response credibility check")} ·{" "}
+          {credibilityLabel(assessment.credibility.level, lang)}
+        </h2>
+        <p>{credibilityDisclaimer(lang)}</p>
+        {assessment.credibility.reasons.length > 0 && (
+          <>
+            <p className="flow-warning">
+              <strong>{t("檢核原因", "Findings")}</strong>
+            </p>
+            <ul>
+              {assessment.credibility.reasons.map((code) => (
+                <li key={code}>{qualityReasonText(code, lang)}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        {assessment.credibility.prompts.length > 0 && (
+          <>
+            <p>
+              <strong>
+                {t("建議補件與確認項目", "Suggested follow-up and verification")}
+              </strong>
+            </p>
+            <ul>
+              {assessment.credibility.prompts.map((code) => (
+                <li key={code}>{followUpPromptText(code, lang)}</li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+      <section className="flow-panel">
         <h2>{t("申請內容", "Application details")}</h2>
+        {!data.answers && (
+          <p className="flow-warning">
+            {t(
+              "此案件目前無法讀取原始申請作答內容，請聯繫申請人核對。",
+              "Readable application answers are unavailable for this record.",
+            )}
+          </p>
+        )}
         {applicationGroups.map((g) => (
           <details key={g.title[0]}>
             <summary>{tr(g.title, lang)}</summary>
@@ -104,7 +163,7 @@ export default async function Review({
                   <div key={f.key}>
                     <dt>{tr(f.label, lang)}</dt>
                     <dd>
-                      {v !== undefined && f.values?.[Number(v)]
+                      {v !== undefined && v !== "" && f.values?.[Number(v)]
                         ? tr(f.values[Number(v)], lang)
                         : f.input === "checkbox"
                           ? v === "1"
@@ -130,9 +189,9 @@ export default async function Review({
             {t("補充資料", "Additional information")} · {data.supplement}
           </p>
         )}
-        {a.reviewerNote && (
+        {reviewerNoteText && (
           <p>
-            {t("審核備註", "Reviewer note")} · {open<string>(a.reviewerNote)}
+            {t("審核備註", "Reviewer note")} · {reviewerNoteText}
           </p>
         )}
       </section>

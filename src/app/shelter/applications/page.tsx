@@ -6,7 +6,12 @@ import { db } from "@/server/db";
 import { requireUser } from "@/server/session";
 import { formLocale } from "@/features/forms/locale";
 import { label } from "@/features/adoption/labels";
-import { calibrateStoredScore } from "@/lib/adoption/scoring";
+import {
+  credibilityShortDisclaimer,
+  credibilityShortLabel,
+  qualityReasonText,
+} from "@/lib/adoption/quality";
+import { assessStoredApplication } from "@/server/adoption/assessment";
 import { transitions } from "@/lib/adoption/state";
 import {
   firstSearchParam,
@@ -52,32 +57,39 @@ export default async function Applications({
       id: true,
       status: true,
       suitabilityScore: true,
+      scoreBreakdown: true,
       flags: true,
+      answers: true,
       submittedAt: true,
       pet: { select: { name: true } },
     },
     orderBy: { submittedAt: "desc" },
   });
-  const calibratedRows = allRows
+  const assessedRows = allRows
     .map((a) => ({
-      ...a,
-      calibrated: calibrateStoredScore({
+      id: a.id,
+      status: a.status,
+      submittedAt: a.submittedAt,
+      pet: a.pet,
+      assessment: assessStoredApplication({
         suitabilityScore: a.suitabilityScore,
+        scoreBreakdown: a.scoreBreakdown,
         flags: a.flags,
+        answers: a.answers,
       }),
     }))
-    .filter((a) => a.calibrated.total >= minScore)
+    .filter((a) => a.assessment.total >= minScore)
     .filter((a) =>
       petQuery ? matchesPetName(a.pet.name, petQuery, localize) : true,
     );
   const rows =
     sortParam === "score"
-      ? [...calibratedRows].sort(
+      ? [...assessedRows].sort(
           (a, b) =>
-            b.calibrated.total - a.calibrated.total ||
+            b.assessment.total - a.assessment.total ||
             (b.submittedAt?.getTime() ?? 0) - (a.submittedAt?.getTime() ?? 0),
         )
-      : calibratedRows;
+      : assessedRows;
   return (
     <div className="flow-wrap">
       <Link href="/shelter">
@@ -93,6 +105,7 @@ export default async function Applications({
           )}
         </p>
       )}
+      <p>{credibilityShortDisclaimer(lang)}</p>
       <form className="flow-panel flow-fields">
         <label>
           {t("毛孩名字", "Pet name")}
@@ -149,26 +162,49 @@ export default async function Applications({
       {!rows.length && (
         <p>{t("尚無符合的申請。", "No matching applications.")}</p>
       )}
-      {rows.map((a) => (
-        <article key={a.id} className="flow-panel">
-          <h2>
-            <Link href={"/shelter/applications/" + a.id}>
-              {localize(a.pet.name)}
-            </Link>
-          </h2>
-          <p>
-            {label(a.status, lang)} · {a.calibrated.total}/100
-          </p>
-          {a.calibrated.capped && (
-            <p className="flow-warning">
-              {t(
-                "因含需人工確認項目，分數已依規則限制上限。",
-                "Score capped due to items requiring manual review.",
-              )}
+      {rows.map((a) => {
+        const firstReason = a.assessment.credibility.reasons[0];
+        const extraReasons = Math.max(
+          0,
+          a.assessment.credibility.reasons.length - 1,
+        );
+        return (
+          <article key={a.id} className="flow-panel">
+            <h2>
+              <Link href={"/shelter/applications/" + a.id}>
+                {localize(a.pet.name)}
+              </Link>
+            </h2>
+            <p>
+              {label(a.status, lang)} · {a.assessment.total}/100 ·{" "}
+              {credibilityShortLabel(a.assessment.credibility.level, lang)}
             </p>
-          )}
-        </article>
-      ))}
+            {a.assessment.capped && (
+              <p className="flow-warning">
+                {t(
+                  "因含需人工確認項目，分數已依規則限制上限。",
+                  "Score capped due to items requiring manual review.",
+                )}
+              </p>
+            )}
+            {firstReason && (
+              <p
+                className={
+                  a.assessment.credibility.level === "low" ||
+                  a.assessment.credibility.level === "unavailable"
+                    ? "flow-warning"
+                    : undefined
+                }
+              >
+                {qualityReasonText(firstReason, lang)}
+                {extraReasons > 0
+                  ? t(`（另有 ${extraReasons} 項待確認）`, ` (+${extraReasons} more)`)
+                  : ""}
+              </p>
+            )}
+          </article>
+        );
+      })}
     </div>
   );
 }
