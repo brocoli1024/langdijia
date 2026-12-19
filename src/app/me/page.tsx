@@ -481,14 +481,14 @@ export default async function Me() {
   const needsBackup = !u.isDemo && !backupCount;
   const isAdmin = u.role === "ADMIN";
   const isShelterStaff = u.role === "SHELTER_STAFF";
-  const settingLinks = isShelterStaff
+  const hasRoleLink = isAdmin || isShelterStaff;
+  const settingLinks = hasRoleLink
     ? SETTING_LINKS.filter(([path]) => path !== "preferences")
     : SETTING_LINKS;
   const applicationHref =
     isShelterStaff && u.shelterId
       ? "/shelter/applications"
       : "/me/applications";
-  const hasRoleLink = isAdmin || isShelterStaff;
 
   return (
     <section className={`pm-panel ${styles.page}`}>
@@ -559,7 +559,7 @@ export default async function Me() {
       <div className={styles.workspace}>
         <div className={styles.navColumn}>
           <nav aria-label={t("帳戶導覽", "Account navigation")}>
-            {isShelterStaff ? (
+            {hasRoleLink ? (
               <div className={styles.navGroup}>
                 <h2 className={styles.groupTitle}>
                   {t("帳戶設定", "Account settings")}
@@ -582,63 +582,6 @@ export default async function Me() {
                   ))}
                 </div>
               </div>
-            ) : isAdmin ? (
-              <>
-                <div className={styles.navGroup}>
-                  <h2 className={styles.groupTitle}>
-                    {t("帳戶設定", "Account settings")}
-                  </h2>
-                  <div className={styles.navList}>
-                    {SETTING_LINKS.map(([path, zh, enLabel]) => (
-                      <Link
-                        key={path}
-                        href={"/me/" + path}
-                        className={styles.navRow}
-                      >
-                        <span className={styles.navIcon}>
-                          <NavIcon kind={path} />
-                        </span>
-                        <span className={styles.navLabel}>
-                          {t(zh, enLabel)}
-                        </span>
-                        <span className={styles.navArrow}>
-                          <ChevronIcon />
-                        </span>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-
-                <details className={styles.personalDetails}>
-                  <summary className={styles.personalSummary}>
-                    <span>
-                      {t("個人領養功能", "Personal adoption features")}
-                    </span>
-                    <span className={styles.summaryArrow}>
-                      <ChevronIcon />
-                    </span>
-                  </summary>
-                  <div className={styles.navList}>
-                    {COMPANION_LINKS.map(([path, zh, enLabel]) => (
-                      <Link
-                        key={path}
-                        href={"/me/" + path}
-                        className={styles.navRow}
-                      >
-                        <span className={styles.navIcon}>
-                          <NavIcon kind={path} />
-                        </span>
-                        <span className={styles.navLabel}>
-                          {t(zh, enLabel)}
-                        </span>
-                        <span className={styles.navArrow}>
-                          <ChevronIcon />
-                        </span>
-                      </Link>
-                    ))}
-                  </div>
-                </details>
-              </>
             ) : (
               <>
                 <div className={styles.navGroup}>
