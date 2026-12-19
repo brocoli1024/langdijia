@@ -6,8 +6,17 @@ import zh from "../../../messages/promo.zh-TW.json";
 export async function HomeExtras() {
   const [{ m, locale }, animals, shelters] = await Promise.all([
     siteLanguage(),
-    db.pet.count({ where: { isDemo: true } }),
-    db.shelter.findMany({ where: { isDemo: true }, select: { city: true } }),
+    db.pet.count({
+      where: {
+        isDemo: true,
+        moderationStatus: "VISIBLE",
+        shelter: { disabledAt: null },
+      },
+    }),
+    db.shelter.findMany({
+      where: { isDemo: true, disabledAt: null },
+      select: { city: true },
+    }),
   ]);
   const captions = locale === "en" ? en : zh;
   const stats: [string, number, string][] = [

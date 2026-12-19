@@ -54,7 +54,12 @@ beforeAll(async () => {
     "prisma/migrations/202612040001_provider/migration.sql",
     "utf8",
   );
-  for (const s of (sql + ";" + options + ";" + provider)
+  const platform = await readFile(
+    "prisma/migrations/20261219000100_platform/migration.sql",
+    "utf8",
+  );
+  for (const s of (sql + ";" + options + ";" + provider + ";" + platform)
+    .replace(/--[^\r\n]*/g, "")
     .split(";")
     .map((v) => v.trim())
     .filter(Boolean))

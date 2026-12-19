@@ -12,7 +12,7 @@ export async function GET(
         select: {
           ownerId: true,
           status: true,
-          pet: { select: { status: true } },
+          pet: { select: { status: true, moderationStatus: true } },
         },
       },
     },
@@ -21,6 +21,7 @@ export async function GET(
   const r = item.listing;
   if (
     r.status !== "PUBLISHED" ||
+    r.pet?.moderationStatus !== "VISIBLE" ||
     !["AVAILABLE", "PENDING"].includes(r.pet?.status || "")
   ) {
     const u = await currentUser();

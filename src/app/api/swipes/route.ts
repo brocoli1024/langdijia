@@ -31,7 +31,12 @@ export async function POST(r: Request) {
         ? 200
         : 409;
     const pet = await tx.pet.findFirst({
-      where: { id: event.petId, status: "AVAILABLE" },
+      where: {
+        id: event.petId,
+        status: "AVAILABLE",
+        moderationStatus: "VISIBLE",
+        shelter: { disabledAt: null },
+      },
     });
     if (!pet) return 404;
     await tx.swipeEvent.create({ data: { ...event, ...who, id } });

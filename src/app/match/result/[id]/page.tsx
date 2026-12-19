@@ -31,10 +31,13 @@ export default async function Result({
   >;
   const pets = await db.pet.findMany({
     where: { id: { in: r.rankings.map((x) => x.petId) } },
+    include: { shelter: { select: { disabledAt: true } } },
   });
+  const isVisible = (p: (typeof pets)[number] | undefined) =>
+    Boolean(p && p.moderationStatus === "VISIBLE" && !p.shelter.disabledAt);
   const top = r.rankings
     .map((x) => pets.find((p) => p.id === x.petId))
-    .find((p) => p?.status === "AVAILABLE");
+    .find((p) => isVisible(p) && p?.status === "AVAILABLE");
   const useSaved = JSON.parse(row.results).useSaved !== false;
   const species = (s: string) =>
     s === "CAT" ? t("貓", "cat") : t("狗", "dog");
@@ -105,7 +108,7 @@ export default async function Result({
       <div className="match-list">
         {r.rankings.map((item, index) => {
           const p = pets.find((p) => p.id === item.petId);
-          if (!p)
+          if (!p || !isVisible(p))
             return (
               <p key={item.petId}>
                 {t("此毛孩已下架", "This listing was removed")}

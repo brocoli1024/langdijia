@@ -9,11 +9,18 @@ export async function POST(r: Request) {
   if (!v.success) return new Response(null, { status: 400 });
   const who = await owner(),
     { petId, save } = v.data;
-  if (
-    !(await db.pet.findUnique({ where: { id: petId }, select: { id: true } }))
-  )
-    return new Response(null, { status: 404 });
-  if (save)
+  if (save) {
+    if (
+      !(await db.pet.findFirst({
+        where: {
+          id: petId,
+          moderationStatus: "VISIBLE",
+          shelter: { disabledAt: null },
+        },
+        select: { id: true },
+      }))
+    )
+      return new Response(null, { status: 404 });
     await db.favorite.upsert({
       where: who.userId
         ? { userId_petId: { userId: who.userId, petId } }
@@ -21,6 +28,12 @@ export async function POST(r: Request) {
       create: { ...who, petId },
       update: {},
     });
-  else await db.favorite.deleteMany({ where: { ...who, petId } });
+  } else {
+    if (
+      !(await db.pet.findUnique({ where: { id: petId }, select: { id: true } }))
+    )
+      return new Response(null, { status: 404 });
+    await db.favorite.deleteMany({ where: { ...who, petId } });
+  }
   return Response.json({ saved: save });
 }

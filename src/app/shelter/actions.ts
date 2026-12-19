@@ -32,7 +32,11 @@ export async function updatePet(f: FormData) {
     .parse(Object.fromEntries(f));
   await db.$transaction(async (tx) => {
     const row = await tx.pet.updateMany({
-      where: { id: p.id, shelterId: u.shelterId },
+      where: {
+        id: p.id,
+        shelterId: u.shelterId,
+        shelter: { disabledAt: null },
+      },
       data: {
         name: p.name,
         providerType: p.providerType,

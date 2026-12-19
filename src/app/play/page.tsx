@@ -42,7 +42,11 @@ export default async function Play({
     lastLike,
   ] = await Promise.all([
     db.pet.findMany({
-      where: { status: "AVAILABLE" },
+      where: {
+        status: "AVAILABLE",
+        moderationStatus: "VISIBLE",
+        shelter: { disabledAt: null },
+      },
       select: {
         id: true,
         name: true,
@@ -95,7 +99,11 @@ export default async function Play({
         userId: u.id,
         action: { in: ["LIKE", "SUPERLIKE"] },
         undo: null,
-        pet: { status: "AVAILABLE" },
+        pet: {
+          status: "AVAILABLE",
+          moderationStatus: "VISIBLE",
+          shelter: { disabledAt: null },
+        },
       },
       orderBy: { createdAt: "desc" },
       select: { createdAt: true, petId: true },

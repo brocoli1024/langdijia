@@ -79,7 +79,14 @@ export async function finishGame(
     });
     if (
       !s ||
-      !(await tx.pet.count({ where: { id: petId, status: "AVAILABLE" } }))
+      !(await tx.pet.count({
+        where: {
+          id: petId,
+          status: "AVAILABLE",
+          moderationStatus: "VISIBLE",
+          shelter: { disabledAt: null },
+        },
+      }))
     )
       return 0;
     const now = new Date(),
@@ -112,7 +119,16 @@ export async function evidence(
     return;
   if (action !== "share_pet" && !guideSlugs.includes(id)) return;
   if (action === "share_pet") {
-    if (!(await db.pet.count({ where: { id } }))) return;
+    if (
+      !(await db.pet.count({
+        where: {
+          id,
+          moderationStatus: "VISIBLE",
+          shelter: { disabledAt: null },
+        },
+      }))
+    )
+      return;
   } else if (action === "read_guide") {
     const timer = await db.auditLog.findFirst({
       where: { actorId: u.id, action: "read_start", entityId: id },

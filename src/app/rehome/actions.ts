@@ -83,6 +83,7 @@ export async function review(f: FormData) {
     const row = await tx.rehome.findUnique({
       where: { id },
       include: {
+        owner: { select: { suspendedAt: true } },
         media: {
           select: { id: true, mime: true },
           orderBy: { position: "asc" },
@@ -90,6 +91,7 @@ export async function review(f: FormData) {
       },
     });
     if (!row || row.ownerId === u.id || row.status !== "PENDING") return;
+    if (decision === "approve" && row.owner.suspendedAt) return;
     const approve = decision === "approve";
     const changed = await tx.rehome.updateMany({
       where: { id, status: "PENDING" },

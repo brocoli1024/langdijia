@@ -6,6 +6,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { siteLanguage } from "../components/site-messages";
 import { LanguageSwitch } from "../components/LanguageSwitch";
 import { SiteIcon, type SiteIconName } from "../components/SiteIcon";
+import { getActiveAnnouncements } from "@/server/platform";
 import "./globals.css";
 import "./panels.css";
 import "./journal.css";
@@ -21,7 +22,10 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { m, locale } = await siteLanguage();
+  const [{ m, locale }, announcements] = await Promise.all([
+    siteLanguage(),
+    getActiveAnnouncements(),
+  ]);
   const mainLinks = [
     ["/adopt", locale === "en" ? "Adopt" : "我要領養"],
     ["/rehome", locale === "en" ? "Rehome" : "我要送養"],
@@ -119,6 +123,55 @@ export default async function RootLayout({
               </div>
             </div>
           </header>
+          {announcements.length > 0 && (
+            <section
+              aria-label={
+                locale === "en" ? "Site announcements" : "系統公告與維護通知"
+              }
+              style={{
+                background: "var(--fog)",
+                borderBottom: "1px solid var(--line)",
+              }}
+            >
+              <div
+                className="container"
+                style={{
+                  display: "grid",
+                  gap: "8px",
+                  paddingBlock: "10px",
+                }}
+              >
+                {announcements.map((item) => (
+                  <div
+                    key={item.id}
+                    role={item.severity === "INFO" ? "status" : "alert"}
+                    style={{
+                      padding: "10px 14px",
+                      borderRadius: "10px",
+                      background:
+                        item.severity === "WARNING"
+                          ? "#fdece6"
+                          : item.severity === "MAINTENANCE"
+                            ? "var(--sun)"
+                            : "var(--mint)",
+                      borderLeft:
+                        item.severity === "WARNING"
+                          ? "4px solid var(--accent)"
+                          : "4px solid var(--leaf)",
+                      color: "var(--ink)",
+                      fontSize: "14px",
+                      overflowWrap: "anywhere",
+                    }}
+                  >
+                    <strong>
+                      {locale === "en" ? item.titleEn : item.titleZh}
+                    </strong>{" "}
+                    <span>{locale === "en" ? item.bodyEn : item.bodyZh}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
           <main id="main-content" tabIndex={-1}>
             {children}
           </main>

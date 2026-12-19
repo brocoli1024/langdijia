@@ -45,7 +45,7 @@ export default async function PetPage({
     }),
     who ? db.favorite.findFirst({ where: { ...who, petId: id } }) : null,
   ]);
-  if (!p) notFound();
+  if (!p || p.moderationStatus !== "VISIBLE") notFound();
   const listing = await db.rehome.findUnique({
     where: { petId: id },
     include: {
@@ -53,6 +53,8 @@ export default async function PetPage({
     },
   });
   if (listing?.status === "WITHDRAWN") notFound();
+  const en = jar.get("NEXT_LOCALE")?.value === "en";
+  const shelterDisabled = Boolean(p.shelter.disabledAt);
   const value = points._sum.delta ?? 0,
     status =
       (
@@ -89,6 +91,27 @@ export default async function PetPage({
           <div className="pet-actions">
             <FavoriteButton initial={!!favorite} petId={id} t={t} />
             <SharePet petId={id} />
+            {user && (!listing || listing.ownerId !== user.id) && (
+              <Link
+                className="secondary"
+                href={"/report?type=PET&targetId=" + encodeURIComponent(id)}
+              >
+                {en ? "Report listing" : "檢舉此刊登"}
+              </Link>
+            )}
+            {user && listing && listing.ownerId !== user.id && (
+              <Link
+                className="secondary"
+                href={
+                  "/report?type=USER&targetId=" +
+                  encodeURIComponent(listing.ownerId) +
+                  "&petId=" +
+                  encodeURIComponent(id)
+                }
+              >
+                {en ? "Report member" : "檢舉送養會員"}
+              </Link>
+            )}
           </div>
         </div>
         <div>
@@ -143,10 +166,17 @@ export default async function PetPage({
                 .filter(Boolean)
                 .join(" / ") || "—"}
             </p>
-            {p.status === "AVAILABLE" && (
+            {p.status === "AVAILABLE" && !shelterDisabled && (
               <Link className="primary" href={"/adopt/" + id + "/apply"}>
                 {t.apply}
               </Link>
+            )}
+            {p.status === "AVAILABLE" && shelterDisabled && (
+              <p role="status">
+                {en
+                  ? "This shelter is currently inactive and not accepting new applications."
+                  : "此收容所目前已停用，暫不接受新領養申請。"}
+              </p>
             )}
           </section>
           <section>

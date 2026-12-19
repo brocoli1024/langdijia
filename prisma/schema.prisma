@@ -38,6 +38,10 @@ model User {
   isDemo                Boolean               @default(false)
   leaderboardOptIn      Boolean               @default(false)
   nickname              String?
+  suspendedAt           DateTime?
+  suspendedReason       String?
+  suspendedById         String?
+  tokenVersion          Int                   @default(0)
   createdAt             DateTime              @default(now())
   shelter               Shelter?              @relation(fields: [shelterId], references: [id], onDelete: SetNull)
   swipes                SwipeEvent[]
@@ -56,6 +60,10 @@ model User {
   auditLogs             AuditLog[]
   pledges               VolunteerPledge[]
   notifications         Notification[]
+  reportsFiled          ContentReport[]       @relation("REPORTER")
+  reportsReceived       ContentReport[]       @relation("REPORTED_USER")
+  reportsReviewed       ContentReport[]       @relation("REPORT_REVIEWER")
+  announcements         PlatformAnnouncement[] @relation("ANNOUNCEMENT_AUTHOR")
 }
 
 model ShelterGrant {
@@ -77,8 +85,11 @@ model Shelter {
   contactEmail String
   phone        String
   description  String
-  verifiedAt   DateTime?
-  isDemo       Boolean              @default(false)
+  verifiedAt     DateTime?
+  disabledAt     DateTime?
+  disabledReason String?
+  disabledById   String?
+  isDemo         Boolean              @default(false)
   staff        User[]
   pets         Pet[]
   donations    Donation[]
@@ -117,24 +128,30 @@ model Pet {
   specialNeeds Boolean               @default(false)
   description  String
   photoUrls    String
-  fundGoal     Int                   @default(10000)
-  status       String                @default("AVAILABLE")
-  arrivedAt    DateTime              @default(now())
-  isDemo       Boolean               @default(false)
-  shelter      Shelter               @relation(fields: [shelterId], references: [id], onDelete: Cascade)
-  swipes       SwipeEvent[]
-  favorites    Favorite[]
-  similarities PetSimilarity[]       @relation("SIM")
-  similarTo    PetSimilarity[]       @relation("OTHER")
-  impressions  Impression[]
-  applications AdoptionApplication[]
-  donations    Donation[]
-  allocations  DonationAllocation[]
-  fundUsages   FundUsage[]
-  completions  TaskCompletion[]
-  ledger       PointLedger[]
+  fundGoal         Int                   @default(10000)
+  status           String                @default("AVAILABLE")
+  moderationStatus String                @default("VISIBLE")
+  moderationReason String?
+  moderatedAt      DateTime?
+  moderatedById    String?
+  arrivedAt        DateTime              @default(now())
+  isDemo           Boolean               @default(false)
+  shelter          Shelter               @relation(fields: [shelterId], references: [id], onDelete: Cascade)
+  swipes           SwipeEvent[]
+  favorites        Favorite[]
+  similarities     PetSimilarity[]       @relation("SIM")
+  similarTo        PetSimilarity[]       @relation("OTHER")
+  impressions      Impression[]
+  applications     AdoptionApplication[]
+  donations        Donation[]
+  allocations      DonationAllocation[]
+  fundUsages       FundUsage[]
+  completions      TaskCompletion[]
+  ledger           PointLedger[]
+  reports          ContentReport[]
 
   @@index([status, species, size])
+  @@index([moderationStatus, status])
   @@index([shelterId])
 }
 
@@ -653,4 +670,47 @@ model FollowupReminder {
   actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([followupId, sentAt])
+}
+
+model ContentReport {
+  id             String    @id @default(cuid())
+  reporterId     String
+  targetType     String
+  targetPetId    String?
+  targetUserId   String?
+  category       String
+  reason         String
+  status         String    @default("OPEN")
+  resolutionNote String?
+  reviewedById   String?
+  reviewedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  reporter       User      @relation("REPORTER", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetPet      Pet?      @relation(fields: [targetPetId], references: [id], onDelete: Cascade)
+  targetUser     User?     @relation("REPORTED_USER", fields: [targetUserId], references: [id], onDelete: Cascade)
+  reviewedBy     User?     @relation("REPORT_REVIEWER", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([reporterId, targetType, status])
+  @@index([targetPetId])
+  @@index([targetUserId])
+}
+
+model PlatformAnnouncement {
+  id            String    @id @default(cuid())
+  titleZh       String
+  titleEn       String
+  bodyZh        String
+  bodyEn        String
+  severity      String    @default("INFO")
+  active        Boolean   @default(true)
+  publishedAt   DateTime  @default(now())
+  unpublishedAt DateTime?
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  createdBy     User?     @relation("ANNOUNCEMENT_AUTHOR", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([active, publishedAt])
 }

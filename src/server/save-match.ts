@@ -14,7 +14,11 @@ export async function saveMatch(userId: string, a: Answers, useSaved = true) {
   const [pets, preferences] = await Promise.all([
     db.pet.findMany({
       include: { shelter: { select: { city: true } } },
-      where: { status: "AVAILABLE" },
+      where: {
+        status: "AVAILABLE",
+        moderationStatus: "VISIBLE",
+        shelter: { disabledAt: null },
+      },
     }),
     db.preferenceProfile.findUnique({ where: { userId: userId } }),
   ]);

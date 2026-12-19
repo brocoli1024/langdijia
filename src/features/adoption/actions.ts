@@ -40,7 +40,12 @@ export async function saveApplication(
 
   const alerts = await db.$transaction(async (tx) => {
     const pet = await tx.pet.findFirst({
-      where: { id: petId, status: "AVAILABLE" },
+      where: {
+        id: petId,
+        status: "AVAILABLE",
+        moderationStatus: "VISIBLE",
+        shelter: { disabledAt: null },
+      },
     });
     if (!pet) return null;
     const listing = await tx.rehome.findUnique({ where: { petId } });

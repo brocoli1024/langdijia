@@ -1,0 +1,129 @@
+.wrap {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: clamp(28px, 5vw, 56px) max(18px, 3vw);
+  color: var(--ink);
+  min-width: 0;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 650;
+  color: var(--leaf);
+  margin-bottom: 8px;
+}
+
+.backLink:hover {
+  color: var(--accent);
+}
+
+.wrap h1 {
+  font-size: clamp(1.75rem, 3.6vw, 2.4rem);
+  font-weight: 800;
+  margin: 0 0 8px;
+}
+
+.lead {
+  color: var(--quiet);
+  margin: 0 0 20px;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+
+.form {
+  display: grid;
+  gap: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 650;
+  font-size: 0.92rem;
+}
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid #a5b3a4;
+  background: var(--white);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.field textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.submitBtn {
+  justify-self: start;
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: 10px;
+  background: #26503c;
+  color: var(--white);
+  font-weight: 750;
+  border: 0;
+}
+
+.submitBtn:hover {
+  background: #1d3f2f;
+}
+
+.feedbackOk,
+.feedbackError {
+  padding: 14px 16px;
+  border-radius: 12px;
+  margin-bottom: 18px;
+  font-weight: 650;
+}
+
+.feedbackOk {
+  background: var(--mint);
+  border: 1px solid var(--leaf);
+  color: var(--ink);
+}
+
+.feedbackError {
+  background: #fdece6;
+  border: 1px solid var(--accent);
+  color: #6b240d;
+}
+
+.list {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+  margin: 12px 0 0;
+}
+
+.listItem {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  font-size: 0.85rem;
+  color: var(--quiet);
+  margin: 4px 0;
+}

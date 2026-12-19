@@ -440,6 +440,8 @@ async function loadFeaturedPet(): Promise<FeaturedPet | null> {
   const publicPets = await db.pet.findMany({
     where: {
       status: "AVAILABLE",
+      moderationStatus: "VISIBLE",
+      shelter: { disabledAt: null },
       OR: [{ listing: null }, { listing: { status: "PUBLISHED" } }],
     },
     select: {

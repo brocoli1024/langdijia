@@ -89,7 +89,14 @@ export async function claimTask(
     const task = await tx.task.findFirst({ where: { key, active: true } });
     if (
       !task ||
-      !(await tx.pet.findFirst({ where: { id: petId, status: "AVAILABLE" } }))
+      !(await tx.pet.findFirst({
+        where: {
+          id: petId,
+          status: "AVAILABLE",
+          moderationStatus: "VISIBLE",
+          shelter: { disabledAt: null },
+        },
+      }))
     )
       return "unavailable";
     const count = await tx.taskCompletion.count({

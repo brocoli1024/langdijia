@@ -84,7 +84,9 @@ export async function discover(
       ? db.preferenceProfile.findUnique({ where: { userId: who.userId } })
       : null,
     db.pet.findMany({
-      include: { shelter: { select: { city: true, name: true } } },
+      include: {
+        shelter: { select: { city: true, name: true, disabledAt: true } },
+      },
     }),
     popularGroups(),
     who.userId ? preferenceWindows(who.userId) : null,
@@ -97,6 +99,8 @@ export async function discover(
   const eligible = all.filter(
     (p) =>
       p.status === "AVAILABLE" &&
+      p.moderationStatus === "VISIBLE" &&
+      !p.shelter.disabledAt &&
       !seen.has(p.id) &&
       allowed(p, options) &&
       (!f.sex || f.sex === p.sex) &&

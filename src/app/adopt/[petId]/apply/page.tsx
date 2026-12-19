@@ -18,8 +18,11 @@ export default async function Apply({
   const localize = await recordLabel();
   const u = await requireUser();
   const { petId } = await params;
-  const pet = await db.pet.findUnique({ where: { id: petId } });
-  if (!pet) notFound();
+  const pet = await db.pet.findUnique({
+    where: { id: petId },
+    include: { shelter: { select: { disabledAt: true } } },
+  });
+  if (!pet || pet.moderationStatus !== "VISIBLE") notFound();
   const listing = await db.rehome.findUnique({ where: { petId } });
   if (listing?.ownerId === u.id) notFound();
   const row = await db.adoptionApplication.findFirst({
@@ -50,6 +53,7 @@ export default async function Apply({
           : "送出後由收容所或送養人審核，填寫途中可隨時儲存草稿。"}
       </p>
       {pet.status === "AVAILABLE" &&
+      !pet.shelter.disabledAt &&
       attempt &&
       (!listing || listing.status === "PUBLISHED") ? (
         <>

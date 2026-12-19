@@ -19,6 +19,7 @@ export default async function Filter({
     t = swipeText(en),
     l = (z: string, e: string) => (en ? e : z);
   const cities = await db.shelter.findMany({
+    where: { disabledAt: null },
     distinct: ["city"],
     select: { city: true },
     orderBy: { city: "asc" },
@@ -54,11 +55,15 @@ export default async function Filter({
   };
   const where = {
     status: "AVAILABLE" as const,
+    moderationStatus: "VISIBLE" as const,
     species: get("species") as "CAT" | "DOG" | undefined,
     sex: get("sex") as "M" | "F" | undefined,
     size: get("size") as "S" | "M" | "L" | undefined,
     ageMonths: ranges[get("age") as keyof typeof ranges],
-    shelter: get("city") ? { city: get("city") } : undefined,
+    shelter: {
+      disabledAt: null,
+      ...(get("city") ? { city: get("city") } : {}),
+    },
   };
   const count = await db.pet.count({ where }),
     pages = Math.max(1, Math.ceil(count / 12)),

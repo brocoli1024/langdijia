@@ -109,6 +109,7 @@ beforeAll(async () => {
   await applyMigration("202612030001_options");
   await applyMigration("202612050001_rehome");
   await applyMigration("202612040001_provider");
+  await applyMigration("20261219000100_platform");
   db = new PrismaClient({
     datasourceUrl: "file:" + filename.replaceAll("\\", "/"),
   });

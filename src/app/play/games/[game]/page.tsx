@@ -19,7 +19,12 @@ export default async function GamePage({
   if (petId !== undefined && typeof petId !== "string")
     redirect("/play?petId=");
   const p = await db.pet.findFirst({
-    where: { id: petId, status: "AVAILABLE" },
+    where: {
+      id: petId,
+      status: "AVAILABLE",
+      moderationStatus: "VISIBLE",
+      shelter: { disabledAt: null },
+    },
   });
   if (!p) redirect("/play?petId=" + encodeURIComponent(petId ?? ""));
   return (

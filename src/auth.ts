@@ -17,15 +17,23 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (!token.sub) return null;
       const row = await db.user.findUnique({
         where: { id: token.sub },
-        select: { passwordHash: true },
+        select: { passwordHash: true, suspendedAt: true, tokenVersion: true },
       });
-      if (!row) return null;
+      if (!row || row.suspendedAt) return null;
       const stamp = createHash("sha256").update(row.passwordHash).digest("hex");
-      if (user)
-        token.passwordStamp = (
-          user as typeof user & { passwordStamp?: string }
-        ).passwordStamp;
-      return token.passwordStamp === stamp ? token : null;
+      if (user) {
+        const authUser = user as typeof user & {
+          passwordStamp?: string;
+          tokenVersion?: number;
+        };
+        token.passwordStamp = authUser.passwordStamp;
+        token.tokenVersion = authUser.tokenVersion ?? 0;
+      }
+      const tokenVersion =
+        typeof token.tokenVersion === "number" ? token.tokenVersion : 0;
+      return token.passwordStamp === stamp && tokenVersion === row.tokenVersion
+        ? token
+        : null;
     },
     session({ session, token }) {
       if (token.sub) session.user.id = token.sub;
@@ -63,7 +71,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const u = await db.user.findUnique({
           where: { email: parsed.data.email },
         });
-        if (!u) return null;
+        if (!u || u.suspendedAt) return null;
         const hostedDemo = process.env.RENDER === "true" && u.isDemo;
         const hostedAdmin =
           hostedDemo && u.id === "demo-admin" && u.role === "ADMIN";
@@ -98,6 +106,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           id: u.id,
           name: u.name,
           email: u.email,
+          tokenVersion: u.tokenVersion,
           passwordStamp: createHash("sha256")
             .update(u.passwordHash)
             .digest("hex"),

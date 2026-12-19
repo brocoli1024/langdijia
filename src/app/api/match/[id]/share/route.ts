@@ -25,12 +25,15 @@ export async function GET(
     r.results,
   ).rankings;
   const pets = await db.pet.findMany({
-    where: { id: { in: ranks.map((x) => x.petId) } },
+    where: {
+      id: { in: ranks.map((x) => x.petId) },
+      status: "AVAILABLE",
+      moderationStatus: "VISIBLE",
+      shelter: { disabledAt: null },
+    },
   });
   const lines = ranks
-    .filter((x) =>
-      pets.some((p) => p.id === x.petId && p.status === "AVAILABLE"),
-    )
+    .filter((x) => pets.some((p) => p.id === x.petId))
     .map(
       (x, i) =>
         '<text x="38" y="' +

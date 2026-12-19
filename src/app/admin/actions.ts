@@ -44,7 +44,11 @@ export async function configure(f: FormData) {
         select: { role: true, shelterId: true },
       });
       await tx.shelter.findFirstOrThrow({
-        where: { id: shelterId, ...organizationFilter },
+        where: {
+          id: shelterId,
+          ...organizationFilter,
+          ...(f.get("access") === "revoke" ? {} : { disabledAt: null }),
+        },
         select: { id: true },
       });
       const key = { userId: id, shelterId };
