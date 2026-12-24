@@ -67,10 +67,29 @@ export class IaiProviderError extends Error {
   }
 }
 
+function parseIaiMatchUserIds(raw: string | undefined): Set<string> {
+  const allowed = new Set<string>();
+  if (!raw) return allowed;
+  for (const part of raw.split(",")) {
+    const id = part.trim();
+    if (!id || id.includes("*") || id.includes("?")) continue;
+    allowed.add(id);
+  }
+  return allowed;
+}
+
 export function isIaiMatchEnabled(
   env: Readonly<Record<string, string | undefined>> = process.env,
+  userId?: string,
 ): boolean {
-  return env.NODE_ENV === "development" && Boolean(env.IAI_API_KEY?.trim());
+  if (!env.IAI_API_KEY?.trim()) return false;
+  if (env.NODE_ENV === "development") return true;
+  if (env.NODE_ENV !== "production") return false;
+  if (!userId) return false;
+  const trimmedUserId = userId.trim();
+  if (!trimmedUserId || trimmedUserId !== userId) return false;
+  if (trimmedUserId.includes("*") || trimmedUserId.includes("?")) return false;
+  return parseIaiMatchUserIds(env.IAI_MATCH_USER_IDS).has(trimmedUserId);
 }
 
 export function parseJsonWithFence(content: string): unknown {

@@ -64,7 +64,7 @@ flowchart LR
 | DATABASE_URL | 預設 file:./pawmatch.db，相對於 prisma/schema.prisma |
 | AUTH_SECRET / FIELD_ENCRYPTION_KEY / MOCK_PAYMENT_KEY | 登入、AES-GCM 欄位加密與模擬金流簽章；開發環境自動產生在 .local |
 | AI_PROVIDER / AI_ENDPOINT / AI_API_KEY / AI_MODEL | 預設 rules；選 llm 並提供相容端點時才發出請求 |
-| IAI_API_KEY | 僅限本機開發（NODE_ENV=development 且非空）時，配對功能優先改用校內 Furen-omni |
+| IAI_API_KEY / IAI_MATCH_USER_IDS | 開發環境（NODE_ENV=development）有非空 IAI_API_KEY 即優先使用校內 Furen-omni；正式環境（production）預設關閉，另需在 IAI_MATCH_USER_IDS 以逗號列出精確授權會員 user.id（trim 排空、大小寫敏感、禁止萬用符號） |
 | NEXT_PUBLIC_DEMO_MODE / PAYMENT_PROVIDER | 示範模式與 mock 金流 |
 | DAILY_POINT_CAP | 每日應援積分上限，預設 200。只計虛擬互動，不兌換實物。 |
 | NEXT_PUBLIC_SITE_URL | 分享頁與影片的正式網址 |
@@ -78,12 +78,15 @@ flowchart LR
 - **資料**：取得收容所授權後，另外建立匯入與同步作業，驗證來源識別碼、送養狀態、影像授權與撤下流程。300 個合成帳號與 20,000 筆滑卡事件適用於離線示範。
 - **PostgreSQL**：Render 使用外部 PostgreSQL，設定請見 [部署說明](docs/HOSTING.md)。本機與 Docker Compose 仍使用 SQLite。
 
-### 校內 AI Hub（Furen-omni）本機開發測試
+### 校內 AI Hub（Furen-omni）開發測試與正式站受控啟用
 
-僅供校內專題本機開發使用，禁止輸入真實個資，亦不可公開或提交 API 金鑰。
+僅限獲授權用途（如校內專題開發與已授權帳號驗證）使用，禁止輸入真實個資，亦不可在程式碼、文件、日誌或版本控制中放置 API 金鑰。
 
-1. 在專案根目錄 `.env.local` 設定 `IAI_API_KEY=<你的金鑰>`（不要加入版本控制）。
-2. 只有在 `NODE_ENV=development` 且 `IAI_API_KEY` 非空時，配對功能會優先啟用 `Furen-omni`（固定端點、不跟隨 redirect、60 秒逾時、`temperature: 0`、`max_tokens: 2400`、`chat_template_kwargs: { enable_thinking: false }`、`response_format: { type: "json_object" }`）；`production`、`test` 不會自動啟用，原本的 generic `rules`／`llm` adapter 與領養後 FAQ（aftercare）行為維持不變。
+1. **本機開發**：在專案根目錄 `.env.local` 設定 `IAI_API_KEY=<你的金鑰>`（不要加入版本控制）。`NODE_ENV=development` 且 `IAI_API_KEY` 非空時優先啟用 `Furen-omni`（不限流）；`test` 環境一律不啟用。
+2. **正式站（Render）受控啟用**：需同時設定 2 個環境變數——`IAI_API_KEY` 與 `IAI_MATCH_USER_IDS`。預設關閉；只有 `NODE_ENV=production`、`IAI_API_KEY` 非空，且伺服器已驗證的登入會員 `user.id` 精確命中 `IAI_MATCH_USER_IDS`（逗號分隔、去除前後空白與空項、大小寫敏感、禁止 `*`／`?` 等萬用符號）時，才會優先啟用 `Furen-omni`（固定端點、不跟隨 redirect、60 秒逾時、`temperature: 0`、`max_tokens: 2400`、`chat_template_kwargs: { enable_thinking: false }`、`response_format: { type: "json_object" }`）。`user.id` 絕不送往模型或寫入日誌。
+   - **取得自己的 `user.id`**：於正式站登入自己（非共用示範帳號）後，開啟 `/api/auth/session`，複製其中的 `user.id` 填入 Render 的 `IAI_MATCH_USER_IDS`。
+   - **限流與備援**：正式站命中白名單後，每人每分鐘最多 6 次配對使用 `Furen-omni`，超量改用規則備援；未授權會員維持原本的 generic `rules`／`llm` adapter；領養後 FAQ（aftercare）行為不變。
+   - **確認與停用**：配對結果記錄模型欄位（成功呼叫時為 `Furen-omni`；備援或未授權則非該模型）。要停用時，請在 Render 清除 `IAI_MATCH_USER_IDS` 與／或 `IAI_API_KEY`。
 3. 精簡協議（omni adapter）：僅傳送精簡匿名問卷（`answers` 與 `answerSummary` 皆排除 `exercise`、`trips`、`shed`、`allergy`、`noise`、`quiet` 等；`answerSummary` 的 `hours`／`play`／`area` 轉為中英定性描述，不傳精確範圍）與前 5 名候選（不足則全部）的代號（`P1`–`P5`）、客觀 `facts`（排除 `noise`）、引擎分數、`hard` 標記與排除過敏／聲量後的必要警示（不傳既有制式理由與第一週建議；聲量、安靜度、過敏與規則評分皆保留於本機）。模型依序輸出相同數量的精簡 JSON（`overallSummary`、`speciesAdvice`、`pets: [{ id, reason, tip }]`），兩段中文摘要各 70 字內，給具體觀察建議且不得列舉問卷或泛化貓狗。凡 AI 欄位提及過敏、低敏、醫療、聲量／安靜度評分（如 `安靜 1/5`、`聲量數值 1/5`）、數字加小時／分鐘／坪、適合無人陪伴、每週／每日運動或問卷清單皆棄用該欄；被阻擋的摘要改用短觀察建議加`（依問卷整理）`（`allergy === "2"` 維持本機重度過敏前綴，alias 洩漏保留原替換契約）。`reason` 或 `tip` 若部分重複僅保留第一筆（其餘 `reason` 保留原規則理由，其餘 `tip` 改用該隻真實特徵的本機雙語問題且不計入 `keptAiCount`）。全批相同、跨寵物或未知 `P數字` 代號仍拒收，`keptAiCount === 0` 時重試後 fallback 至規則結果。
 4. 配對規則引擎採多維加權契合度（總基礎權重 100 分，依實際填答與特徵漸進給分，不依名次、亂數或 ID 製造分差，不推測掉毛或病史；空間契合度 `spaceFit` 在 `sizeDiff = 0` 處連續遞減，空間增加不會扣分）：
 

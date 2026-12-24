@@ -133,6 +133,182 @@ describe("isIaiMatchEnabled & configuredMatchProvider", () => {
       vi.unstubAllEnvs();
     }
   });
+
+  it("enables Furen-omni in production only for exact allowlisted user IDs without wildcards", () => {
+    const baseProd = {
+      NODE_ENV: "production",
+      IAI_API_KEY: ` ${FAKE_KEY} `,
+      IAI_MATCH_USER_IDS: " user-a , , User-B , *, prefix-*, q-? ",
+    };
+
+    expect(isIaiMatchEnabled(baseProd, "user-a")).toBe(true);
+    expect(isIaiMatchEnabled(baseProd, "User-B")).toBe(true);
+    expect(isIaiMatchEnabled(baseProd, "user-b")).toBe(false);
+    expect(isIaiMatchEnabled(baseProd, "User-a")).toBe(false);
+    expect(isIaiMatchEnabled(baseProd, "user-c")).toBe(false);
+    expect(isIaiMatchEnabled(baseProd)).toBe(false);
+    expect(isIaiMatchEnabled(baseProd, "")).toBe(false);
+    expect(isIaiMatchEnabled(baseProd, "   ")).toBe(false);
+    expect(isIaiMatchEnabled(baseProd, " user-a ")).toBe(false);
+    expect(isIaiMatchEnabled(baseProd, "*")).toBe(false);
+    expect(isIaiMatchEnabled(baseProd, "prefix-1")).toBe(false);
+    expect(isIaiMatchEnabled(baseProd, "prefix-*")).toBe(false);
+    expect(isIaiMatchEnabled(baseProd, "q-1")).toBe(false);
+    expect(isIaiMatchEnabled(baseProd, "q-?")).toBe(false);
+
+    expect(
+      isIaiMatchEnabled(
+        { NODE_ENV: "production", IAI_API_KEY: FAKE_KEY },
+        "user-a",
+      ),
+    ).toBe(false);
+    expect(
+      isIaiMatchEnabled(
+        {
+          NODE_ENV: "production",
+          IAI_API_KEY: FAKE_KEY,
+          IAI_MATCH_USER_IDS: " , , ",
+        },
+        "user-a",
+      ),
+    ).toBe(false);
+    expect(
+      isIaiMatchEnabled(
+        {
+          NODE_ENV: "production",
+          IAI_API_KEY: FAKE_KEY,
+          IAI_MATCH_USER_IDS: "*",
+        },
+        "user-a",
+      ),
+    ).toBe(false);
+    expect(
+      isIaiMatchEnabled(
+        {
+          NODE_ENV: "production",
+          IAI_API_KEY: "   ",
+          IAI_MATCH_USER_IDS: "user-a",
+        },
+        "user-a",
+      ),
+    ).toBe(false);
+    expect(
+      isIaiMatchEnabled(
+        {
+          NODE_ENV: "test",
+          IAI_API_KEY: FAKE_KEY,
+          IAI_MATCH_USER_IDS: "user-a",
+        },
+        "user-a",
+      ),
+    ).toBe(false);
+    expect(
+      isIaiMatchEnabled(
+        { IAI_API_KEY: FAKE_KEY, IAI_MATCH_USER_IDS: "user-a" },
+        "user-a",
+      ),
+    ).toBe(false);
+  });
+
+  it("prioritizes Furen-omni for allowlisted production users and keeps generic provider otherwise", () => {
+    const prodAllowlisted = {
+      NODE_ENV: "production",
+      IAI_API_KEY: FAKE_KEY,
+      IAI_MATCH_USER_IDS: "priority-user",
+      AI_PROVIDER: "llm",
+      AI_ENDPOINT: "https://other.example/v1/chat/completions",
+      AI_API_KEY: "other-key",
+      AI_MODEL: "other-model",
+    };
+
+    const allowedSelected = configuredMatchProvider(
+      prodAllowlisted,
+      "priority-user",
+    );
+    expect(allowedSelected?.model).toBe("Furen-omni");
+    expect(allowedSelected?.provider.mode).toBe("omni");
+
+    const deniedLlm = configuredMatchProvider(prodAllowlisted, "other-user");
+    expect(deniedLlm?.model).toBe("other-model");
+    expect(deniedLlm?.provider.mode).toBeUndefined();
+
+    const missingIdLlm = configuredMatchProvider(prodAllowlisted);
+    expect(missingIdLlm?.model).toBe("other-model");
+    expect(missingIdLlm?.provider.mode).toBeUndefined();
+
+    const deniedRules = configuredMatchProvider(
+      {
+        NODE_ENV: "production",
+        IAI_API_KEY: FAKE_KEY,
+        IAI_MATCH_USER_IDS: "priority-user",
+        AI_PROVIDER: "rules",
+      },
+      "other-user",
+    );
+    expect(deniedRules).toBeUndefined();
+  });
+
+  it("rate limits allowlisted production users to 6 per minute and leaves development unaffected", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-24T12:00:00.000Z"));
+
+      const unauthEnv = {
+        NODE_ENV: "production",
+        IAI_API_KEY: FAKE_KEY,
+        IAI_MATCH_USER_IDS: "rate-allow-1,rate-allow-2",
+        AI_PROVIDER: "llm",
+        AI_ENDPOINT: "https://other.example/v1/chat/completions",
+        AI_API_KEY: "other-key",
+        AI_MODEL: "other-model",
+      };
+
+      // Unauthorized calls must not consume quota
+      for (let i = 0; i < 8; i++) {
+        expect(configuredMatchProvider(unauthEnv, "rate-later-1")?.model).toBe(
+          "other-model",
+        );
+      }
+
+      const authEnv = {
+        ...unauthEnv,
+        IAI_MATCH_USER_IDS: "rate-allow-1,rate-allow-2,rate-later-1",
+      };
+
+      for (let i = 0; i < 6; i++) {
+        const picked = configuredMatchProvider(authEnv, "rate-later-1");
+        expect(picked?.model).toBe("Furen-omni");
+        expect(picked?.provider.mode).toBe("omni");
+      }
+
+      // 7th call within the same minute falls back to rules (undefined), not generic llm
+      expect(configuredMatchProvider(authEnv, "rate-later-1")).toBeUndefined();
+
+      // Another allowlisted user has an independent quota
+      expect(configuredMatchProvider(authEnv, "rate-allow-2")?.model).toBe(
+        "Furen-omni",
+      );
+
+      // Resets after 60 seconds
+      vi.advanceTimersByTime(60_000);
+      expect(configuredMatchProvider(authEnv, "rate-later-1")?.model).toBe(
+        "Furen-omni",
+      );
+
+      // Development is not rate-limited
+      const devEnv = {
+        NODE_ENV: "development",
+        IAI_API_KEY: FAKE_KEY,
+      };
+      for (let i = 0; i < 10; i++) {
+        expect(configuredMatchProvider(devEnv, "dev-rate-user")?.model).toBe(
+          "Furen-omni",
+        );
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("createIaiProvider contract & parsing", () => {

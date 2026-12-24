@@ -31,7 +31,8 @@ export async function saveMatch(userId: string, a: Answers, useSaved = true) {
       : {},
     lang,
   );
-  const selected = configuredMatchProvider();
+  const selected =
+    ranked.length > 0 ? configuredMatchProvider(process.env, userId) : undefined;
   const result = await explainMatches(
     a,
     ranked,

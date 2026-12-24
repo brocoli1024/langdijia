@@ -8,6 +8,7 @@ import {
   formatCandidateFacts,
   type CandidateProfile,
 } from "@/lib/matching/rules-analysis";
+import { allow } from "../rate";
 import { matchPrompt } from "./prompts/matching";
 import {
   IAI_MODEL,
@@ -860,10 +861,26 @@ export interface SelectedMatchProvider {
   provider: AiProvider;
   model: string;
 }
+const IAI_PROD_RATE_MAX = 6;
+const IAI_PROD_RATE_WINDOW_MS = 60_000;
+
 export function configuredMatchProvider(
   env: Readonly<Record<string, string | undefined>> = process.env,
+  userId?: string,
 ): SelectedMatchProvider | undefined {
-  if (isIaiMatchEnabled(env)) {
+  if (isIaiMatchEnabled(env, userId)) {
+    if (env.NODE_ENV === "production") {
+      if (
+        !userId ||
+        !allow(
+          `iai-match:${userId}`,
+          IAI_PROD_RATE_MAX,
+          IAI_PROD_RATE_WINDOW_MS,
+        )
+      ) {
+        return undefined;
+      }
+    }
     return {
       provider: createIaiProvider({ apiKey: env.IAI_API_KEY!.trim() }),
       model: IAI_MODEL,
