@@ -5,9 +5,10 @@ import { db } from "@/server/db";
 import { basicFor } from "@/server/member-basic";
 import { formLocale } from "@/features/forms/locale";
 import { open } from "@/server/adoption/private-data";
-import { type Data } from "@/lib/rehoming";
+import { rehomeIdentityLabel, type Data } from "@/lib/rehoming";
 import { withdraw } from "./actions";
 import Request from "./Request";
+import { FollowupStatusList } from "./FollowupStatusList";
 import "./flow.css";
 export default async function Rehome() {
   const u = await currentUser(),
@@ -61,7 +62,21 @@ export default async function Rehome() {
             status: true,
             applications: {
               where: { status: { not: "DRAFT" } },
-              select: { id: true, status: true },
+              select: {
+                id: true,
+                status: true,
+                followups: {
+                  select: {
+                    id: true,
+                    sequence: true,
+                    dueAt: true,
+                    submittedAt: true,
+                    wellbeing: true,
+                    acknowledgedAt: true,
+                  },
+                  orderBy: { sequence: "asc" },
+                },
+              },
             },
           },
         },
@@ -86,41 +101,61 @@ export default async function Rehome() {
       <Link href="#new">{t("新增送養申請", "New request")} ↓</Link>
       <h2>{t("我的送養案件", "My requests")}</h2>
       {!rows.length && <p>{t("目前沒有送養案件。", "No requests yet.")}</p>}
-      {rows.map((r) => (
-        <article key={r.id}>
-          <h3>
-            {open<Data>(r.encrypted).name} ·{" "}
-            {r.pet?.status === "ADOPTED"
-              ? t("已完成交接", "Rehomed")
-              : labels[r.status]}
-          </h3>
-          <p>{r.note}</p>
-          {r.petId && r.status === "PUBLISHED" && (
-            <Link href={"/pets/" + r.petId}>
-              {t("查看刊登", "View listing")}
-            </Link>
-          )}
-          {r.pet?.applications.map((a, i) => (
-            <p key={a.id}>
-              <Link href={"/rehome/applications/" + a.id}>
-                {t("查看領養申請", "Review application")} {i + 1} ·{" "}
-                {label(a.status, en ? "en" : "zh-TW")}
-              </Link>
+      {rows.map((r) => {
+        const data = open<Data>(r.encrypted);
+        const handedOff =
+          r.status === "PUBLISHED" && r.pet?.status === "ADOPTED";
+        const handedOffApp = handedOff
+          ? r.pet?.applications.find((a) => a.status === "APPROVED")
+          : undefined;
+        return (
+          <article key={r.id}>
+            <h3>
+              {data.name} ·{" "}
+              {r.pet?.status === "ADOPTED"
+                ? t("已完成交接", "Rehomed")
+                : labels[r.status]}
+            </h3>
+            <p className="rehome-identity-meta">
+              {t("送養人身分：", "Sender identity: ")}
+              <strong>{rehomeIdentityLabel(data, en)}</strong>
             </p>
-          ))}
-          {(r.status === "PENDING" ||
-            (r.status === "PUBLISHED" &&
-              r.pet?.status === "AVAILABLE" &&
-              !r.pet.applications.some(
-                (a) => !["WITHDRAWN", "REJECTED"].includes(a.status),
-              ))) && (
-            <form action={withdraw}>
-              <input type="hidden" name="id" value={r.id} />
-              <button>{t("撤回送養", "Withdraw listing")}</button>
-            </form>
-          )}
-        </article>
-      ))}
+            <p>{r.note}</p>
+            {r.petId && r.status === "PUBLISHED" && (
+              <Link href={"/pets/" + r.petId}>
+                {t("查看刊登", "View listing")}
+              </Link>
+            )}
+            {r.pet?.applications.map((a, i) => (
+              <p key={a.id}>
+                <Link href={"/rehome/applications/" + a.id}>
+                  {handedOff && a.status === "APPROVED"
+                    ? t("查看交接後回報狀態", "View follow-up status")
+                    : `${t("查看領養申請", "Review application")} ${i + 1}`}{" "}
+                  · {label(a.status, en ? "en" : "zh-TW")}
+                </Link>
+              </p>
+            ))}
+            {handedOff && (
+              <FollowupStatusList
+                items={handedOffApp?.followups ?? []}
+                en={en}
+              />
+            )}
+            {(r.status === "PENDING" ||
+              (r.status === "PUBLISHED" &&
+                r.pet?.status === "AVAILABLE" &&
+                !r.pet.applications.some(
+                  (a) => !["WITHDRAWN", "REJECTED"].includes(a.status),
+                ))) && (
+              <form action={withdraw}>
+                <input type="hidden" name="id" value={r.id} />
+                <button>{t("撤回送養", "Withdraw listing")}</button>
+              </form>
+            )}
+          </article>
+        );
+      })}
       <h2 id="new">{t("新增送養申請", "New rehoming request")}</h2>
       <Request
         en={en}

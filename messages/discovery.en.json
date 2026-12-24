@@ -2,10 +2,11 @@
   "providerType": "Listed by",
   "providers": {
     "UNKNOWN": "Not provided",
-    "PERSON": "Individual",
+    "PERSON": "General public",
     "SHELTER": "Shelter",
     "FOSTER": "Foster home",
-    "RESCUER": "Independent animal rescuer"
+    "RESCUER": "Independent rescuer",
+    "ASSOCIATION": "Association"
   },
   "heading": "Meet your next companion",
   "optionsTitle": "My adoption preferences",

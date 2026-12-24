@@ -15,8 +15,30 @@ test("two distinct playable stories with captions and readable transcripts", asy
       .poll(() => v.evaluate((el: HTMLVideoElement) => el.readyState))
       .toBeGreaterThanOrEqual(2);
   }
-  await page.locator("summary").filter({ hasText: "閱讀故事" }).first().click();
-  await expect(page.locator("article details[open] p")).toHaveCount(3);
+  await page
+    .locator(".cinema-card details summary")
+    .filter({ hasText: "查看短片字幕故事" })
+    .first()
+    .click();
+  await expect(page.locator(".cinema-card details[open] p")).toHaveCount(3);
+});
+
+test("five adoption stories can be expanded one by one", async ({ page }) => {
+  await page.goto("/promo");
+  const cards = page.locator(".adoption-story-card");
+  await expect(cards).toHaveCount(5);
+  for (let i = 0; i < 5; i++) {
+    const details = cards.nth(i).locator("details.story-full-details");
+    await expect(details).toHaveJSProperty("open", false);
+    await details
+      .locator("summary")
+      .filter({ hasText: "閱讀完整故事" })
+      .click();
+    await expect(details).toHaveJSProperty("open", true);
+    const count = await details.locator(".story-paragraphs p").count();
+    expect(count).toBeGreaterThanOrEqual(3);
+    await expect(details.locator(".story-paragraphs p").first()).toBeVisible();
+  }
 });
 test("filter is public and independent of matching", async ({ page }) => {
   await page.goto("/filter");

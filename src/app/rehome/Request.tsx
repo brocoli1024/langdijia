@@ -30,6 +30,30 @@ export default function Request({
               label = t(f.label),
               required = f.required || k === "chipNumber";
             if (k === "chipNumber" && chip !== "known") return null;
+            if (k === "rehomeIdentity")
+              return (
+                <fieldset key={k} className="rehome-radio-group">
+                  <legend>{label} *</legend>
+                  <p className="rehome-field-hint">
+                    {t(
+                      "僅供審核與公開刊登分類標示，不會變更帳戶權限。審核通過後，愛爸愛媽會歸類為「愛爸愛媽」、協會歸類為「協會」、一般民眾歸類為「一般民眾」。|For review and public listing category only; does not change account permissions. On approval, entries appear as Independent rescuer, Association, or General public.",
+                    )}
+                  </p>
+                  {Object.entries(f.choices!).map(([v, s]) => (
+                    <label className="tick" key={v}>
+                      <input
+                        type="radio"
+                        name={k}
+                        value={v}
+                        required
+                        checked={values[k] === v}
+                        onChange={() => set({ ...values, [k]: v })}
+                      />
+                      {t(s)}
+                    </label>
+                  ))}
+                </fieldset>
+              );
             if (k === "chip")
               return (
                 <fieldset key={k}>

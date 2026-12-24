@@ -2,6 +2,7 @@ import Image from "next/image";
 import { petPhotos } from "@/lib/pet-photos";
 import "./result.css";
 import { matchText } from "@/lib/matching/copy";
+import { parseUseSaved } from "@/lib/matching/answers";
 import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
@@ -10,14 +11,18 @@ import { requireUser } from "@/server/session";
 import { db } from "@/server/db";
 import { language } from "@/server/language";
 import type { explainMatches } from "@/server/ai/matching";
+import { RerunMatchButton } from "./RerunMatchButton";
 import "@/features/forms/forms.css";
 export default async function Result({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ saved?: string }>;
 }) {
   const localize = await recordLabel();
   const { id } = await params;
+  const { saved } = await searchParams;
   const u = await requireUser();
   const t = await language();
   const en = t("zh", "en") === "en";
@@ -38,70 +43,102 @@ export default async function Result({
   const top = r.rankings
     .map((x) => pets.find((p) => p.id === x.petId))
     .find((p) => isVisible(p) && p?.status === "AVAILABLE");
-  const useSaved = JSON.parse(row.results).useSaved !== false;
+  const useSaved = parseUseSaved(row.results);
+  const isLlm = row.provider === "llm";
   const species = (s: string) =>
     s === "CAT" ? t("貓", "cat") : t("狗", "dog");
+  const speciesAdviceText = r.speciesAdvice
+    ? matchText(r.speciesAdvice, en)
+    : t(
+        "這筆紀錄未包含獨立物種建議，可點擊「重新配對」產生新版分析。",
+        "This record has no separate species advice. Select Rerun match to generate updated analysis.",
+      );
   return (
     <div className="flow-wrap match-results">
       <h1>{t("你的配對結果", "Your matches")}</h1>
+      {saved === "1" && (
+        <p className="match-saved-banner" role="status" aria-live="polite">
+          {t(
+            "這次配對答案與結果已自動保存，之後可隨時修改答案或直接重新配對。",
+            "Your answers and match results have been saved automatically. You can edit answers or rerun matching anytime.",
+          )}
+        </p>
+      )}
       <p>
         {t(
           "分數為配對當時的紀錄，領養狀態以開啟此頁時為準。",
           "Scores are historical. Availability is checked when you open this page.",
         )}
       </p>
-      {!top && (
-        <p>
-          {t(
-            "目前沒有可申請的配對。可重新配對並放寬條件。",
-            "No available matches. Try matching again with fewer restrictions.",
-          )}
-        </p>
-      )}
-      {r.rankings.length > 0 && (
-        <details>
-          <summary>{t("查看當時的配對摘要", "Original match summary")}</summary>
-          <p>
-            {t("第", "Version ")} {row.lifestyleProfile.version} ·{" "}
-            {row.provider === "rules"
-              ? t("規則配對", "Rules-based matching")
-              : t("AI 輔助說明", "AI-assisted explanations")}
-          </p>
-          <p>
+      <section
+        className="match-analysis-card"
+        aria-label={t("配對分析摘要", "Match analysis summary")}
+      >
+        <div className="match-analysis-head">
+          <span className={isLlm ? "match-provider llm" : "match-provider"}>
+            {isLlm
+              ? t("AI 輔助分析結果", "AI-assisted analysis")
+              : t("規則分析結果", "Rules-based analysis")}
+          </span>
+          <span className="match-analysis-meta">
+            {t("第", "Version ")} {row.lifestyleProfile.version}
+            {en ? "" : " 版"} ·{" "}
             {useSaved
-              ? t(
-                  "配對時套用當時的偏好設定。",
-                  "Saved preferences applied at matching time.",
-                )
-              : t("本次只採用問卷答案。", "Questionnaire answers only.")}
-          </p>
-          <p>{matchText(r.overallSummary, en)}</p>
-        </details>
-      )}
-      <details className="match-guide">
-        <summary>
-          {t("如何了解配對建議", "Understanding recommendations")}
-        </summary>
-        {top && (
-          <p>
-            {t("優先認識", "Consider meeting")} {top.size} ·{" "}
-            {species(top.species)}
-            {en ? ". " : "。"}
-            {top.id === r.rankings[0]?.petId && matchText(r.speciesAdvice, en)}
-          </p>
-        )}
-        <p>
+              ? t("套用已儲存偏好", "Saved preferences applied")
+              : t("僅依問卷答案", "Questionnaire answers only")}
+            {isLlm && row.model ? ` · ${row.model}` : ""}
+          </span>
+        </div>
+        <h2>{t("分析摘要", "Analysis summary")}</h2>
+        <p className="match-analysis-text">
+          {matchText(r.overallSummary, en)}
+        </p>
+        <h3>{t("物種與相處建議", "Species and fit advice")}</h3>
+        <p className="match-analysis-text">
+          {top && (
+            <>
+              <strong>
+                {t("優先認識", "Consider meeting")} {top.size} ·{" "}
+                {species(top.species)}
+                {en ? ". " : "。"}
+              </strong>
+            </>
+          )}
+          {speciesAdviceText}
+        </p>
+        <p className="match-analysis-note">
+          {isLlm
+            ? t(
+                "本摘要由 AI 依匿名問卷與候選毛孩條件生成，僅供參考，不構成醫療診斷或領養保證；最終領養決定由收容所人員裁定。",
+                "Generated by AI from anonymous questionnaire answers and candidate traits for reference only. Not a diagnosis or adoption guarantee; shelter staff make the final decision.",
+              )
+            : t(
+                "本次顯示個人化規則分析，依你的問卷與候選條件整理；最終領養決定由收容所人員裁定。",
+                "Showing personalized rules-based analysis based on your answers and candidate traits. Shelter staff make the final decision.",
+              )}
+        </p>
+      </section>
+      {!top && (
+        <p className="match-empty-notice" role="status">
           {t(
-            "結果供認識毛孩時參考；實際相處與照護需求可與收容所討論。",
-            "These matches are a guide. Discuss care needs and meet the pet before deciding.",
+            "目前沒有可申請的配對。這筆結果已保存，你可以修改答案放寬條件，或直接重新配對。",
+            "No available matches right now. This result is saved; you can edit answers to relax restrictions or rerun matching.",
           )}
         </p>
-      </details>
-      <div className="form-links">
-        <Link href="/match">
-          {t("重新配對／修改答案", "Match again or edit answers")}
+      )}
+      <div className="form-links match-result-actions">
+        <Link
+          className="match-action-btn"
+          href={"/match?from=" + encodeURIComponent(id)}
+        >
+          {t("修改答案", "Edit answers")}
         </Link>
-        <a download href={"/api/match/" + id + "/share"}>
+        <RerunMatchButton matchId={id} en={en} />
+        <a
+          className="match-action-btn match-share-btn"
+          download
+          href={"/api/match/" + encodeURIComponent(id) + "/share"}
+        >
           {t("下載分享圖", "Download share card")}
         </a>
       </div>

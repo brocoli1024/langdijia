@@ -1,6 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { picks, library } from "./picks";
+import { adoptionStories } from "./adoptionStories";
+import { StoryArt } from "./StoryArt";
 import { ShareFilm } from "./ShareFilm";
 import { CinemaVideo } from "./CinemaVideo";
 import "./promo.css";
@@ -192,25 +194,174 @@ export function PromoVideo({
       : undefined;
   const en = locale === "en",
     t = (z: string, e: string) => (en ? e : z),
+    pickText = (pair: readonly [string, string]) => (en ? pair[1] : pair[0]),
     H = home ? "h2" : "h1",
-    title = t("貓咪小劇場", "Little cat stories");
+    SubH = home ? "h3" : "h2",
+    title = t("領養後的故事", "Life after adoption"),
+    bonusTitle = t("附加內容：原創 AI 貓咪短片", "Bonus: Original AI cat shorts"),
+    visibleStories = home ? adoptionStories.slice(0, 3) : adoptionStories;
 
   return (
     <section className="promo-section">
       <div className="container">
-        <div className="cinema-stage">
-          <header className="cinema-header">
-            <div className="cinema-header-copy">
-              <span className="cinema-eyebrow">
-                {t("暖心放映室 · 15 秒微動畫", "Warm Mini Cinema · 15s Shorts")}
+        <div className="stories-stage">
+          <header className="stories-header">
+            <div className="stories-header-copy">
+              <span className="stories-eyebrow">
+                {t(
+                  "虛構示範故事 · 非真實個案紀錄",
+                  "Fictional demo stories · Not real case records",
+                )}
               </span>
-              <H id="cinema" className="cinema-title">
+              <H id="adoption-stories" className="cinema-title">
                 {title}
               </H>
               <p className="cinema-subtitle">
                 {t(
-                  "原創 AI 輔助動畫・故事為虛構示範。每日精選在午夜更換，每週精選在週一更換，均以台灣時間為準。",
-                  "Original AI-assisted fictional shorts. Picks rotate at midnight in Taiwan, with a new weekly pick on Mondays.",
+                  "從剛回家的磨合、建立作息到每天的安心陪伴，先看看領養人與毛孩一起走過的示範生活片段。",
+                  "Explore fictional bilingual stories about early adjustments, daily routines, and settling into a new home together.",
+                )}
+              </p>
+            </div>
+            {!home && (
+              <nav
+                className="stories-jump-nav"
+                aria-label={t("故事導覽", "Story navigation")}
+              >
+                {adoptionStories.map((story) => (
+                  <a
+                    key={story.id}
+                    href={"#story-" + story.id}
+                    className="story-jump-chip"
+                  >
+                    {pickText(story.petName).split(" · ")[0]}
+                  </a>
+                ))}
+                <a href="#bonus-videos" className="story-jump-chip secondary">
+                  {t("附加短片 ↓", "Bonus shorts ↓")}
+                </a>
+              </nav>
+            )}
+          </header>
+
+          <div
+            className={
+              home ? "adoption-story-grid home-grid" : "adoption-story-grid"
+            }
+          >
+            {visibleStories.map((story) => (
+              <article
+                key={story.id}
+                id={"story-" + story.id}
+                className="adoption-story-card"
+              >
+                <div className="adoption-story-art-wrap">
+                  <StoryArt art={story.art} />
+                  <span className="story-species-badge">
+                    {story.species === "CAT"
+                      ? t("貓咪示範故事", "Cat demo story")
+                      : t("狗狗示範故事", "Dog demo story")}
+                  </span>
+                </div>
+                <div className="adoption-story-body">
+                  <div className="story-meta-row">
+                    <span className="story-timeline">
+                      {pickText(story.timeline)}
+                    </span>
+                    <span className="story-adopter">
+                      {pickText(story.adopter)}
+                    </span>
+                  </div>
+                  <h3>{pickText(story.title)}</h3>
+                  <p className="story-pet-label">{pickText(story.petName)}</p>
+                  <p className="story-summary">{pickText(story.summary)}</p>
+                  <div className="story-adjustment">
+                    <strong>{t("磨合重點", "Key adjustments")}</strong>
+                    <ul>
+                      {story.adjustment.map((step) => (
+                        <li key={step[0]}>{pickText(step)}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <p className="story-daily">
+                    <strong>{t("後續生活：", "Life since then: ")}</strong>
+                    {pickText(story.dailyLife)}
+                  </p>
+                  {home ? (
+                    <Link
+                      prefetch={false}
+                      className="story-more-link"
+                      href={"/promo#story-" + story.id}
+                    >
+                      {t("閱讀完整磨合故事", "Read full story")} →
+                    </Link>
+                  ) : (
+                    <>
+                      <details className="cinema-story story-full-details">
+                        <summary>
+                          {t("閱讀完整故事", "Read full story")}
+                        </summary>
+                        <div className="story-paragraphs">
+                          {story.paragraphs.map((paragraph) => (
+                            <p key={paragraph[0]}>{pickText(paragraph)}</p>
+                          ))}
+                        </div>
+                      </details>
+                      <p className="story-takeaway">
+                        <strong>
+                          {t("給準備領養人的提醒：", "Takeaway: ")}
+                        </strong>
+                        {pickText(story.takeaway)}
+                      </p>
+                    </>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+
+          <div className="promo-actions">
+            {home ? (
+              <Link className="primary" href="/promo">
+                {t("看全部領養後的故事", "Read all adoption stories")}
+              </Link>
+            ) : (
+              <ShareFilm
+                title={title}
+                label={t("分享領養故事頁", "Share stories page")}
+                copied={t("已複製", "Copied")}
+                error={t("請複製網址", "Copy the page URL")}
+              />
+            )}
+            <Link className="secondary" href="/match">
+              {t("前往智慧配對", "Try smart matching")}
+            </Link>
+            <Link className="secondary" href="/filter">
+              {t("瀏覽待領養毛孩", "Browse adoptable pets")}
+            </Link>
+          </div>
+        </div>
+
+        <section
+          id="bonus-videos"
+          className={home ? "cinema-stage bonus-compact" : "cinema-stage bonus-stage"}
+          aria-labelledby="cinema"
+        >
+          <header className="cinema-header">
+            <div className="cinema-header-copy">
+              <span className="cinema-eyebrow bonus-eyebrow">
+                {t(
+                  "附加娛樂內容 · 非領養故事",
+                  "Bonus entertainment · Not adoption stories",
+                )}
+              </span>
+              <SubH id="cinema" className="cinema-title">
+                {bonusTitle}
+              </SubH>
+              <p className="cinema-subtitle">
+                {t(
+                  "以下 15 秒貓咪短片為原創 AI 輔助虛構動畫，保留作為附加內容，並非領養後的故事或真實個案紀錄。每日精選在午夜更換，每週精選在週一更換（台灣時間）。",
+                  "These 15-second cat shorts are original fictional AI-assisted animations kept as bonus content—not adoption stories or real case records. Picks rotate at midnight and Mondays in Taiwan.",
                 )}
               </p>
             </div>
@@ -219,167 +370,237 @@ export function PromoVideo({
             </div>
           </header>
 
-          <div
-            className="cinema-playbill"
-            aria-label={t("今日與本週精選", "Today and this week's picks")}
-          >
-            {featured.map((pick, idx) => {
-              const slotLabel = idx
-                ? t("本週精選", "This week")
-                : t("今日精選", "Today");
-              const pickLabel = en ? pick.en : pick.zh;
-              const href = selected
-                ? `/promo?film=${pick.id}#cinema`
-                : `#film-${pick.id}`;
-              return (
-                <Link
-                  key={pick.id}
-                  prefetch={false}
-                  href={href}
-                  className={
-                    selected?.id === pick.id
-                      ? "playbill-chip active"
-                      : "playbill-chip"
-                  }
-                >
-                  <Image
-                    unoptimized
-                    width={160}
-                    height={90}
-                    alt=""
-                    src={`/videos/stories/${pick.id}.webp`}
-                    className="playbill-still"
-                  />
-                  <span className="playbill-meta">
-                    <span className="playbill-slot">{slotLabel}</span>
-                    <strong className="playbill-name">{pickLabel}</strong>
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-
-          {selected && (
-            <div className="cinema-nav-bar">
-              <Link href="/promo" className="cinema-back">
-                ← {t("回到每日與每週推薦", "Back to featured stories")}
-              </Link>
-              <span className="cinema-counter">
-                {selectedIndex + 1} / {library.length}
-              </span>
-            </div>
-          )}
-
-          <div className={selected ? "film-pair single-film" : "film-pair"}>
-            {(selected ? [selected] : featured).map(
-              ({ id, zh, en: name, story, english }, i) => {
-                const path = "/videos/stories/" + id,
-                  lines = (en ? english : story).split("|"),
-                  label = en ? name : zh;
-                return (
-                  <article key={id} id={"film-" + id} className="cinema-card">
-                    <div className="cinema-card-head">
-                      <small className="cinema-badge">
-                        {selected
-                          ? t("故事片庫", "Story library")
-                          : i
-                            ? t("每週一推", "This week")
-                            : t("每日一推", "Today")}
-                      </small>
-                      <span className="cinema-duration">
-                        15 {t("秒", "sec")}
-                      </span>
-                    </div>
-                    <h3>{label}</h3>
-                    <figure className="promo-screen">
-                      <CinemaVideo
-                        poster={path + ".webp"}
-                        src={path + ".mp4"}
-                        label={label}
+          {home ? (
+            <details className="bonus-home-toggle">
+              <summary>
+                {t(
+                  "展開觀看今日與本週貓咪短片（附加內容）",
+                  "Show today and this week's bonus cat shorts",
+                )}
+              </summary>
+              <div className="bonus-home-body">
+                <div className="film-pair">
+                  {featured.map(({ id, zh, en: name, story, english }, i) => {
+                    const path = "/videos/stories/" + id,
+                      lines = (en ? english : story).split("|"),
+                      label = en ? name : zh;
+                    return (
+                      <article
+                        key={id}
+                        id={"film-" + id}
+                        className="cinema-card"
                       >
-                        {[locale, en ? "zh-TW" : "en"].map((lang) => (
-                          <track
-                            key={lang}
-                            kind="captions"
-                            srcLang={lang}
-                            label={lang === "en" ? "English" : "繁體中文"}
-                            src={path + "." + lang + ".vtt"}
-                            default={lang === locale}
-                          />
-                        ))}
-                      </CinemaVideo>
-                    </figure>
-                    <details className="cinema-story">
-                      <summary>
-                        {t("閱讀故事", "Read the story")} · 15 {t("秒", "sec")}
-                      </summary>
-                      {lines.map((line) => (
-                        <p key={line}>{line}</p>
-                      ))}
-                    </details>
-                  </article>
-                );
-              },
-            )}
-          </div>
+                        <div className="cinema-card-head">
+                          <small className="cinema-badge">
+                            {i
+                              ? t("附加短片 · 每週一推", "Bonus · This week")
+                              : t("附加短片 · 每日一推", "Bonus · Today")}
+                          </small>
+                          <span className="cinema-duration">
+                            15 {t("秒", "sec")}
+                          </span>
+                        </div>
+                        <h3>{label}</h3>
+                        <figure className="promo-screen">
+                          <CinemaVideo
+                            poster={path + ".webp"}
+                            src={path + ".mp4"}
+                            label={label}
+                          >
+                            {[locale, en ? "zh-TW" : "en"].map((lang) => (
+                              <track
+                                key={lang}
+                                kind="captions"
+                                srcLang={lang}
+                                label={lang === "en" ? "English" : "繁體中文"}
+                                src={path + "." + lang + ".vtt"}
+                                default={lang === locale}
+                              />
+                            ))}
+                          </CinemaVideo>
+                        </figure>
+                        <details className="cinema-story">
+                          <summary>
+                            {t("查看短片字幕故事", "Read short script")} · 15{" "}
+                            {t("秒", "sec")}
+                          </summary>
+                          {lines.map((line) => (
+                            <p key={line}>{line}</p>
+                          ))}
+                        </details>
+                      </article>
+                    );
+                  })}
+                </div>
+                <div className="promo-actions">
+                  <Link className="secondary" href="/promo#bonus-videos">
+                    {t("查看全部附加短片", "Browse all bonus shorts")}
+                  </Link>
+                </div>
+              </div>
+            </details>
+          ) : (
+            <>
+              <div
+                className="cinema-playbill"
+                aria-label={t(
+                  "今日與本週附加短片",
+                  "Today and this week's bonus shorts",
+                )}
+              >
+                {featured.map((pick, idx) => {
+                  const slotLabel = idx
+                    ? t("本週精選", "This week")
+                    : t("今日精選", "Today");
+                  const pickLabel = en ? pick.en : pick.zh;
+                  const href = selected
+                    ? `/promo?film=${pick.id}#cinema`
+                    : `#film-${pick.id}`;
+                  return (
+                    <Link
+                      key={pick.id}
+                      prefetch={false}
+                      href={href}
+                      className={
+                        selected?.id === pick.id
+                          ? "playbill-chip active"
+                          : "playbill-chip"
+                      }
+                    >
+                      <Image
+                        unoptimized
+                        width={160}
+                        height={90}
+                        alt=""
+                        src={`/videos/stories/${pick.id}.webp`}
+                        className="playbill-still"
+                      />
+                      <span className="playbill-meta">
+                        <span className="playbill-slot">{slotLabel}</span>
+                        <strong className="playbill-name">{pickLabel}</strong>
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
 
-          {selected && prevFilm && nextFilm && (
-            <nav
-              className="cinema-pager"
-              aria-label={t("切換短片", "Switch short film")}
-            >
-              <Link
-                prefetch={false}
-                href={"/promo?film=" + prevFilm.id + "#cinema"}
-                className="cinema-pager-link"
-              >
-                <span className="cinema-pager-dir">
-                  ← {t("上一部", "Previous")}
-                </span>
-                <strong>{en ? prevFilm.en : prevFilm.zh}</strong>
-              </Link>
-              <Link
-                prefetch={false}
-                href={"/promo?film=" + nextFilm.id + "#cinema"}
-                className="cinema-pager-link cinema-pager-next"
-              >
-                <span className="cinema-pager-dir">
-                  {t("下一部", "Next")} →
-                </span>
-                <strong>{en ? nextFilm.en : nextFilm.zh}</strong>
-              </Link>
-            </nav>
+              {selected && (
+                <div className="cinema-nav-bar">
+                  <Link href="/promo#bonus-videos" className="cinema-back">
+                    ← {t("回到每日與每週短片", "Back to featured shorts")}
+                  </Link>
+                  <span className="cinema-counter">
+                    {selectedIndex + 1} / {library.length}
+                  </span>
+                </div>
+              )}
+
+              <div className={selected ? "film-pair single-film" : "film-pair"}>
+                {(selected ? [selected] : featured).map(
+                  ({ id, zh, en: name, story, english }, i) => {
+                    const path = "/videos/stories/" + id,
+                      lines = (en ? english : story).split("|"),
+                      label = en ? name : zh;
+                    return (
+                      <article
+                        key={id}
+                        id={"film-" + id}
+                        className="cinema-card"
+                      >
+                        <div className="cinema-card-head">
+                          <small className="cinema-badge">
+                            {selected
+                              ? t("附加短片片庫", "Bonus short library")
+                              : i
+                                ? t("每週一推", "This week")
+                                : t("每日一推", "Today")}
+                          </small>
+                          <span className="cinema-duration">
+                            15 {t("秒", "sec")}
+                          </span>
+                        </div>
+                        <h3>{label}</h3>
+                        <figure className="promo-screen">
+                          <CinemaVideo
+                            poster={path + ".webp"}
+                            src={path + ".mp4"}
+                            label={label}
+                          >
+                            {[locale, en ? "zh-TW" : "en"].map((lang) => (
+                              <track
+                                key={lang}
+                                kind="captions"
+                                srcLang={lang}
+                                label={lang === "en" ? "English" : "繁體中文"}
+                                src={path + "." + lang + ".vtt"}
+                                default={lang === locale}
+                              />
+                            ))}
+                          </CinemaVideo>
+                        </figure>
+                        <details className="cinema-story">
+                          <summary>
+                            {t("查看短片字幕故事", "Read short script")} · 15{" "}
+                            {t("秒", "sec")}
+                          </summary>
+                          {lines.map((line) => (
+                            <p key={line}>{line}</p>
+                          ))}
+                        </details>
+                      </article>
+                    );
+                  },
+                )}
+              </div>
+
+              {selected && prevFilm && nextFilm && (
+                <nav
+                  className="cinema-pager"
+                  aria-label={t("切換短片", "Switch short film")}
+                >
+                  <Link
+                    prefetch={false}
+                    href={"/promo?film=" + prevFilm.id + "#cinema"}
+                    className="cinema-pager-link"
+                  >
+                    <span className="cinema-pager-dir">
+                      ← {t("上一部", "Previous")}
+                    </span>
+                    <strong>{en ? prevFilm.en : prevFilm.zh}</strong>
+                  </Link>
+                  <Link
+                    prefetch={false}
+                    href={"/promo?film=" + nextFilm.id + "#cinema"}
+                    className="cinema-pager-link cinema-pager-next"
+                  >
+                    <span className="cinema-pager-dir">
+                      {t("下一部", "Next")} →
+                    </span>
+                    <strong>{en ? nextFilm.en : nextFilm.zh}</strong>
+                  </Link>
+                </nav>
+              )}
+
+              <div className="promo-actions">
+                <Link className="primary" href="/filter?species=CAT">
+                  {t("認識待領養的貓咪", "Meet adoptable cats")}
+                </Link>
+              </div>
+            </>
           )}
-
-          <div className="promo-actions">
-            {home ? (
-              <Link className="secondary" href="/promo">
-                {t("前往小劇場", "Visit the cinema")}
-              </Link>
-            ) : (
-              <ShareFilm
-                title={title}
-                label={t("分享小劇場", "Share cinema")}
-                copied={t("已複製", "Copied")}
-                error={t("請複製網址", "Copy the page URL")}
-              />
-            )}
-            <Link className="primary" href="/filter?species=CAT">
-              {t("認識待領養的貓咪", "Meet adoptable cats")}
-            </Link>
-          </div>
-        </div>
+        </section>
 
         {!home && (
           <section id="library" className="cinema-library-section">
             <div className="cinema-library-head">
               <h2>
-                {t("故事片庫", "Story library")} · {library.length}
+                {t("附加 AI 貓咪短片片庫", "Bonus AI cat short library")} ·{" "}
+                {library.length}
               </h2>
               <p>
                 {t(
-                  "點選任一劇照即可進入單片放映模式。",
-                  "Select any still to open single-film screening mode.",
+                  "虛構逗趣短片，非領養故事。點選任一劇照即可進入單片放映模式。",
+                  "Fictional playful shorts, not adoption stories. Select any still to open screening mode.",
                 )}
               </p>
             </div>

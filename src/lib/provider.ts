@@ -4,4 +4,5 @@ export const providerTypes = [
   "SHELTER",
   "FOSTER",
   "RESCUER",
+  "ASSOCIATION",
 ] as const;

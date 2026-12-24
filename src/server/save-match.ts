@@ -5,7 +5,7 @@ import { formLocale } from "@/features/forms/locale";
 
 import type { Answers } from "@/features/forms/fields";
 import { rankPets } from "@/lib/matching/engine";
-import { configuredProvider, explainMatches } from "@/server/ai/matching";
+import { configuredMatchProvider, explainMatches } from "@/server/ai/matching";
 import { allowed } from "@/lib/adoption-options";
 import { readOptions } from "./adoption-options";
 export async function saveMatch(userId: string, a: Answers, useSaved = true) {
@@ -22,15 +22,36 @@ export async function saveMatch(userId: string, a: Answers, useSaved = true) {
     }),
     db.preferenceProfile.findUnique({ where: { userId: userId } }),
   ]);
+  const eligiblePets = pets.filter((p) => allowed(p, o));
   const ranked = rankPets(
     a,
-    pets.filter((p) => allowed(p, o)),
+    eligiblePets,
     useSaved && preferences?.personalizationEnabled
       ? JSON.parse(preferences.weights)
       : {},
     lang,
   );
-  const result = await explainMatches(a, ranked, lang, configuredProvider());
+  const selected = configuredMatchProvider();
+  const result = await explainMatches(
+    a,
+    ranked,
+    lang,
+    selected?.provider,
+    eligiblePets.map((p) => ({
+      id: p.id,
+      species: p.species,
+      size: p.size,
+      ageMonths: p.ageMonths,
+      breed: p.breed,
+      energy: p.energy,
+      independence: p.independence,
+      noise: p.noise,
+      friendliness: p.friendliness,
+      grooming: p.grooming,
+      trainability: p.trainability,
+      specialNeeds: p.specialNeeds,
+    })),
+  );
   return db.$transaction(async (tx) => {
     const previous = await tx.lifestyleProfile.findFirst({
       where: { userId: userId },
@@ -49,7 +70,7 @@ export async function saveMatch(userId: string, a: Answers, useSaved = true) {
         lifestyleProfileId: profile.id,
         results: JSON.stringify({ ...result, useSaved }),
         provider: result.provider,
-        model: result.provider === "llm" ? process.env.AI_MODEL : null,
+        model: result.provider === "llm" ? (selected?.model ?? null) : null,
       },
     });
     return match.id;

@@ -7,6 +7,7 @@ import { admin } from "@/server/staff";
 import { requireUser } from "@/server/session";
 import { seal, open } from "@/server/adoption/private-data";
 import { listing, mediaUrl, type Data } from "@/lib/rehoming";
+import { providerTypes } from "@/lib/provider";
 import { allow } from "@/server/rate";
 export async function submit(_: string, f: FormData) {
   const u = await requireUser();
@@ -14,7 +15,7 @@ export async function submit(_: string, f: FormData) {
     notFound();
   const parsed = listing.safeParse(Object.fromEntries(f));
   if (!parsed.success || f.get("consent") !== "on")
-    return "請確認必填資料、電話、月齡與晶片號碼，再重新選取檔案。|Check required fields, phone, age and chip number, then select files again.";
+    return "請確認送養人身分、必填資料、電話、月齡與晶片號碼，再重新選取檔案。|Check sender identity, required fields, phone, age and chip number, then select files again.";
   const a = parsed.data;
   if (a.chip !== "known") a.chipNumber = "";
   const photos = f.getAll("photos"),
@@ -124,11 +125,24 @@ export async function review(f: FormData) {
         description: "會員送養 / Member listing",
       },
     });
+    const validProviderTypes = new Set<string>(providerTypes);
+    const providerByIdentity: Record<string, (typeof providerTypes)[number]> = {
+      PUBLIC: "PERSON",
+      RESCUER: "RESCUER",
+      ASSOCIATION: "ASSOCIATION",
+    };
+    const mappedProvider =
+      a.rehomeIdentity && Object.hasOwn(providerByIdentity, a.rehomeIdentity)
+        ? providerByIdentity[a.rehomeIdentity]
+        : undefined;
+    const legacyProvider =
+      a.provider && validProviderTypes.has(a.provider) ? a.provider : undefined;
+    const providerType = mappedProvider ?? legacyProvider ?? "UNKNOWN";
     const pet = await tx.pet.create({
       data: {
         shelterId: shelter.id,
         name: a.name,
-        providerType: a.provider || "UNKNOWN",
+        providerType,
         species: a.species,
         breed: a.breed || "未提供",
         breedGroup: a.breed || "UNKNOWN",

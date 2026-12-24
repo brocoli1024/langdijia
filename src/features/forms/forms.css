@@ -70,7 +70,21 @@
   color: #214534;
   background: #fffefa;
   cursor: pointer;
-  min-height: 44px;
+  min-height: 48px;
+}
+.flow-notice {
+  margin: 0.75rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: 12px;
+  border: 1px solid #9cb89c;
+  background: var(--mint, #dce8d3);
+  color: var(--ink, #283e32);
+  font-weight: 600;
+}
+.flow-notice.flow-warning {
+  border-color: #d6a49a;
+  background: #fdf0ed;
+  color: #8c2a1e;
 }
 .flow-actions .flow-primary {
   background: #24543f;
@@ -125,7 +139,7 @@
   justify-content: space-between;
   gap: 0.75rem;
   flex-wrap: wrap;
-  min-height: 44px;
+  min-height: 48px;
   padding: 0.55rem 0.9rem;
   font-weight: 650;
   list-style: none;
@@ -172,7 +186,7 @@
   display: flex;
   align-items: flex-start;
   gap: 0.55rem;
-  min-height: 44px;
+  min-height: 48px;
   padding: 0.35rem 0;
   font-weight: 600;
   cursor: pointer;
@@ -205,7 +219,7 @@
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  min-height: 44px;
+  min-height: 48px;
   padding: 0.6rem 0.85rem;
   border: 1px solid #c9d2be;
   border-radius: 10px;

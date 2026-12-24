@@ -105,15 +105,20 @@ export const lifestyleGroups: Group[] = [
         "超過 3,000 元|Over NT$3,000",
       ),
     ),
+    {
+      key: "careCheckup",
+      label: ["定期帶去健檢", "Regular vet check-ups"],
+      input: "checkbox" as const,
+      optional: true,
+    },
     ...[
-      "梳毛|Grooming",
       "基礎訓練|Basic training",
       "給藥|Medication",
       "鮮食準備|Fresh food preparation",
       "長時間陪伴|Long companionship",
       "照顧膽小動物|Supporting shy pets",
     ].map((s, i) => ({
-      key: "skill" + i,
+      key: "skill" + (i + 1),
       label: opt(s)[0],
       input: "checkbox" as const,
       optional: true,
@@ -146,4 +151,12 @@ export const requiredLifestyleKeys = new Set([
   "area",
   "experience",
   "allergy",
+]);
+export const careSkillKeys = new Set([
+  "careCheckup",
+  "skill1",
+  "skill2",
+  "skill3",
+  "skill4",
+  "skill5",
 ]);

@@ -64,6 +64,7 @@ flowchart LR
 | DATABASE_URL | 預設 file:./pawmatch.db，相對於 prisma/schema.prisma |
 | AUTH_SECRET / FIELD_ENCRYPTION_KEY / MOCK_PAYMENT_KEY | 登入、AES-GCM 欄位加密與模擬金流簽章；開發環境自動產生在 .local |
 | AI_PROVIDER / AI_ENDPOINT / AI_API_KEY / AI_MODEL | 預設 rules；選 llm 並提供相容端點時才發出請求 |
+| IAI_API_KEY | 僅限本機開發（NODE_ENV=development 且非空）時，配對功能優先改用校內 Furen-omni |
 | NEXT_PUBLIC_DEMO_MODE / PAYMENT_PROVIDER | 示範模式與 mock 金流 |
 | DAILY_POINT_CAP | 每日應援積分上限，預設 200。只計虛擬互動，不兌換實物。 |
 | NEXT_PUBLIC_SITE_URL | 分享頁與影片的正式網址 |
@@ -76,6 +77,35 @@ flowchart LR
 - **金流**：依正式服務的官方文件實作建立付款、驗簽、金額與訂單核對、退款及測試環境核帳。合作收容所確認收款責任後才啟用。目前已停用模擬付款。
 - **資料**：取得收容所授權後，另外建立匯入與同步作業，驗證來源識別碼、送養狀態、影像授權與撤下流程。300 個合成帳號與 20,000 筆滑卡事件適用於離線示範。
 - **PostgreSQL**：Render 使用外部 PostgreSQL，設定請見 [部署說明](docs/HOSTING.md)。本機與 Docker Compose 仍使用 SQLite。
+
+### 校內 AI Hub（Furen-omni）本機開發測試
+
+僅供校內專題本機開發使用，禁止輸入真實個資，亦不可公開或提交 API 金鑰。
+
+1. 在專案根目錄 `.env.local` 設定 `IAI_API_KEY=<你的金鑰>`（不要加入版本控制）。
+2. 只有在 `NODE_ENV=development` 且 `IAI_API_KEY` 非空時，配對功能會優先啟用 `Furen-omni`（固定端點、不跟隨 redirect、60 秒逾時、`temperature: 0`、`max_tokens: 2400`、`chat_template_kwargs: { enable_thinking: false }`、`response_format: { type: "json_object" }`）；`production`、`test` 不會自動啟用，原本的 generic `rules`／`llm` adapter 與領養後 FAQ（aftercare）行為維持不變。
+3. 精簡協議（omni adapter）：僅傳送精簡匿名問卷（`answers` 與 `answerSummary` 皆排除 `exercise`、`trips`、`shed`、`allergy`、`noise`、`quiet` 等；`answerSummary` 的 `hours`／`play`／`area` 轉為中英定性描述，不傳精確範圍）與前 5 名候選（不足則全部）的代號（`P1`–`P5`）、客觀 `facts`（排除 `noise`）、引擎分數、`hard` 標記與排除過敏／聲量後的必要警示（不傳既有制式理由與第一週建議；聲量、安靜度、過敏與規則評分皆保留於本機）。模型依序輸出相同數量的精簡 JSON（`overallSummary`、`speciesAdvice`、`pets: [{ id, reason, tip }]`），兩段中文摘要各 70 字內，給具體觀察建議且不得列舉問卷或泛化貓狗。凡 AI 欄位提及過敏、低敏、醫療、聲量／安靜度評分（如 `安靜 1/5`、`聲量數值 1/5`）、數字加小時／分鐘／坪、適合無人陪伴、每週／每日運動或問卷清單皆棄用該欄；被阻擋的摘要改用短觀察建議加`（依問卷整理）`（`allergy === "2"` 維持本機重度過敏前綴，alias 洩漏保留原替換契約）。`reason` 或 `tip` 若部分重複僅保留第一筆（其餘 `reason` 保留原規則理由，其餘 `tip` 改用該隻真實特徵的本機雙語問題且不計入 `keptAiCount`）。全批相同、跨寵物或未知 `P數字` 代號仍拒收，`keptAiCount === 0` 時重試後 fallback 至規則結果。
+4. 配對規則引擎採多維加權契合度（總基礎權重 100 分，依實際填答與特徵漸進給分，不依名次、亂數或 ID 製造分差，不推測掉毛或病史；空間契合度 `spaceFit` 在 `sizeDiff = 0` 處連續遞減，空間增加不會扣分）：
+
+| 維度 | 權重 |
+|---|---|
+| 日常作息與陪伴（在家時數、工作型態、外宿、獨立偏好） | 22 |
+| 活動量與陪玩（陪玩時間、運動頻率、戶外偏好） | 20 |
+| 居住空間與體型（室內坪數、住宅型態、電梯、陽台/庭院） | 14 |
+| 毛髮整理與過敏（梳理頻率、清潔、過敏程度、預算） | 14 |
+| 聲量與安靜偏好（噪音容忍度、偏好安靜、睡眠作息） | 12 |
+| 新手訓練與特殊照護（經驗、耐心、基礎訓練、給藥與健檢） | 10 |
+| 家庭互動與友善度（幼兒、其他動物、照顧膽小動物技能） | 8 |
+
+另可選納入滑卡外型偏好最多 +3 分；重度過敏（`allergy === 2`）一律於每隻候選加上明確警示（勿依梳理需求斷定低敏），其中重度過敏搭高梳理需求（`grooming >= 4`）或極低時間＋小空間搭大型高活動量犬隻觸發硬性限制，分數上限 45 分。
+
+5. 執行一次性合成實測（未帶 `--live` 或缺少金鑰皆會拒絕呼叫，固定合成繁中問卷與 10 隻虛構候選，不連資料庫且最多僅發出 1 次請求）：
+
+```sh
+node --env-file=.env.local --import tsx scripts/test-iai-match.ts --live
+```
+
+6. 實測輸出僅列出 HTTP 狀態、耗時、`usage` token 數、回應若有提供的 `x-litellm-response-cost` 數值（未提供時不推論點數）以及通過驗證的分析與分數；若發生 fallback 會以非 0 狀態碼退出並顯示安全錯誤分類。實際點數與用量請至校方 AI Hub 後台比對測試前後差額。
 
 [進度與驗收](docs/PROGRESS.md) · [假設與限制](docs/ASSUMPTIONS.md) · [資料與隱私](docs/PRIVACY.md) · [API](docs/API.md) · [推薦評估](docs/eval-report.md)
 

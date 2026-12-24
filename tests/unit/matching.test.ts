@@ -50,9 +50,27 @@ it("strips identity and rejects polluted values before sending anything", () => 
       kids: "9",
     }),
   ).toEqual({ hours: 2 });
-  expect(matchPrompt).toMatchInlineSnapshot(
-    '"Return only JSON with rankings [{petId,fitScore,reasons,cautions,firstWeekTips}], speciesAdvice and overallSummary. Use only supplied candidate attributes and IDs. Never invent traits, diagnose, or make an adoption decision. Respect hard penalties. Keep changes within ten points. Respond in the requested language."',
+  expect(matchPrompt).toContain("Return ONLY valid JSON");
+  expect(matchPrompt).toContain(
+    "rankings ([{petId, fitScore, reasons, cautions, firstWeekTips}])",
   );
+  expect(matchPrompt).toContain("speciesAdvice");
+  expect(matchPrompt).toContain("overallSummary");
+  expect(matchPrompt).toContain(
+    "Never invent traits, history, or medical facts",
+  );
+  expect(matchPrompt).toContain(
+    "Never diagnose health or behavioral disorders",
+  );
+  expect(matchPrompt).toContain(
+    "Never guarantee or make an adoption approval decision",
+  );
+  expect(matchPrompt).toContain("human shelter staff make the final decision");
+  expect(matchPrompt).toContain(
+    "never raise a hard-flagged candidate above its supplied fitScore",
+  );
+  expect(matchPrompt).toContain("within +/-10 points");
+  expect(matchPrompt).toContain("Respond strictly in the requested language");
 });
 it("retries invalid JSON and rejects foreign candidates", async () => {
   const explain = vi

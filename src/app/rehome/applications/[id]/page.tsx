@@ -12,6 +12,7 @@ import {
   transitionApplication,
   confirmHandoff,
 } from "@/features/adoption/actions";
+import { FollowupStatusList } from "../../FollowupStatusList";
 import "../../flow.css";
 export default async function Review({
   params,
@@ -22,7 +23,8 @@ export default async function Review({
   const u = await requireUser(),
     { id } = await params,
     lang = await formLocale(),
-    t = (z: string, e: string) => (lang === "en" ? e : z);
+    en = lang === "en",
+    t = (z: string, e: string) => (en ? e : z);
   if (u.role !== "ADOPTER") notFound();
   const a = await db.adoptionApplication.findFirst({
     where: {
@@ -30,19 +32,37 @@ export default async function Review({
       status: { not: "DRAFT" },
       pet: { listing: { ownerId: u.id, status: "PUBLISHED" } },
     },
-    include: { pet: true },
+    include: {
+      pet: true,
+      followups: {
+        select: {
+          id: true,
+          sequence: true,
+          dueAt: true,
+          submittedAt: true,
+          wellbeing: true,
+          acknowledgedAt: true,
+        },
+        orderBy: { sequence: "asc" },
+      },
+    },
   });
   if (!a || a.userId === u.id) notFound();
-  const data = open<{ answers?: Answers; supplement?: string }>(a.answers),
-    active =
-      !["REJECTED", "WITHDRAWN"].includes(a.status) &&
-      a.pet.status !== "ADOPTED";
+  const handedOff = a.pet.status === "ADOPTED" && a.status === "APPROVED";
+  const active =
+    !["REJECTED", "WITHDRAWN"].includes(a.status) &&
+    a.pet.status !== "ADOPTED";
+  const data = active
+    ? open<{ answers?: Answers; supplement?: string }>(a.answers)
+    : {};
   return (
     <section className="placement">
       <Link href="/rehome">← {t("我的送養案件", "My listings")}</Link>
       <h1>
-        {localize(a.pet.name)} · {label(a.status, lang)}
+        {localize(a.pet.name)} ·{" "}
+        {handedOff ? t("已完成交接", "Handed off") : label(a.status, lang)}
       </h1>
+      {handedOff && <FollowupStatusList items={a.followups} en={en} />}
       {active && (
         <>
           <dl>

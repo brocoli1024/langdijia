@@ -35,26 +35,36 @@ export default async function Queue({
           {en ? "Provide a reason for rejection." : "退回時請填寫原因。"}
         </p>
       )}
-      {rows.map((r) => (
-        <article key={r.id}>
-          <Details review en={en} a={open<Data>(r.encrypted)} media={r.media} />
-          <form action={review}>
-            <input type="hidden" name="id" value={r.id} />
-            <label>
-              {en
-                ? "Feedback to member (required for rejection)"
-                : "給會員的審核意見（退回必填）"}
-              <textarea name="note" maxLength={500} />
-            </label>
-            <button name="decision" value="reject">
-              {en ? "Return" : "退回申請"}
-            </button>{" "}
-            <button name="decision" value="approve">
-              {en ? "Approve and publish" : "核准並公開刊登"}
-            </button>
-          </form>
-        </article>
-      ))}
+      {rows.map((r) => {
+        const data = open<Data>(r.encrypted);
+        return (
+          <article key={r.id}>
+            {!data.rehomeIdentity && (
+              <p className="rehome-legacy-note">
+                {en
+                  ? "Legacy request: sender identity was not recorded."
+                  : "舊案件未填寫送養人身分（愛爸愛媽／協會／一般民眾）。"}
+              </p>
+            )}
+            <Details review en={en} a={data} media={r.media} />
+            <form action={review}>
+              <input type="hidden" name="id" value={r.id} />
+              <label>
+                {en
+                  ? "Feedback to member (required for rejection)"
+                  : "給會員的審核意見（退回必填）"}
+                <textarea name="note" maxLength={500} />
+              </label>
+              <button name="decision" value="reject">
+                {en ? "Return" : "退回申請"}
+              </button>{" "}
+              <button name="decision" value="approve">
+                {en ? "Approve and publish" : "核准並公開刊登"}
+              </button>
+            </form>
+          </article>
+        );
+      })}
     </section>
   );
 }

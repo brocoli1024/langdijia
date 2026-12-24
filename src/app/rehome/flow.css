@@ -57,8 +57,9 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  min-height: 44px;
+  min-height: 48px;
   cursor: pointer;
+  flex-wrap: wrap;
 }
 .placement .tick input {
   width: 1.25rem;
@@ -72,6 +73,7 @@
   border: 0;
   border-radius: 0.7rem;
   padding: 0.85rem 1.3rem;
+  min-height: 48px;
   font: inherit;
   cursor: pointer;
 }
@@ -81,6 +83,94 @@
 .placement :focus-visible {
   outline: 3px solid #b76821;
   outline-offset: 3px;
+}
+.rehome-field-hint,
+.rehome-legacy-note,
+.rehome-identity-meta {
+  margin: 0.35rem 0;
+  font-size: 0.92rem;
+  color: var(--quiet, #576456);
+}
+.rehome-legacy-note {
+  padding: 0.55rem 0.8rem;
+  border-radius: 0.6rem;
+  background: var(--sun, #f2e5b3);
+  color: var(--ink, #283e32);
+  font-weight: 600;
+}
+.followup-track {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line, #d9dccb);
+  border-radius: 0.85rem;
+  background: var(--paper, #fbf8ef);
+}
+.followup-track h4 {
+  margin: 0 0 0.75rem;
+  font-size: 0.98rem;
+  color: var(--ink, #283e32);
+}
+.followup-track-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.followup-track-item {
+  padding: 0.8rem;
+  border-radius: 0.7rem;
+  border: 1px solid var(--line, #d9dccb);
+  background: var(--panel, #fffdf6);
+}
+.followup-track-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.6rem;
+}
+.followup-track-badge {
+  display: inline-block;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: var(--fog, #f3f0e5);
+  color: var(--ink, #283e32);
+}
+.followup-track-badge.status-due {
+  background: var(--peach, #f4dbc4);
+  color: #7c3518;
+}
+.followup-track-badge.status-submitted {
+  background: var(--sun, #f2e5b3);
+  color: #5d4000;
+}
+.followup-track-badge.status-confirmed {
+  background: var(--mint, #dce8d3);
+  color: #214a35;
+}
+.followup-track-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.5rem 0.9rem;
+  margin: 0;
+}
+.followup-track-meta dt {
+  font-size: 0.82rem;
+  color: var(--quiet, #576456);
+}
+.followup-track-meta dd {
+  margin: 0.1rem 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.followup-track-empty {
+  margin: 0.75rem 0 0;
+  color: var(--quiet, #576456);
+  font-size: 0.92rem;
 }
 .listingDetails dd {
   margin: 0 0 0.75rem;

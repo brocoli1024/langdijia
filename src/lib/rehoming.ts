@@ -7,10 +7,21 @@ export type Field = {
   required?: boolean;
   choices?: Record<string, string>;
 };
+export const REHOME_IDENTITY_CHOICES: Record<string, string> = {
+  RESCUER: "愛爸愛媽|Independent rescuer (愛爸愛媽)",
+  ASSOCIATION: "協會|Association",
+  PUBLIC: "一般民眾|General public",
+};
 export const groups: { title: string; fields: Field[] }[] = [
   {
     title: "晶片與送養人|Microchip and provider",
     fields: [
+      {
+        key: "rehomeIdentity",
+        label: "送養人身分|Sender identity",
+        required: true,
+        choices: REHOME_IDENTITY_CHOICES,
+      },
       {
         key: "chip",
         label: "動物晶片狀態|Microchip status",
@@ -27,16 +38,6 @@ export const groups: { title: string; fields: Field[] }[] = [
         max: 30,
       },
       { key: "name", label: "寵物名稱|Pet name", required: true, max: 60 },
-      {
-        key: "provider",
-        label: "送養者類型|Provider",
-        choices: {
-          PERSON: "個人送養者|Individual",
-          SHELTER: "收容所|Shelter",
-          FOSTER: "中途之家|Foster",
-          RESCUER: "愛媽愛爸|Rescuer",
-        },
-      },
     ],
   },
   {
@@ -164,3 +165,103 @@ export function publicContact(a: Data) {
 export const translate = (s: string, en: boolean) =>
   s.split("|")[en ? 1 : 0] || s.split("|")[0];
 export const mediaUrl = (id: string) => "/api/rehoming/" + id;
+export function rehomeIdentityLabel(a: Data, en: boolean): string {
+  const key = a.rehomeIdentity;
+  if (key && Object.hasOwn(REHOME_IDENTITY_CHOICES, key)) {
+    return translate(REHOME_IDENTITY_CHOICES[key], en);
+  }
+  return en ? "Not specified (legacy request)" : "未填寫（舊案件）";
+}
+
+export type RehomeFollowupStatus =
+  | "UPCOMING"
+  | "DUE"
+  | "SUBMITTED"
+  | "CONFIRMED";
+export type RehomeFollowupWellbeing =
+  | "SETTLING_IN"
+  | "DOING_WELL"
+  | "NEEDS_SUPPORT";
+export interface RehomeFollowupItem {
+  id: string;
+  sequence: number;
+  dueAt: Date;
+  submittedAt: Date | null;
+  wellbeing: string | null;
+  acknowledgedAt: Date | null;
+}
+export interface RehomeFollowupSummary {
+  id: string;
+  sequence: number;
+  dueAtIso: string;
+  submittedAtIso: string | null;
+  acknowledgedAtIso: string | null;
+  wellbeing: RehomeFollowupWellbeing | null;
+  status: RehomeFollowupStatus;
+}
+const VALID_WELLBEING = new Set<RehomeFollowupWellbeing>([
+  "SETTLING_IN",
+  "DOING_WELL",
+  "NEEDS_SUPPORT",
+]);
+export function summarizeRehomeFollowups(
+  items: readonly RehomeFollowupItem[],
+  now: Date = new Date(),
+): RehomeFollowupSummary[] {
+  return [...items]
+    .sort(
+      (a, b) => a.sequence - b.sequence || a.dueAt.getTime() - b.dueAt.getTime(),
+    )
+    .map((item) => {
+      const status: RehomeFollowupStatus =
+        item.submittedAt && item.acknowledgedAt
+          ? "CONFIRMED"
+          : item.submittedAt
+            ? "SUBMITTED"
+            : item.dueAt.getTime() <= now.getTime()
+              ? "DUE"
+              : "UPCOMING";
+      const wellbeing =
+        item.wellbeing &&
+        VALID_WELLBEING.has(item.wellbeing as RehomeFollowupWellbeing)
+          ? (item.wellbeing as RehomeFollowupWellbeing)
+          : null;
+      return {
+        id: item.id,
+        sequence: item.sequence,
+        dueAtIso: item.dueAt.toISOString(),
+        submittedAtIso: item.submittedAt
+          ? item.submittedAt.toISOString()
+          : null,
+        acknowledgedAtIso: item.acknowledgedAt
+          ? item.acknowledgedAt.toISOString()
+          : null,
+        wellbeing,
+        status,
+      };
+    });
+}
+export function rehomeFollowupStatusLabel(
+  status: RehomeFollowupStatus,
+  en: boolean,
+): string {
+  const map: Record<RehomeFollowupStatus, string> = {
+    UPCOMING: "尚未到期|Upcoming",
+    DUE: "已到期，待領養人繳交|Due, awaiting submission",
+    SUBMITTED: "已繳交，待確認|Submitted, awaiting confirmation",
+    CONFIRMED: "已確認|Confirmed",
+  };
+  return translate(map[status], en);
+}
+export function rehomeFollowupWellbeingLabel(
+  wellbeing: RehomeFollowupWellbeing | null,
+  en: boolean,
+): string {
+  if (!wellbeing) return "—";
+  const map: Record<RehomeFollowupWellbeing, string> = {
+    SETTLING_IN: "正在適應新家|Settling in",
+    DOING_WELL: "生活穩定|Doing well",
+    NEEDS_SUPPORT: "需要協助|Needs support",
+  };
+  return translate(map[wellbeing], en);
+}

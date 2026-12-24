@@ -1,7 +1,7 @@
 import { siteLanguage } from "@/components/site-messages";
 import { PromoVideo } from "@/features/promo/PromoVideo";
 import { pageTitle } from "@/server/pageTitle";
-export const generateMetadata = pageTitle("貓咪小劇場", "Little cat stories");
+export const generateMetadata = pageTitle("領養後的故事", "Life after adoption");
 export default async function Page({
   searchParams,
 }: {

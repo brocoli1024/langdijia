@@ -3,7 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import { applicationGroups, tr, type Answers, type Lang } from "./fields";
-import { lifestyleGroups, requiredLifestyleKeys } from "./lifestyle";
+import {
+  careSkillKeys,
+  lifestyleGroups,
+  requiredLifestyleKeys,
+} from "./lifestyle";
+import { stripLegacyLifestyleKeys } from "@/lib/matching/answers";
 import {
   saveApplication,
   attachPhoto,
@@ -27,6 +32,7 @@ export function Wizard({
   matchOptions,
   attachments = [],
   initial = {},
+  initialIgnorePreferences = false,
   start = 0,
 }: {
   lang: Lang;
@@ -35,6 +41,7 @@ export function Wizard({
   matchOptions?: string;
   attachments?: { id: string; kind: string }[];
   initial?: Answers;
+  initialIgnorePreferences?: boolean;
   start?: number;
 }) {
   const t = (z: string, e: string) => (lang === "en" ? e : z);
@@ -45,10 +52,12 @@ export function Wizard({
     [screened, setScreened] = useState(false),
     [dirty, setDirty] = useState(false);
   const [needsLogin, setNeedsLogin] = useState(false);
-  const [ignore, setIgnore] = useState(false);
+  const [ignore, setIgnore] = useState(initialIgnorePreferences);
+  const inFlight = useRef(false);
   const router = useRouter();
+  const safeInitial = petId ? initial : stripLegacyLifestyleKeys(initial);
   const { register, control, getValues, setValue } = useForm<Answers>({
-    defaultValues: { ...(petId ? {} : { appearance: "1" }), ...initial },
+    defaultValues: { ...(petId ? {} : { appearance: "1" }), ...safeInitial },
   });
   const values = useWatch({ control });
   const form = useRef<HTMLFormElement>(null);
@@ -113,7 +122,7 @@ export function Wizard({
   }
   async function next() {
     setNotice("");
-    if (busy) return;
+    if (busy || inFlight.current) return;
     const data = clean(getValues());
     const min = minimumPeople(data);
     if (petId && step === 3 && Number(data.people) < min) {
@@ -210,8 +219,10 @@ export function Wizard({
       setDirty(true);
       return;
     }
+    inFlight.current = true;
     setBusy(true);
     stopping.current = true;
+    let navigating = false;
     try {
       if (petId) {
         if (!(await save(true))) {
@@ -223,6 +234,7 @@ export function Wizard({
           );
           return;
         }
+        navigating = true;
         router.replace("/me/applications");
       } else {
         setNeedsLogin(false);
@@ -238,7 +250,9 @@ export function Wizard({
             ),
           );
         };
-        const checked = lifestyleSchema.safeParse(data);
+        const checked = lifestyleSchema.safeParse(
+          stripLegacyLifestyleKeys(data),
+        );
         if (!checked.success) {
           showInvalid(checked.error.issues.map((i) => i.path[0]));
           return;
@@ -267,8 +281,15 @@ export function Wizard({
           return;
         }
         if (!response.ok) throw new Error("Match unavailable");
-        const { id } = await response.json();
-        router.push("/match/result/" + encodeURIComponent(id));
+        const { id } = (await response.json()) as { id: string };
+        navigating = true;
+        setNotice(
+          t(
+            "已自動保存配對結果，正在開啟結果頁…",
+            "Saved your match automatically. Opening results…",
+          ),
+        );
+        router.push("/match/result/" + encodeURIComponent(id) + "?saved=1");
       }
     } catch {
       setNotice(
@@ -280,7 +301,10 @@ export function Wizard({
             ),
       );
     } finally {
-      setBusy(false);
+      if (!navigating) {
+        inFlight.current = false;
+        setBusy(false);
+      }
       stopping.current = false;
     }
   }
@@ -433,10 +457,10 @@ export function Wizard({
     );
   const current = groups[step];
   const skillFields = !petId
-    ? current.fields.filter((f) => /^skill[0-5]$/.test(f.key))
+    ? current.fields.filter((f) => careSkillKeys.has(f.key))
     : [];
   const regularFields = skillFields.length
-    ? current.fields.filter((f) => !/^skill[0-5]$/.test(f.key))
+    ? current.fields.filter((f) => !careSkillKeys.has(f.key))
     : current.fields;
   return (
     <section className="flow-panel">
@@ -451,7 +475,10 @@ export function Wizard({
         />
       </div>
       {!petId && (
-        <details className="flow-match-summary">
+        <details
+          className="flow-match-summary"
+          open={initialIgnorePreferences || undefined}
+        >
           <summary className="flow-match-toggle">
             <span className="flow-match-title">
               {t("本次配對條件", "Filters for this match")}

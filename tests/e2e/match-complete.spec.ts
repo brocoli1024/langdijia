@@ -62,7 +62,9 @@ test("complete lifestyle questionnaire persists all answers", async ({
       })
       .click();
   }
-  await expect(page).toHaveURL(/\/match\/result\//);
+  await expect(page).toHaveURL(/\/match\/result\/[^/?]+/);
+  const firstId = new URL(page.url()).pathname.split("/").pop()!;
+  expect(firstId).toBeTruthy();
   await expect(page.locator("article")).toHaveCount(5);
   for (const card of await page.locator(".match-card").all()) {
     const href = await card
@@ -86,8 +88,36 @@ test("complete lifestyle questionnaire persists all answers", async ({
     hours: "1",
     area: "1",
     experience: "1",
-    skill0: "1",
+    careCheckup: "1",
     quiet: "1",
     allergy: "0",
   });
+  await page.getByRole("button", { name: "重新配對", exact: true }).click();
+  await page.waitForURL((url) => {
+    if (!url.pathname.startsWith("/match/result/")) return false;
+    const nextId = url.pathname.split("/").pop();
+    return Boolean(nextId && nextId !== firstId);
+  });
+  const rerunId = new URL(page.url()).pathname.split("/").pop()!;
+  expect(rerunId).not.toBe(firstId);
+  await expect(page.locator("article")).toHaveCount(5);
+  await page.getByRole("link", { name: "修改答案", exact: true }).click();
+  await page.waitForURL(
+    (url) =>
+      url.pathname === "/match" && url.searchParams.get("from") === rerunId,
+  );
+  await expect(
+    page.getByRole("status").filter({ hasText: "已回填第" }),
+  ).toBeVisible();
+  await expect(page.locator("[name=hours]")).toHaveValue("1");
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+  await expect(page.locator("[name=play]")).toHaveValue("1");
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+  await expect(page.locator("[name=area]")).toHaveValue("1");
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+  await expect(page.locator("[name=experience]")).toHaveValue("1");
+  await expect(page.locator("[name=careCheckup]")).toBeChecked();
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+  await expect(page.locator("[name=quiet]")).toHaveValue("1");
+  await expect(page.locator("[name=allergy]")).toHaveValue("0");
 });

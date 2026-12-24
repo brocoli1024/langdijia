@@ -341,6 +341,7 @@ it("keeps member media private until an independent admin publishes once", async
   context.actor = { id: "owner", role: "ADOPTER", shelterId: null };
   const f = new FormData();
   for (const [k, v] of Object.entries({
+    rehomeIdentity: "PUBLIC",
     name: "Test cat",
     species: "CAT",
     chip: "known",
@@ -409,6 +410,7 @@ it("keeps member media private until an independent admin publishes once", async
   const pet = await client.pet.findFirstOrThrow({
     where: { name: "Test cat" },
   });
+  expect(pet.providerType).toBe("PERSON");
   const applicant = await client.user.create({
     data: {
       name: "Applicant",
