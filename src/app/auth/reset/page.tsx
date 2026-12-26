@@ -18,6 +18,48 @@ export default async function Reset({
   return (
     <section className="pm-panel narrow">
       <h1>{t("重設密碼", "Reset password")}</h1>
+      <aside
+        className="task-feedback"
+        aria-label={t("示範站提醒", "Demo site notice")}
+        style={{
+          background: "var(--fog)",
+          color: "var(--ink)",
+          border: "1px solid var(--line)",
+          borderLeft: "4px solid var(--leaf)",
+          fontSize: "0.95rem",
+          lineHeight: 1.65,
+        }}
+      >
+        <p>
+          <strong>
+            {t(
+              "浪抵家為動物領養示範站。",
+              "浪抵家 is an animal adoption demo site.",
+            )}
+          </strong>{" "}
+          {t(
+            "請只使用本站專用密碼，切勿填寫信箱或其他服務的密碼。",
+            "Use a password only for this site. Do not enter your email or other service passwords.",
+          )}
+        </p>
+        <p>
+          {mail
+            ? t(
+                "重設密碼僅適用本站復原碼或本站寄發的驗證碼，請勿輸入其他服務的驗證碼。",
+                "Password reset only accepts this site’s recovery code or a code sent by this site. Do not enter codes from other services.",
+              )
+            : t(
+                "重設密碼僅適用本站復原碼，請勿輸入其他服務的驗證碼。",
+                "Password reset only accepts this site’s recovery code. Do not enter codes from other services.",
+              )}{" "}
+          <Link
+            href="/privacy"
+            style={{ color: "var(--accent)", textUnderlineOffset: "3px" }}
+          >
+            <u>{t("隱私權政策", "Privacy policy")}</u>
+          </Link>
+        </p>
+      </aside>
       {state === "requested" && (
         <p role="status">
           {t(

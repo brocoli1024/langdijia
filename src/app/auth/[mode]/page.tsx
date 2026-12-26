@@ -26,6 +26,48 @@ export default async function Account({
           ? t("建立帳號", "Create account")
           : t("登入浪抵家", "Sign in to 浪抵家")}
       </h1>
+      <aside
+        className="task-feedback"
+        aria-label={t("示範站提醒", "Demo site notice")}
+        style={{
+          background: "var(--fog)",
+          color: "var(--ink)",
+          border: "1px solid var(--line)",
+          borderLeft: "4px solid var(--leaf)",
+          fontSize: "0.95rem",
+          lineHeight: 1.65,
+        }}
+      >
+        <p>
+          <strong>
+            {t(
+              "浪抵家為動物領養示範站。",
+              "浪抵家 is an animal adoption demo site.",
+            )}
+          </strong>{" "}
+          {t(
+            "請只使用本站專用密碼，切勿填寫信箱或其他服務的密碼。",
+            "Use a password only for this site. Do not enter your email or other service passwords.",
+          )}
+        </p>
+        <p>
+          {create
+            ? t(
+                "註冊請填寫虛構姓名、聯絡資料與範例信箱（如 name@example.com）；本服務會儲存你輸入的示範資料。",
+                "Register with a fictional name, contact details, and an example email (such as name@example.com). This service stores the demo data you enter.",
+              )
+            : t(
+                "共用示範帳戶的資料對其他訪客可見，請勿填入真實個資。",
+                "Data in shared demo accounts is visible to other visitors. Do not enter real personal information.",
+              )}{" "}
+          <Link
+            href="/privacy"
+            style={{ color: "var(--accent)", textUnderlineOffset: "3px" }}
+          >
+            <u>{t("隱私權政策", "Privacy policy")}</u>
+          </Link>
+        </p>
+      </aside>
       {query.reset === "1" && (
         <p role="status">
           {t(
@@ -83,12 +125,17 @@ export default async function Account({
         {create && (
           <label>
             {t("姓名", "Name")}
-            <input name="name" maxLength={50} required autoComplete="name" />
+            <input name="name" maxLength={50} required autoComplete="off" />
           </label>
         )}
         <label>
           {t("電子郵件", "Email")}
-          <input type="email" name="email" autoComplete="email" required />
+          <input
+            type="email"
+            name="email"
+            autoComplete={create ? "off" : "email"}
+            required
+          />
         </label>
         <label>
           {create
@@ -115,7 +162,10 @@ export default async function Account({
                 "These details prefill your applications. Use fictional data on this demo.",
               )}
             </p>
-            <BasicFields en={t("", "en") === "en"} />
+            <BasicFields
+              en={t("", "en") === "en"}
+              disableAutoComplete={create}
+            />
           </fieldset>
         )}
         {create && (

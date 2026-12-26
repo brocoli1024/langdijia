@@ -498,6 +498,17 @@ export default async function Me() {
         <div className={styles.bannerCopy}>
           <span className={styles.eyebrow}>{t("我的帳戶", "My account")}</span>
           <h1 className={styles.name}>{accountName(u.id, u.name, en)}</h1>
+          <details className={styles.memberId}>
+            <summary className={styles.memberIdSummary}>
+              <span>{t("會員 ID", "Member ID")}</span>
+              <span className={styles.memberIdArrow} aria-hidden="true">
+                <ChevronIcon />
+              </span>
+            </summary>
+            <div className={styles.memberIdBody}>
+              <code className={styles.memberIdCode}>{u.id}</code>
+            </div>
+          </details>
           {hasRoleLink && (
             <div className={styles.roleLinks}>
               {u.role === "ADMIN" && (

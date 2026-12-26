@@ -22,9 +22,11 @@ import styles from "./BasicFields.module.css";
 export function BasicFields({
   en,
   initial = {},
+  disableAutoComplete = false,
 }: {
   en: boolean;
   initial?: Record<string, string>;
+  disableAutoComplete?: boolean;
 }) {
   const [values, setValues] = useState(initial);
   const [city, setCity] = useState(() => resolveTwCity(initial.city));
@@ -115,7 +117,7 @@ export function BasicFields({
                 required
                 name="city"
                 value={city}
-                autoComplete="address-level1"
+                autoComplete={disableAutoComplete ? "off" : "address-level1"}
                 onChange={(e) => {
                   setCity(e.target.value);
                   setDistrict("");
@@ -144,7 +146,7 @@ export function BasicFields({
                 className={
                   districts.length === 0 ? styles.selectDisabled : undefined
                 }
-                autoComplete="address-level2"
+                autoComplete={disableAutoComplete ? "off" : "address-level2"}
                 onChange={(e) => setDistrict(e.target.value)}
               >
                 <option value="">
@@ -204,6 +206,7 @@ export function BasicFields({
                       min={1}
                       max={99}
                       required
+                      autoComplete={disableAutoComplete ? "off" : undefined}
                       value={petsCount}
                       onChange={(e) => setPetsCount(e.target.value)}
                     />
@@ -241,6 +244,7 @@ export function BasicFields({
                     <select
                       name="petsVaccine"
                       required
+                      autoComplete={disableAutoComplete ? "off" : undefined}
                       value={petsVaccine}
                       onChange={(e) =>
                         setPetsVaccine(e.target.value as "" | PetVaccineKey)
@@ -260,6 +264,7 @@ export function BasicFields({
                     <select
                       name="petsNeuter"
                       required
+                      autoComplete={disableAutoComplete ? "off" : undefined}
                       value={petsNeuter}
                       onChange={(e) =>
                         setPetsNeuter(e.target.value as "" | PetNeuterKey)
@@ -284,6 +289,7 @@ export function BasicFields({
                         ref={petsLegacyRef}
                         type="text"
                         name="petsLegacy"
+                        autoComplete={disableAutoComplete ? "off" : undefined}
                         value={petsLegacy}
                         aria-invalid={petsOverLimit || undefined}
                         aria-describedby={
@@ -324,7 +330,12 @@ export function BasicFields({
           <label key={f.key}>
             {t(...f.label)}
             {f.values ? (
-              <select required name={f.key} defaultValue={initial[f.key] ?? ""}>
+              <select
+                required
+                name={f.key}
+                defaultValue={initial[f.key] ?? ""}
+                autoComplete={disableAutoComplete ? "off" : undefined}
+              >
                 <option value="">{t("請選擇", "Select")}</option>
                 {f.values.map((v, i) => (
                   <option key={i} value={i}>
@@ -345,7 +356,13 @@ export function BasicFields({
                       ? "numeric"
                       : undefined
                 }
-                autoComplete={f.key === "phone" ? "tel" : undefined}
+                autoComplete={
+                  disableAutoComplete
+                    ? "off"
+                    : f.key === "phone"
+                      ? "tel"
+                      : undefined
+                }
                 min={f.key === "people" ? min : 0}
                 max={100}
                 maxLength={f.key === "phone" ? 24 : 120}
