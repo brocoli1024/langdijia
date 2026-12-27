@@ -5,7 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import {
   buildSignedGasRequest,
+  createFollowupEmailLimiter,
+  escapeHtml,
   formatTaipeiDate,
+  GAS_MIN_START_INTERVAL_MS,
   isEligibleFollowupRecipient,
   parseGasSharedSecret,
   parseGasWebAppUrl,
@@ -15,7 +18,9 @@ import {
   readFollowupEmailConfig,
   renderFollowupReminderEmail,
   resolveTrustedSiteOrigin,
+  sanitizePetNameForEmail,
   sendFollowupReminderEmail,
+  type FollowupEmailLimiter,
   type FollowupEmailWarning,
   type FollowupReminderEmailContext,
 } from "../../src/server/adoption/followup-email";
@@ -76,6 +81,36 @@ function okJsonResponse(id = "note-ok", duplicate = false) {
     status: 200,
     headers: { "Content-Type": "application/json" },
   });
+}
+
+function makeNoWaitLimiter() {
+  return createFollowupEmailLimiter({ minIntervalMs: 0 });
+}
+
+function makeFakeClockLimiter(minIntervalMs = GAS_MIN_START_INTERVAL_MS) {
+  let currentTime = FIXED_NOW;
+  const sleeps: number[] = [];
+  const limiter = createFollowupEmailLimiter({
+    minIntervalMs,
+    now: () => currentTime,
+    sleep: async (ms) => {
+      sleeps.push(ms);
+      currentTime += ms;
+    },
+  });
+  return {
+    limiter,
+    sleeps,
+    now: () => currentTime,
+    advance: (ms: number) => {
+      currentTime += ms;
+    },
+  };
+}
+
+function countOccurrences(haystack: string, needle: string): number {
+  if (!needle) return 0;
+  return haystack.split(needle).length - 1;
 }
 
 afterEach(async () => {
@@ -275,7 +310,7 @@ describe("followup email config & validators", () => {
 });
 
 describe("followup email rendering & Taipei date", () => {
-  it("formats Taipei dates across UTC midnight and renders bilingual content without external links", () => {
+  it("formats Taipei dates across UTC midnight and renders bilingual stage-specific content with a single trusted link", () => {
     expect(formatTaipeiDate(new Date("2026-03-01T16:30:00Z"))).toBe(
       "2026-03-02",
     );
@@ -284,34 +319,146 @@ describe("followup email rendering & Taipei date", () => {
       locale: "zh-TW",
       context: { ...baseContext, sequence: 2 },
     });
+    expect(zh.subject).toContain("浪抵家");
+    expect(zh.subject).toContain("橘子");
     expect(zh.subject).toContain("第 2 期");
     expect(zh.html).toContain("橘子");
+    expect(zh.html).toContain(
+      "轉眼滿一個月了，橘子的生活作息、互動與健康狀況穩定嗎？有沒有想一起確認的事？",
+    );
     expect(zh.html).toContain("第 2 期（第 1 個月）");
+    expect(zh.html).toContain("滿一個月");
     expect(zh.html).toContain("2026-03-02");
-    expect(zh.html).toContain(`${SITE_URL}/me/followups#report-fu-020`);
+    expect(zh.html).toContain("台北時間");
+    expect(zh.html).toContain("收信原因");
+    expect(zh.html).toContain("手動操作路徑");
+    expect(zh.html).toContain("忽略本信");
+    expect(zh.text).toContain(
+      "轉眼滿一個月了，橘子的生活作息、互動與健康狀況穩定嗎？有沒有想一起確認的事？",
+    );
+    expect(zh.text).toContain("滿一個月");
+    expect(zh.text).not.toContain("橘子 ");
+    expect(zh.html).not.toContain("橘子 ");
     expect(zh.text).toContain("2026-03-02");
-    expect(zh.text).toContain(`${SITE_URL}/me/followups#report-fu-020`);
+    expect(zh.text).toContain("收信原因");
+    expect(zh.text).toContain("手動操作路徑");
+    expect(zh.text).toContain("忽略本信");
+    expect(zh.text).not.toContain(RECIPIENT);
+    expect(zh.html).not.toContain(RECIPIENT);
+    const expectedUrl = `${SITE_URL}/me/followups#report-fu-020`;
+    expect(zh.reportUrl).toBe(expectedUrl);
+    expect(countOccurrences(zh.text, expectedUrl)).toBe(1);
+    expect(countOccurrences(zh.html, escapeHtml(expectedUrl))).toBe(1);
     const zhLinks = [...zh.html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-    expect(
-      zhLinks.every((href) =>
-        href.startsWith(SITE_URL + "/me/followups#report-"),
-      ),
-    ).toBe(true);
+    expect(zhLinks).toEqual([expectedUrl]);
+
+    const zh1 = renderFollowupReminderEmail({
+      siteOrigin: SITE_URL,
+      locale: "zh-TW",
+      context: { ...baseContext, sequence: 1 },
+    });
+    expect(zh1.text).toContain("第一週");
+    expect(zh1.text).toContain(
+      "到新家的第一週，橘子適應得還好嗎？吃飯和睡覺都習慣了嗎？",
+    );
+    expect(zh1.html).toContain(
+      "到新家的第一週，橘子適應得還好嗎？吃飯和睡覺都習慣了嗎？",
+    );
+    expect(zh1.text).not.toContain("橘子 ");
+    expect(zh1.html).not.toContain("橘子 ");
+
+    const zh3 = renderFollowupReminderEmail({
+      siteOrigin: SITE_URL,
+      locale: "zh-TW",
+      context: { ...baseContext, sequence: 3 },
+    });
+    expect(zh3.text).toContain(
+      "三個月過去了，橘子最近的精神、食慾與日常相處還好嗎？歡迎分享這段時間的小變化。",
+    );
+    expect(zh3.html).toContain(
+      "三個月過去了，橘子最近的精神、食慾與日常相處還好嗎？歡迎分享這段時間的小變化。",
+    );
+    expect(zh3.text).not.toContain("橘子 ");
+    expect(zh3.html).not.toContain("橘子 ");
 
     const en = renderFollowupReminderEmail({
       siteOrigin: SITE_URL,
       locale: "en",
       context: { ...baseContext, sequence: 3 },
     });
+    expect(en.subject).toContain("LangDiJia");
+    expect(en.subject).toContain("橘子");
     expect(en.subject).toContain("check-in 3");
     expect(en.html).toContain("Check-in 3 (Month 3)");
+    expect(en.html).toContain("Three months in");
     expect(en.html).toContain("2026-03-02");
+    expect(en.html).toContain("Taipei time");
     expect(en.html).toContain("Submit check-in");
-    expect(en.text).toContain(`${SITE_URL}/me/followups#report-fu-020`);
+    expect(en.html).toContain("Why you received this email");
+    expect(en.html).toContain(
+      "Manual path: Sign in to LangDiJia → My account → Post-adoption check-ins.",
+    );
+    expect(en.html).not.toContain("Me → Follow-ups");
+    expect(en.html).toContain("ignore this email");
+    expect(en.text).toContain("Three months in");
+    expect(en.text).toContain("Why you received this email");
+    expect(en.text).toContain(
+      "Manual path: Sign in to LangDiJia → My account → Post-adoption check-ins.",
+    );
+    expect(en.text).not.toContain("Me → Follow-ups");
+    expect(en.text).toContain("ignore this email");
+    expect(countOccurrences(en.text, expectedUrl)).toBe(1);
+    expect(countOccurrences(en.html, escapeHtml(expectedUrl))).toBe(1);
+    const enLinks = [...en.html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+    expect(enLinks).toEqual([expectedUrl]);
+
+    const en1 = renderFollowupReminderEmail({
+      siteOrigin: SITE_URL,
+      locale: "en",
+      context: { ...baseContext, sequence: 1 },
+    });
+    expect(en1.text).toContain("first week");
+    const en2 = renderFollowupReminderEmail({
+      siteOrigin: SITE_URL,
+      locale: "en",
+      context: { ...baseContext, sequence: 2 },
+    });
+    expect(en2.text).toContain("One month in");
   });
 
-  it("escapes HTML, encodes followup IDs, and prevents header injection", () => {
-    const rendered = renderFollowupReminderEmail({
+  it("sanitizes unsafe pet names to fallbacks, truncates long names, escapes HTML, and encodes followup IDs", () => {
+    for (const unsafe of [
+      "",
+      "   ",
+      '<script>alert("x")</script>\r\nBcc: evil@attacker.tw',
+      "橘子\nBcc: evil@attacker.tw",
+      "橘子\r",
+      "橘子\u0000",
+      "橘子\u202e",
+      "橘子\u200b",
+      "https://evil.tw/phish",
+      "http://evil.tw",
+      "www.evil.tw",
+      "evil.tw",
+      "bit.ly/abc",
+      "javascript:alert(1)",
+      "user@evil.tw",
+      "Bcc: evil@attacker.tw",
+      "Subject: fake",
+      "橘子' onclick='alert(1)",
+      "ｈｔｔｐｓ：／／ｅｖｉｌ．ｔｗ",
+      "＜img src=x onerror=alert(1)＞",
+    ]) {
+      expect(sanitizePetNameForEmail(unsafe, false), unsafe).toBe("毛孩");
+      expect(sanitizePetNameForEmail(unsafe, true), unsafe).toBe("your pet");
+    }
+
+    expect(sanitizePetNameForEmail("Mr. Mochi", true)).toBe("Mr. Mochi");
+    expect(Array.from(sanitizePetNameForEmail("🐶".repeat(30), true))).toHaveLength(
+      24,
+    );
+
+    const maliciousRendered = renderFollowupReminderEmail({
       siteOrigin: SITE_URL,
       locale: "zh-TW",
       context: {
@@ -322,19 +469,33 @@ describe("followup email rendering & Taipei date", () => {
         dueAt: new Date("2026-03-01T16:30:00Z"),
       },
     });
-    expect(rendered.subject).not.toMatch(/[\r\n]/);
-    expect(rendered.subject).not.toContain("Bcc:");
-    expect(rendered.html).not.toContain("<script>");
-    expect(rendered.html).toContain(
-      "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;",
-    );
-    expect(rendered.text).not.toMatch(/Bcc:\s*evil@attacker\.tw\r?\n/);
-    expect(rendered.text).not.toContain("\r");
-    expect(rendered.reportUrl).toBe(
+    expect(maliciousRendered.subject).toContain("毛孩");
+    expect(maliciousRendered.subject).not.toMatch(/[\r\n]/);
+    expect(maliciousRendered.subject).not.toContain("Bcc:");
+    expect(maliciousRendered.html).not.toContain("<script>");
+    expect(maliciousRendered.html).not.toContain("evil@attacker.tw");
+    expect(maliciousRendered.text).not.toContain("Bcc:");
+    expect(maliciousRendered.text).not.toContain("\r");
+    expect(maliciousRendered.reportUrl).toBe(
       `${SITE_URL}/me/followups#report-${encodeURIComponent('fu/1 "a"&b')}`,
     );
-    expect(rendered.html).toContain(
+    const escapedReportUrl = escapeHtml(maliciousRendered.reportUrl);
+    expect(countOccurrences(maliciousRendered.text, maliciousRendered.reportUrl)).toBe(1);
+    expect(countOccurrences(maliciousRendered.html, escapedReportUrl)).toBe(1);
+    expect(maliciousRendered.html).toContain(
       `href="${SITE_URL}/me/followups#report-fu%2F1%20%22a%22%26b"`,
+    );
+
+    const benignEscaped = renderFollowupReminderEmail({
+      siteOrigin: SITE_URL,
+      locale: "en",
+      context: {
+        ...baseContext,
+        petName: 'Ben & Jerry\'s "Cat"',
+      },
+    });
+    expect(benignEscaped.html).toContain(
+      "Ben &amp; Jerry&#39;s &quot;Cat&quot;",
     );
   });
 
@@ -383,6 +544,7 @@ describe("sendFollowupReminderEmail GAS transport, redirect & retry", () => {
         context: baseContext,
         fetchImpl: fetchMock,
         now: () => FIXED_NOW,
+        limiter: makeNoWaitLimiter(),
         onWarn: (w) => warnings.push(w),
       });
 
@@ -460,6 +622,8 @@ describe("sendFollowupReminderEmail GAS transport, redirect & retry", () => {
         context: baseContext,
         fetchImpl: fetchMock,
         now: () => FIXED_NOW,
+        sleep: async () => {},
+        limiter: makeNoWaitLimiter(),
         onWarn: () => {},
       });
       expect(result, label).toEqual({
@@ -564,6 +728,7 @@ describe("sendFollowupReminderEmail GAS transport, redirect & retry", () => {
         context: baseContext,
         fetchImpl: fetchMock,
         now: () => FIXED_NOW,
+        limiter: makeNoWaitLimiter(),
         onWarn: (w) => warnings.push(w),
       });
       expect(result, c.name).toEqual({
@@ -603,6 +768,8 @@ describe("sendFollowupReminderEmail GAS transport, redirect & retry", () => {
       context: baseContext,
       fetchImpl: fetchMock,
       now: () => FIXED_NOW,
+      sleep: async () => {},
+      limiter: makeNoWaitLimiter(),
       onWarn: (w) => warnings.push(w),
     });
 
@@ -622,6 +789,311 @@ describe("sendFollowupReminderEmail GAS transport, redirect & retry", () => {
         attempts: 1,
       },
     ]);
+  });
+});
+
+describe("followup email throttling & concurrent coalescing", () => {
+  it("defaults to a 1000ms start interval and enforces it across concurrent calls without blocking on earlier HTTP duration", async () => {
+    const defaultLimiter = createFollowupEmailLimiter();
+    expect(defaultLimiter.minIntervalMs).toBe(1_000);
+
+    const clock = makeFakeClockLimiter();
+    const startTimes: number[] = [];
+    let releaseFirstResponse!: () => void;
+    const firstResponseGate = new Promise<void>((resolve) => {
+      releaseFirstResponse = resolve;
+    });
+
+    const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
+      if (init?.method === "POST") {
+        startTimes.push(clock.now());
+        if (startTimes.length === 1) {
+          await firstResponseGate;
+        }
+        return redirectResponse();
+      }
+      return okJsonResponse("ok");
+    });
+
+    const p1 = sendFollowupReminderEmail({
+      config: readyConfig,
+      notificationId: "n-throttle-1",
+      user: {
+        email: "one@care-home.tw",
+        locale: "zh-TW",
+        isDemo: false,
+        suspendedAt: null,
+      },
+      context: baseContext,
+      fetchImpl: fetchMock,
+      now: clock.now,
+      limiter: clock.limiter,
+      onWarn: () => {},
+    });
+    const p2 = sendFollowupReminderEmail({
+      config: readyConfig,
+      notificationId: "n-throttle-2",
+      user: {
+        email: "two@care-home.tw",
+        locale: "en",
+        isDemo: false,
+        suspendedAt: null,
+      },
+      context: baseContext,
+      fetchImpl: fetchMock,
+      now: clock.now,
+      limiter: clock.limiter,
+      onWarn: () => {},
+    });
+    const p3 = sendFollowupReminderEmail({
+      config: readyConfig,
+      notificationId: "n-throttle-3",
+      user: {
+        email: "three@care-home.tw",
+        locale: "zh-TW",
+        isDemo: false,
+        suspendedAt: null,
+      },
+      context: baseContext,
+      fetchImpl: fetchMock,
+      now: clock.now,
+      limiter: clock.limiter,
+      onWarn: () => {},
+    });
+
+    // Wait for p2 and p3 to finish even while p1's HTTP response is still pending
+    const [r2, r3] = await Promise.all([p2, p3]);
+    expect(r2.ok).toBe(true);
+    expect(r3.ok).toBe(true);
+    expect(startTimes).toEqual([
+      FIXED_NOW,
+      FIXED_NOW + 1_000,
+      FIXED_NOW + 2_000,
+    ]);
+    expect(clock.sleeps).toEqual([1_000, 1_000]);
+
+    releaseFirstResponse();
+    const r1 = await p1;
+    expect(r1.ok).toBe(true);
+
+    // After idle gap >= 1s, next call starts immediately without extra sleep
+    clock.advance(1_500);
+    const r4 = await sendFollowupReminderEmail({
+      config: readyConfig,
+      notificationId: "n-throttle-4",
+      user: {
+        email: "four@care-home.tw",
+        locale: "zh-TW",
+        isDemo: false,
+        suspendedAt: null,
+      },
+      context: baseContext,
+      fetchImpl: fetchMock,
+      now: clock.now,
+      limiter: clock.limiter,
+      onWarn: () => {},
+    });
+    expect(r4.ok).toBe(true);
+    expect(startTimes[3]).toBe(FIXED_NOW + 3_500);
+    expect(clock.sleeps).toEqual([1_000, 1_000]);
+  });
+
+  it("coalesces concurrent calls with the same notificationId without affecting other recipients and cleans up after success or failure", async () => {
+    const clock = makeFakeClockLimiter();
+    let releaseShared!: () => void;
+    const sharedGate = new Promise<void>((resolve) => {
+      releaseShared = resolve;
+    });
+    let postCalls = 0;
+    const sentTo: string[] = [];
+
+    const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
+      if (init?.method === "POST") {
+        postCalls += 1;
+        const envelope = JSON.parse(String(init.body)) as { payload: string };
+        const parsed = JSON.parse(envelope.payload) as {
+          notificationId: string;
+          to: string;
+        };
+        sentTo.push(`${parsed.notificationId}:${parsed.to}`);
+        if (parsed.notificationId === "n-coalesce-1") {
+          await sharedGate;
+        }
+        return redirectResponse();
+      }
+      return okJsonResponse("coalesced");
+    });
+
+    const dupA = sendFollowupReminderEmail({
+      config: readyConfig,
+      notificationId: "n-coalesce-1",
+      user: {
+        email: "alice@care-home.tw",
+        locale: "zh-TW",
+        isDemo: false,
+        suspendedAt: null,
+      },
+      context: baseContext,
+      fetchImpl: fetchMock,
+      now: clock.now,
+      limiter: clock.limiter,
+      onWarn: () => {},
+    });
+    const dupB = sendFollowupReminderEmail({
+      config: readyConfig,
+      notificationId: "n-coalesce-1",
+      user: {
+        email: "alice@care-home.tw",
+        locale: "zh-TW",
+        isDemo: false,
+        suspendedAt: null,
+      },
+      context: baseContext,
+      fetchImpl: fetchMock,
+      now: clock.now,
+      limiter: clock.limiter,
+      onWarn: () => {},
+    });
+    const other = sendFollowupReminderEmail({
+      config: readyConfig,
+      notificationId: "n-other-1",
+      user: {
+        email: "bob@care-home.tw",
+        locale: "en",
+        isDemo: false,
+        suspendedAt: null,
+      },
+      context: baseContext,
+      fetchImpl: fetchMock,
+      now: clock.now,
+      limiter: clock.limiter,
+      onWarn: () => {},
+    });
+
+    const otherResult = await other;
+    expect(otherResult).toEqual({ ok: true, id: "coalesced", attempts: 1 });
+    releaseShared();
+    const [resA, resB] = await Promise.all([dupA, dupB]);
+    expect(resA).toEqual({ ok: true, id: "coalesced", attempts: 1 });
+    expect(resB).toEqual({ ok: true, id: "coalesced", attempts: 1 });
+    expect(postCalls).toBe(2);
+    expect(sentTo).toEqual([
+      "n-coalesce-1:alice@care-home.tw",
+      "n-other-1:bob@care-home.tw",
+    ]);
+    // Duplicate did not reserve an extra throttle slot
+    expect(clock.sleeps).toEqual([1_000]);
+
+    // After failure, in-flight map is cleaned up so a later call runs again
+    const failFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("bad", { status: 400 }))
+      .mockResolvedValueOnce(redirectResponse())
+      .mockResolvedValueOnce(okJsonResponse("recovered"));
+    const failRes = await sendFollowupReminderEmail({
+      config: readyConfig,
+      notificationId: "n-recover-1",
+      user: {
+        email: RECIPIENT,
+        locale: "zh-TW",
+        isDemo: false,
+        suspendedAt: null,
+      },
+      context: baseContext,
+      fetchImpl: failFetch,
+      now: clock.now,
+      limiter: clock.limiter,
+      onWarn: () => {},
+    });
+    expect(failRes.ok).toBe(false);
+    const recoverRes = await sendFollowupReminderEmail({
+      config: readyConfig,
+      notificationId: "n-recover-1",
+      user: {
+        email: RECIPIENT,
+        locale: "zh-TW",
+        isDemo: false,
+        suspendedAt: null,
+      },
+      context: baseContext,
+      fetchImpl: failFetch,
+      now: clock.now,
+      limiter: clock.limiter,
+      onWarn: () => {},
+    });
+    expect(recoverRes).toEqual({ ok: true, id: "recovered", attempts: 1 });
+    expect(failFetch).toHaveBeenCalledTimes(3);
+
+    // Rejected promise inside limiter also cleans up properly
+    const throwingLimiter = makeNoWaitLimiter();
+    await expect(
+      throwingLimiter.run("n-err", async () => {
+        throw new Error("boom");
+      }),
+    ).rejects.toThrow("boom");
+    await expect(
+      throwingLimiter.run("n-err", async () => "ok"),
+    ).resolves.toBe("ok");
+  });
+
+  it("handles early wake retries and frozen clocks without hanging, and skips invalid recipients before throttling", async () => {
+    let time = 100;
+    const sleeps: number[] = [];
+    const earlyLimiter = createFollowupEmailLimiter({
+      minIntervalMs: 1_000,
+      now: () => time,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        // Simulate waking 1ms early on the first sleep
+        time += ms === 1_000 ? 999 : ms;
+      },
+    });
+    await earlyLimiter.run("e1", async () => "ok");
+    await earlyLimiter.run("e2", async () => "ok");
+    expect(sleeps).toEqual([1_000, 1]);
+    expect(time).toBe(1_100);
+
+    // Frozen clock must not infinite-loop
+    const frozenSleeps: number[] = [];
+    const frozenLimiter = createFollowupEmailLimiter({
+      minIntervalMs: 1_000,
+      now: () => 500,
+      sleep: async (ms) => {
+        frozenSleeps.push(ms);
+      },
+    });
+    await frozenLimiter.run("f1", async () => "ok");
+    await frozenLimiter.run("f2", async () => "ok");
+    expect(frozenSleeps).toEqual([1_000]);
+
+    // Skipped recipients do not call limiter.run
+    let spyLimiterCalls = 0;
+    const spyLimiter: FollowupEmailLimiter = {
+      minIntervalMs: 1_000,
+      run<T>(_id: string, task: () => Promise<T>): Promise<T> {
+        spyLimiterCalls += 1;
+        return task();
+      },
+    };
+    const skipped = await sendFollowupReminderEmail({
+      config: readyConfig,
+      notificationId: "n-skip-demo",
+      user: {
+        email: RECIPIENT,
+        locale: "zh-TW",
+        isDemo: true,
+        suspendedAt: null,
+      },
+      context: baseContext,
+      limiter: spyLimiter,
+      onWarn: () => {},
+    });
+    expect(skipped).toEqual({
+      ok: false,
+      skipped: true,
+      reason: "demo_user",
+    });
+    expect(spyLimiterCalls).toBe(0);
   });
 });
 
