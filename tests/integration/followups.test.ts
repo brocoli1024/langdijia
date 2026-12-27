@@ -222,6 +222,8 @@ it("enforces ownership, protects notes, deduplicates reminders and keeps three a
     false,
   );
   expect(await runFollowupReminders(day(6))).toBe(0);
+  const { mail } = await import("../../src/server/adoption/mail");
+  const callsBeforeReminder = vi.mocked(mail.deliver).mock.calls.length;
   const workers = await Promise.all([
     runFollowupReminders(day(7)),
     runFollowupReminders(day(7)),
@@ -229,9 +231,33 @@ it("enforces ownership, protects notes, deduplicates reminders and keeps three a
   expect(workers.reduce((sum, count) => sum + count, 0)).toBe(1);
   expect(await runFollowupReminders(day(8))).toBe(0);
   expect(await db.notification.count({ where: { userId: owner.id } })).toBe(1);
+  const reminderNotice = await db.notification.findFirstOrThrow({
+    where: { userId: owner.id },
+  });
+  expect(
+    vi.mocked(mail.deliver).mock.calls.slice(callsBeforeReminder),
+  ).toEqual([
+    [
+      reminderNotice.id,
+      {
+        kind: "followup_reminder",
+        followupId: first.id,
+        petName: "legacy",
+        sequence: 1,
+        dueAt: day(7),
+      },
+    ],
+  ]);
+  const callsBeforeSubmit = vi.mocked(mail.deliver).mock.calls.length;
   expect((await submitFollowup(owner, first.id, request, day(8))).ok).toBe(
     true,
   );
+  const staffNotice = await db.notification.findFirstOrThrow({
+    where: { userId: reviewer.id },
+  });
+  expect(vi.mocked(mail.deliver).mock.calls.slice(callsBeforeSubmit)).toEqual([
+    [staffNotice.id],
+  ]);
   expect(
     await submitFollowup(
       owner,
@@ -344,7 +370,22 @@ it("preserves legacy history and serializes manual and scheduled reminders", asy
   expect((await remind(reviewer, second.id, new Date(+day(32) - 1))).ok).toBe(
     false,
   );
+  const callsBeforeManual = vi.mocked(mail.deliver).mock.calls.length;
   expect((await remind(reviewer, second.id, day(32))).ok).toBe(true);
+  const manualCalls = vi
+    .mocked(mail.deliver)
+    .mock.calls.slice(callsBeforeManual);
+  expect(manualCalls).toHaveLength(1);
+  expect(manualCalls[0][1]).toEqual({
+    kind: "followup_reminder",
+    followupId: second.id,
+    petName: "legacy",
+    sequence: 2,
+    dueAt: second.dueAt,
+  });
+  expect(
+    await db.notification.findUnique({ where: { id: manualCalls[0][0] } }),
+  ).toMatchObject({ userId: owner.id });
   expect(
     await db.followupReminder.count({ where: { followupId: second.id } }),
   ).toBe(2);

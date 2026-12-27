@@ -2,7 +2,11 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "./db";
 import { open, seal } from "./adoption/private-data";
-import { mail, notify } from "./adoption/mail";
+import {
+  mail,
+  notify,
+  type FollowupReminderEmailContext,
+} from "./adoption/mail";
 import { startJourney } from "./journeys";
 import { monthAnniversary } from "./journey-plan";
 
@@ -111,8 +115,10 @@ export async function listFollowups(
 }
 
 // Notification is persisted in the business transaction. Email delivery is best effort.
-async function deliver(ids: string[]) {
-  await Promise.allSettled(ids.map((id) => mail.deliver(id)));
+async function deliver(ids: string[], context?: FollowupReminderEmailContext) {
+  await Promise.allSettled(
+    ids.map((id) => (context ? mail.deliver(id, context) : mail.deliver(id))),
+  );
 }
 
 export async function submitFollowup(
@@ -273,7 +279,7 @@ export async function remind(actor: User, id: string, now?: Date) {
 }
 
 async function sendReminder(actor: User | null, id: string, fixedTime?: Date) {
-  const notice = await db.$transaction(async (tx) => {
+  const outcome = await db.$transaction(async (tx) => {
     if (
       actor &&
       !(await tx.user.findFirst({
@@ -311,7 +317,13 @@ async function sendReminder(actor: User | null, id: string, fixedTime?: Date) {
     if (!claimed.count) return null;
     const row = await tx.adoptionFollowup.findUniqueOrThrow({
       where: { id },
-      select: { sequence: true, application: { select: { userId: true } } },
+      select: {
+        sequence: true,
+        dueAt: true,
+        application: {
+          select: { userId: true, pet: { select: { name: true } } },
+        },
+      },
     });
     const source = actor ? "manual" : "scheduled",
       actorId = actor?.id ?? null;
@@ -328,14 +340,22 @@ async function sendReminder(actor: User | null, id: string, fixedTime?: Date) {
         meta: JSON.stringify({ source }),
       },
     });
-    return notify(
+    const notice = await notify(
       tx,
       row.application.userId!,
       "毛孩近況回報提醒 / Adoption check-in",
       `第 ${row.sequence} 期回報已到期，請分享毛孩近況。 Check-in ${row.sequence} is due. Please share an update. /me/followups#report-${encodeURIComponent(id)}`,
     );
+    const context: FollowupReminderEmailContext = {
+      kind: "followup_reminder",
+      followupId: id,
+      petName: row.application.pet.name,
+      sequence: row.sequence,
+      dueAt: row.dueAt,
+    };
+    return { notice, context };
   });
-  if (!notice) return { ok: false, reason: "unavailable" } as const;
-  await deliver([notice.id]);
+  if (!outcome) return { ok: false, reason: "unavailable" } as const;
+  await deliver([outcome.notice.id], outcome.context);
   return success;
 }
