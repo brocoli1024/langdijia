@@ -1,5 +1,26 @@
 import { matchText } from "./copy";
 import type { Answers, Lang } from "../../features/forms/fields";
+import { lifestyleGroups } from "../../features/forms/lifestyle";
+
+const lifestyleOptionByKey = new Map(
+  lifestyleGroups
+    .flatMap((g) => g.fields)
+    .filter((f) => f.values)
+    .map((f) => [f.key, f.values!] as const),
+);
+
+const lifestyleOptionText = (
+  key: string,
+  index: number,
+  fallbackIndex: number,
+  en: boolean,
+) => {
+  const options = lifestyleOptionByKey.get(key);
+  if (!options || options.length === 0) return "";
+  const safeIndex = Number.isFinite(index) ? Math.trunc(index) : fallbackIndex;
+  const clamped = Math.max(0, Math.min(options.length - 1, safeIndex));
+  return options[clamped][en ? 1 : 0];
+};
 
 export interface Candidate {
   id: string;
@@ -34,6 +55,36 @@ interface ScoredNote {
   text: string;
 }
 
+const REQUIRED_CONFIDENCE_KEYS = [
+  "hours",
+  "play",
+  "area",
+  "experience",
+  "allergy",
+] as const;
+
+const OPTIONAL_SELECT_KEYS = [
+  "work",
+  "trips",
+  "sleep",
+  "exercise",
+  "out",
+  "type",
+  "lift",
+  "yard",
+  "rent",
+  "clean",
+  "groom",
+  "patience",
+  "noise",
+  "shed",
+  "money",
+  "independent",
+  "quiet",
+  "kids",
+  "other",
+] as const;
+
 export function rankPets(
   answers: Answers,
   pets: Candidate[],
@@ -49,26 +100,38 @@ export function rankPets(
   const hasAnswer = (key: string) =>
     answers[key] !== undefined && answers[key] !== "";
 
+  const missingTotal =
+    REQUIRED_CONFIDENCE_KEYS.filter((k) => !hasAnswer(k)).length +
+    OPTIONAL_SELECT_KEYS.filter((k) => !hasAnswer(k)).length;
+  const confidenceFactor = Math.max(
+    0.88,
+    1 - Math.max(0, missingTotal - 2) * 0.005,
+  );
+
   const hours = value("hours", 1);
   const work = value("work", 1);
-  const trips = value("trips", 0);
+  const trips = value("trips", 1);
   const sleep = value("sleep", 1);
   const play = value("play", 1);
   const exercise = value("exercise", 1);
   const out = hasAnswer("out") ? value("out", 0) : undefined;
   const area = value("area", 1);
   const homeType = hasAnswer("type") ? value("type", area) : area;
-  const lift = value("lift", 1);
+  const lift = value("lift", 0);
   const yard = value("yard", 0);
-  const rent = value("rent", 0);
+  const rent = value("rent", 0.5);
   const experience = value("experience", 0);
-  const clean = value("clean", 1);
+  const clean = value("clean", 0.5);
   const hasGroom = hasAnswer("groom");
   const groom = value("groom", 1);
   const hasPatience = hasAnswer("patience");
-  const patienceLevel = value("patience", 2) + 1;
+  const patienceIndex = value("patience", 2);
+  const patienceLevel = patienceIndex + 1;
+  const patienceText = lifestyleOptionText("patience", patienceIndex, 2, en);
   const hasNoise = hasAnswer("noise");
-  const noiseLevel = value("noise", 2) + 1;
+  const noiseIndex = value("noise", 2);
+  const noiseLevel = noiseIndex + 1;
+  const noiseText = lifestyleOptionText("noise", noiseIndex, 2, en);
   const shedLevel = value("shed", 2) + 1;
   const money = value("money", 1);
   const careCheckup = value("careCheckup", 0);
@@ -150,12 +213,12 @@ export function rankPets(
     (area === 0 ? 1.3 : area === 1 ? 2.5 : 3.4) +
     (homeType === 0 ? -0.2 : homeType === 2 ? 0.3 : 0) +
     (yard === 1 ? 0.3 : 0) +
-    (rent === 1 ? -0.15 : 0);
+    (rent === 1 ? -0.15 : rent === 0.5 ? -0.075 : 0);
 
   const groomCap =
     (1.6 +
       groom * 1.4 +
-      (clean === 0 ? -0.4 : 0) +
+      (clean === 0 ? -0.4 : clean === 0.5 ? -0.2 : 0) +
       (money === 0 ? -0.3 : money === 2 ? 0.2 : 0)) *
       0.65 +
     shedLevel * 0.35;
@@ -185,7 +248,7 @@ export function rankPets(
         compFit =
           independent === 1
             ? 1
-            : clamp01(1 - (p.independence - targetIndependence) * 0.03);
+            : clamp01(1 - (p.independence - targetIndependence) * 0.04);
       }
       if (compFit < 0.72) {
         cautions.push(t("需要安排更多陪伴"));
@@ -203,7 +266,9 @@ export function rankPets(
       if (p.energy > targetEnergy) {
         actFit = clamp01(1 - (p.energy - targetEnergy) / 2.8);
       } else if (play === 2 && out === 1) {
-        actFit = clamp01(Math.max(0.88, 1 - (targetEnergy - p.energy) * 0.04));
+        actFit = clamp01(Math.max(0.88, 1 - (targetEnergy - p.energy) * 0.05));
+      } else if (hasAnswer("play") && p.energy < targetEnergy - 1.5) {
+        actFit = clamp01(1 - (targetEnergy - 1.5 - p.energy) * 0.06);
       } else {
         actFit = 1;
       }
@@ -256,7 +321,12 @@ export function rankPets(
         (highGroom && allergy === 2) ||
         (hours === 0 && area === 0 && p.size === "L" && p.energy >= 4);
       const groomGap = Math.max(0, p.grooming - groomCap);
-      let groomFit = clamp01(1 - groomGap / 2.8);
+      let groomFit =
+        groomGap > 0
+          ? clamp01(1 - groomGap / 2.8)
+          : p.grooming <= 2
+            ? 1
+            : clamp01(1 - (p.grooming - 2) * 0.03);
       let allergyPenalty = 0;
       if (allergy === 2 && highGroom) {
         allergyPenalty = 30;
@@ -310,7 +380,9 @@ export function rankPets(
       } else {
         noiseFit =
           p.noise <= noiseTol
-            ? 1
+            ? p.noise <= 1
+              ? 1
+              : clamp01(1 - (p.noise - 1) * 0.035)
             : clamp01(1 - (p.noise - noiseTol) * 0.25);
       }
       if (sleep === 0 && p.noise >= 4) {
@@ -323,8 +395,8 @@ export function rankPets(
           fit: noiseFit,
           text: hasNoise
             ? en
-              ? `Noise ${p.noise}/5 fits your ${quiet === 1 ? "quiet preference and " : ""}noise tolerance (${noiseLevel}/5)`
-              : `聲量 ${p.noise}/5，符合你${quiet === 1 ? "偏好安靜且" : ""}噪音容忍度 ${noiseLevel}/5 的需求`
+              ? `Noise ${p.noise}/5 fits your ${quiet === 1 ? "quiet preference and " : ""}noise tolerance (${noiseText})`
+              : `聲量 ${p.noise}/5，符合你${quiet === 1 ? "偏好安靜且" : ""}噪音容忍度（${noiseText}）的需求`
             : en
               ? quiet === 1
                 ? `Noise ${p.noise}/5 fits your quiet preference`
@@ -338,7 +410,9 @@ export function rankPets(
       // 6. Experience, training & special care (10)
       const trainFit =
         p.trainability >= minTrain
-          ? 1
+          ? p.trainability >= 4
+            ? 1
+            : clamp01(1 - (4 - p.trainability) * 0.05)
           : clamp01(Math.max(0.15, 1 - (minTrain - p.trainability) * 0.28));
       let carePenalty = 0;
       if (p.specialNeeds) {
@@ -368,8 +442,8 @@ export function rankPets(
           fit: trainFit,
           text: hasPatience
             ? en
-              ? `Trainability ${p.trainability}/5 fits your ${expText} profile and patience (${patienceLevel}/5)`
-              : `可訓練度 ${p.trainability}/5，搭配你${expText}與訓練耐心 ${patienceLevel}/5`
+              ? `Trainability ${p.trainability}/5 fits your ${expText} profile and patience (${patienceText})`
+              : `可訓練度 ${p.trainability}/5，搭配你${expText}與訓練耐心（${patienceText}）`
             : en
               ? `Trainability ${p.trainability}/5 fits your ${expText} profile`
               : `可訓練度 ${p.trainability}/5，搭配你${expText}的條件`,
@@ -403,7 +477,7 @@ export function rankPets(
         });
       }
 
-      let score =
+      const score =
         compFit * MATCH_WEIGHTS.companionship +
         actFit * MATCH_WEIGHTS.activity +
         spaceFit * MATCH_WEIGHTS.space +
@@ -414,13 +488,38 @@ export function rankPets(
         allergyPenalty -
         carePenalty;
 
+      let appearanceBonus = 0;
       if (value("appearance", 1)) {
         const colors: string[] = JSON.parse(p.coatColors);
         const preference =
           (weights["品種=" + p.breed] || 0) +
           Math.max(0, ...colors.map((color) => weights["毛色=" + color] || 0));
-        score += Math.min(3, Math.max(0, preference));
+        appearanceBonus = Math.min(3, Math.max(0, preference));
       }
+
+      const scaledRaw = Math.max(
+        0,
+        hard ? Math.min(45, score) : Math.min(100, score) * confidenceFactor,
+      );
+      const roundedBase = Math.round(scaledRaw);
+      const baseScore =
+        !hard &&
+        roundedBase === 100 &&
+        (missingTotal > 0 || scaledRaw < 99.95)
+          ? 99
+          : roundedBase;
+      const maxWithAppearance = hard
+        ? 45
+        : baseScore >= 100 && missingTotal === 0
+          ? 100
+          : 99;
+      const fitScore =
+        appearanceBonus > 0
+          ? Math.max(
+              0,
+              Math.min(maxWithAppearance, baseScore + Math.round(appearanceBonus)),
+            )
+          : baseScore;
 
       const orderedReasons = reasons
         .sort((a, b) => b.fit - a.fit)
@@ -482,7 +581,7 @@ export function rankPets(
 
       return {
         petId: p.id,
-        fitScore: Math.max(0, Math.min(hard ? 45 : 100, Math.round(score))),
+        fitScore,
         hard,
         reasons: orderedReasons,
         cautions: cautions.slice(0, 4),

@@ -5,7 +5,11 @@ import { notFound } from "next/navigation";
 import { db } from "@/server/db";
 import { requireUser } from "@/server/session";
 import { language } from "@/server/language";
-import { ownerAlbum, taipeiDay } from "@/server/photos";
+import {
+  isMemberRehomeHandoff,
+  ownerAlbum,
+  taipeiDay,
+} from "@/server/photos";
 import { PhotoUpload } from "@/features/photos/PhotoUpload";
 import { PhotoFigure, visibilityName } from "@/features/photos/PhotoGallery";
 import { updateVisibility } from "@/features/photos/actions";
@@ -23,6 +27,7 @@ export default async function Album({
     t = await language();
   const app = await ownerAlbum(user.id, petId);
   if (!app?.journey) notFound();
+  const isRehome = isMemberRehomeHandoff(app, user.id);
   if (
     query.followup &&
     !(await db.adoptionFollowup.count({
@@ -68,6 +73,7 @@ export default async function Album({
         month={query.month}
         followup={query.followup}
         english={t("zh", "en") === "en"}
+        isRehome={isRehome}
       />
       <section id="album">
         <h2>{t("時間軸相簿", "Album timeline")}</h2>
@@ -89,6 +95,14 @@ export default async function Album({
             )}
           </p>
         )}
+        {isRehome && (
+          <p>
+            {t(
+              "會員送養交接相簿上傳預設為「只有自己」；只有選擇「自己與送養人」或手動切換為「分享給送養人」後，對方才看得到。既有私密或收容所狀態的照片不會分享給送養人。此類相簿不提供原收容所分享或公開送審，先前已公開的照片仍可撤回為只有自己。",
+              "Uploads in a member rehoming album default to “Only me”. The rehoming member can only see photos uploaded as “Me and the rehoming member” or switched to “Share with rehoming member”. Existing private or shelter-only photos stay hidden. Shelter sharing and publication review are not offered here; any previously public photo can still be withdrawn to “Only me”.",
+            )}
+          </p>
+        )}
         <div className="album-grid">
           {rows.map((p) => (
             <PhotoFigure
@@ -101,6 +115,16 @@ export default async function Album({
                 {p.takenAt.toISOString().slice(0, 10)} ·{" "}
                 {visibilityName(p.visibility, t)}
               </p>
+              {isRehome && p.visibility !== "REHOMER" && p.visibility !== "PUBLIC" && (
+                <p>
+                  <small>
+                    {t(
+                      "送養人目前看不到這張照片。",
+                      "The rehoming member cannot see this photo right now.",
+                    )}
+                  </small>
+                </p>
+              )}
               {p.rejectionReason && (
                 <p>
                   {t("退回原因", "Review feedback")} · {p.rejectionReason}
@@ -108,12 +132,26 @@ export default async function Album({
               )}
               <form action={updateVisibility.bind(null, petId)}>
                 <input type="hidden" name="id" value={p.id} />
-                {p.visibility !== "PRIVATE" && (
-                  <button name="visibility" value="PRIVATE">
-                    {t("設為只有自己", "Make private")}
+                {isRehome && p.visibility !== "REHOMER" && (
+                  <button name="visibility" value="REHOMER">
+                    {t("分享給送養人", "Share with rehoming member")}
                   </button>
                 )}
-                {p.visibility !== "SHELTER" && (
+                {p.visibility !== "PRIVATE" && (
+                  <button name="visibility" value="PRIVATE">
+                    {isRehome && p.visibility === "REHOMER"
+                      ? t("撤回分享（設為只有自己）", "Stop sharing (only me)")
+                      : isRehome &&
+                          (p.visibility === "PUBLIC" ||
+                            p.visibility === "PUBLIC_PENDING")
+                        ? t(
+                            "撤回公開（設為只有自己）",
+                            "Withdraw publication (only me)",
+                          )
+                        : t("設為只有自己", "Make private")}
+                  </button>
+                )}
+                {!isRehome && p.visibility !== "SHELTER" && (
                   <button name="visibility" value="SHELTER">
                     {p.visibility === "PRIVATE"
                       ? t("分享給原收容所", "Share with shelter")
@@ -123,11 +161,12 @@ export default async function Album({
                         )}
                   </button>
                 )}
-                {["PRIVATE", "SHELTER"].includes(p.visibility) && (
-                  <button name="visibility" value="PUBLIC_PENDING">
-                    {t("同意並申請公開", "Consent and request publication")}
-                  </button>
-                )}
+                {!isRehome &&
+                  ["PRIVATE", "SHELTER"].includes(p.visibility) && (
+                    <button name="visibility" value="PUBLIC_PENDING">
+                      {t("同意並申請公開", "Consent and request publication")}
+                    </button>
+                  )}
                 <details>
                   <summary>{t("刪除照片", "Delete photo")}</summary>
                   <button name="visibility" value="DELETE">

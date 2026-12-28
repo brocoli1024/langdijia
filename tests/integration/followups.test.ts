@@ -110,6 +110,7 @@ beforeAll(async () => {
   await applyMigration("202612050001_rehome");
   await applyMigration("202612040001_provider");
   await applyMigration("20261219000100_platform");
+  await applyMigration("20261229000100_handoff");
   db = new PrismaClient({
     datasourceUrl: "file:" + filename.replaceAll("\\", "/"),
   });
@@ -194,6 +195,35 @@ it("starts tracking inside confirmed home-shelter handoff exactly once", async (
     await db.auditLog.count({ where: { action: "HANDOFF", entityId: app.id } }),
   ).toBe(1);
   await db.adoptionApplication.delete({ where: { id: app.id } });
+});
+it("blocks legacy single-party confirmHandoff for member rehoming applications", async () => {
+  const app = await application("member-guarded", "APPROVED", "PENDING");
+  await db.rehome.create({
+    data: {
+      id: "rehome-guarded",
+      ownerId: secondOwner.id,
+      petId: "pet-member-guarded",
+      encrypted: "{}",
+      status: "PUBLISHED",
+    },
+  });
+  const form = new FormData();
+  form.set("id", app.id);
+  for (const candidate of [secondOwner, reviewer, owner]) {
+    sessionActor = candidate;
+    await confirmHandoff(form);
+    expect(await rows(app.id)).toHaveLength(0);
+    expect(
+      (
+        await db.pet.findUniqueOrThrow({
+          where: { id: "pet-member-guarded" },
+        })
+      ).status,
+    ).toBe("PENDING");
+  }
+  await db.rehome.delete({ where: { id: "rehome-guarded" } });
+  await db.adoptionApplication.delete({ where: { id: app.id } });
+  await db.pet.delete({ where: { id: "pet-member-guarded" } });
 });
 it("enforces ownership, protects notes, deduplicates reminders and keeps three appointments anchored to handoff", async () => {
   const [first] = await rows("legacy");

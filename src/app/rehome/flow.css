@@ -172,6 +172,19 @@
   color: var(--quiet, #576456);
   font-size: 0.92rem;
 }
+.rehome-shared-photos {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line, #d9dccb);
+  border-radius: 0.85rem;
+  background: var(--paper, #fbf8ef);
+}
+.rehome-shared-photos h2,
+.rehome-shared-photos h4 {
+  margin: 0 0 0.75rem;
+  font-size: 0.98rem;
+  color: var(--ink, #283e32);
+}
 .listingDetails dd {
   margin: 0 0 0.75rem;
   white-space: pre-wrap;

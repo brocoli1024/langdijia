@@ -251,3 +251,202 @@ it("enforces uploader, actual format, maximum size, batch length and per-month q
   ).rejects.toMatchObject({ code: "quota" });
   expect(await readdir(path.join(directory, "files"))).toHaveLength(0);
 });
+
+it("restricts REHOMER photo visibility strictly to the matching published member listing owner", async () => {
+  const rehomer = { id: "rehomer-user", role: "ADOPTER", shelterId: null };
+  const adopter = { id: "adopter-user", role: "ADOPTER", shelterId: null };
+  const bystander = { id: "bystander-user", role: "ADOPTER", shelterId: null };
+  for (const u of [rehomer, adopter, bystander])
+    await db.user.create({
+      data: {
+        ...u,
+        name: u.id,
+        email: u.id + "@example.test",
+        passwordHash: "sample",
+      },
+    });
+
+  // Shelter-only pet must reject switching to REHOMER
+  const shelterPhoto = await db.petUpdatePhoto.create({
+    data: {
+      applicationId: "app",
+      storageKey: "shelter-only-main",
+      thumbnailKey: "shelter-only-thumb",
+      takenAt: clock,
+      visibility: "SHELTER",
+      createdAt: clock,
+    },
+  });
+  expect(await changePhoto(owner.id, "pet", shelterPhoto.id, "REHOMER")).toBe(
+    false,
+  );
+  await expect(
+    uploadPhotos(owner.id, "pet", form(await file(), "REHOMER"), clock),
+  ).rejects.toMatchObject({ code: "invalid" });
+
+  // Create a published member rehoming handoff case
+  await db.pet.create({
+    data: { ...pet, id: "rehome-pet", name: "Mochi", shelterId: "home" },
+  });
+  await db.rehome.create({
+    data: {
+      id: "rehome-listing",
+      ownerId: rehomer.id,
+      petId: "rehome-pet",
+      encrypted: "{}",
+      status: "PUBLISHED",
+    },
+  });
+  await db.adoptionApplication.create({
+    data: {
+      id: "rehome-app",
+      petId: "rehome-pet",
+      userId: adopter.id,
+      status: "APPROVED",
+    },
+  });
+  await db.adoptionFollowup.create({
+    data: {
+      applicationId: "rehome-app",
+      handoffAt: clock,
+      dueAt: clock,
+      sequence: 1,
+    },
+  });
+  await db.adoptionJourney.create({
+    data: {
+      applicationId: "rehome-app",
+      petId: "rehome-pet",
+      petName: "Mochi",
+      shelterId: "home",
+      handoffAt: clock,
+      species: pet.species,
+      ageMonths: 18,
+      neutered: true,
+      vaccinated: true,
+      microchipped: true,
+    },
+  });
+
+  // Clear earlier quota rows from previous test so upload succeeds
+  await db.petUpdatePhoto.deleteMany({
+    where: { storageKey: { startsWith: "q" } },
+  });
+
+  // Member rehoming handoff rejects SHELTER and PUBLIC_PENDING uploads
+  for (const disallowed of ["SHELTER", "PUBLIC_PENDING"])
+    await expect(
+      uploadPhotos(
+        adopter.id,
+        "rehome-pet",
+        form(await file(), disallowed),
+        clock,
+      ),
+    ).rejects.toMatchObject({ code: "invalid" });
+
+  // Omitted visibility defaults to PRIVATE on member rehoming handoff
+  await uploadPhotos(adopter.id, "rehome-pet", form(await file()), clock);
+  const defaultPhoto = await db.petUpdatePhoto.findFirstOrThrow({
+    where: { applicationId: "rehome-app" },
+  });
+  expect(defaultPhoto.visibility).toBe("PRIVATE");
+  expect((await read(defaultPhoto.id, rehomer)).status).toBe(404);
+  expect((await read(defaultPhoto.id, adopter)).status).toBe(200);
+
+  // Explicit PRIVATE upload stays hidden from the rehoming member
+  await uploadPhotos(
+    adopter.id,
+    "rehome-pet",
+    form(await file(), "PRIVATE"),
+    clock,
+  );
+  const privatePhoto = await db.petUpdatePhoto.findFirstOrThrow({
+    where: { applicationId: "rehome-app", id: { not: defaultPhoto.id } },
+  });
+  expect(privatePhoto.visibility).toBe("PRIVATE");
+  expect((await read(privatePhoto.id, rehomer)).status).toBe(404);
+  expect((await read(privatePhoto.id, adopter)).status).toBe(200);
+
+  // Explicit REHOMER upload exposes only to adopter & matching rehomer
+  await uploadPhotos(
+    adopter.id,
+    "rehome-pet",
+    form(await file(), "REHOMER"),
+    clock,
+  );
+  const sharedPhoto = await db.petUpdatePhoto.findFirstOrThrow({
+    where: {
+      applicationId: "rehome-app",
+      id: { notIn: [defaultPhoto.id, privatePhoto.id] },
+    },
+  });
+  expect(sharedPhoto.visibility).toBe("REHOMER");
+  expect((await read(sharedPhoto.id, rehomer)).status).toBe(200);
+  expect((await read(sharedPhoto.id, rehomer, true)).status).toBe(200);
+  expect((await read(sharedPhoto.id, adopter)).status).toBe(200);
+  expect((await read(sharedPhoto.id, bystander)).status).toBe(404);
+  expect((await read(sharedPhoto.id, staff)).status).toBe(404);
+  expect((await read(sharedPhoto.id, other)).status).toBe(404);
+  expect((await read(sharedPhoto.id, null)).status).toBe(404);
+
+  // Shelter moderation must not touch REHOMER photos
+  expect(
+    await manualModeration.review(staff, sharedPhoto.id, "suitability", "", true),
+  ).toBe(false);
+
+  // Switching to SHELTER or PUBLIC_PENDING is rejected on member rehoming handoff
+  expect(
+    await changePhoto(adopter.id, "rehome-pet", defaultPhoto.id, "SHELTER"),
+  ).toBe(false);
+  expect(
+    await changePhoto(
+      adopter.id,
+      "rehome-pet",
+      defaultPhoto.id,
+      "PUBLIC_PENDING",
+    ),
+  ).toBe(false);
+
+  // Legacy SHELTER row is never exposed to the rehoming member
+  await db.petUpdatePhoto.update({
+    where: { id: defaultPhoto.id },
+    data: { visibility: "SHELTER" },
+  });
+  expect((await read(defaultPhoto.id, rehomer)).status).toBe(404);
+  expect((await read(defaultPhoto.id, adopter)).status).toBe(200);
+
+  // Legacy PUBLIC row can still be withdrawn back to PRIVATE (and clears review metadata)
+  await db.petUpdatePhoto.update({
+    where: { id: privatePhoto.id },
+    data: { visibility: "PUBLIC", reviewedAt: clock },
+  });
+  expect((await read(privatePhoto.id, null)).status).toBe(200);
+  expect(
+    await changePhoto(adopter.id, "rehome-pet", privatePhoto.id, "PRIVATE"),
+  ).toBe(true);
+  expect(
+    await db.petUpdatePhoto.findUnique({ where: { id: privatePhoto.id } }),
+  ).toMatchObject({ visibility: "PRIVATE", reviewedAt: null });
+  expect((await read(privatePhoto.id, null)).status).toBe(404);
+  expect((await read(privatePhoto.id, rehomer)).status).toBe(404);
+
+  // Explicit REHOMER share toggle still works and withdrawing back to PRIVATE immediately revokes rehomer access
+  expect(
+    await changePhoto(adopter.id, "rehome-pet", defaultPhoto.id, "REHOMER"),
+  ).toBe(true);
+  expect((await read(defaultPhoto.id, rehomer)).status).toBe(200);
+  expect(
+    await changePhoto(adopter.id, "rehome-pet", defaultPhoto.id, "PRIVATE"),
+  ).toBe(true);
+  expect((await read(defaultPhoto.id, rehomer)).status).toBe(404);
+
+  // DELETE still works on member rehoming handoff
+  expect(
+    await changePhoto(adopter.id, "rehome-pet", sharedPhoto.id, "DELETE"),
+  ).toBe(true);
+  expect(
+    await db.petUpdatePhoto.count({
+      where: { ...visiblePhotos(adopter), id: sharedPhoto.id },
+    }),
+  ).toBe(0);
+});

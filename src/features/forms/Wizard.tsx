@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import { applicationGroups, tr, type Answers, type Lang } from "./fields";
@@ -8,7 +8,14 @@ import {
   lifestyleGroups,
   requiredLifestyleKeys,
 } from "./lifestyle";
-import { stripLegacyLifestyleKeys } from "@/lib/matching/answers";
+import {
+  MATCH_DRAFT_VERSION,
+  buildLifestyleSubmission,
+  clearMatchDraft,
+  readMatchDraft,
+  stripLegacyLifestyleKeys,
+  writeMatchDraft,
+} from "@/lib/matching/answers";
 import {
   saveApplication,
   attachPhoto,
@@ -30,6 +37,8 @@ export function Wizard({
   petId,
   attempt,
   matchOptions,
+  matchUserId,
+  matchSourceKey,
   attachments = [],
   initial = {},
   initialIgnorePreferences = false,
@@ -39,6 +48,8 @@ export function Wizard({
   petId?: string;
   attempt?: string;
   matchOptions?: string;
+  matchUserId?: string;
+  matchSourceKey?: string;
   attachments?: { id: string; kind: string }[];
   initial?: Answers;
   initialIgnorePreferences?: boolean;
@@ -46,6 +57,7 @@ export function Wizard({
 }) {
   const t = (z: string, e: string) => (lang === "en" ? e : z);
   const groups = petId ? applicationGroups : lifestyleGroups;
+  const matchDraftEnabled = Boolean(!petId && matchUserId && matchSourceKey);
   const [step, setStep] = useState(start),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
@@ -53,11 +65,22 @@ export function Wizard({
     [dirty, setDirty] = useState(false);
   const [needsLogin, setNeedsLogin] = useState(false);
   const [ignore, setIgnore] = useState(initialIgnorePreferences);
+  const [detailsOpen, setDetailsOpen] = useState(initialIgnorePreferences);
+  const [matchDraftNotice, setMatchDraftNotice] = useState("");
+  const [storageUnavailable, setStorageUnavailable] = useState(false);
   const inFlight = useRef(false);
+  const draftHydrated = useRef(!matchDraftEnabled);
   const router = useRouter();
   const safeInitial = petId ? initial : stripLegacyLifestyleKeys(initial);
-  const { register, control, getValues, setValue } = useForm<Answers>({
-    defaultValues: { ...(petId ? {} : { appearance: "1" }), ...safeInitial },
+  const defaultValues: Answers = petId
+    ? safeInitial
+    : {
+        ...(safeInitial.appearance === undefined ? { appearance: "1" } : {}),
+        ...safeInitial,
+      };
+  const initialDefaultsRef = useRef<Answers>(defaultValues);
+  const { register, control, getValues, setValue, reset } = useForm<Answers>({
+    defaultValues,
   });
   const values = useWatch({ control });
   const form = useRef<HTMLFormElement>(null);
@@ -72,7 +95,91 @@ export function Wizard({
     "idle",
   );
   const revision = useRef(0);
-  const snapshot = JSON.stringify(clean(values as Answers));
+  const snapshot = petId ? JSON.stringify(clean(values as Answers)) : "";
+  const matchSnapshot = useMemo(
+    () =>
+      matchDraftEnabled
+        ? JSON.stringify(buildLifestyleSubmission(values as Answers))
+        : "",
+    [matchDraftEnabled, values],
+  );
+  useEffect(() => {
+    if (!matchDraftEnabled || !matchUserId || !matchSourceKey) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      if (!active) return;
+      let storage: Storage | null = null;
+      try {
+        storage = window.localStorage;
+      } catch {
+        draftHydrated.current = true;
+        setStorageUnavailable(true);
+        return;
+      }
+      const loaded = readMatchDraft(storage, matchUserId, matchSourceKey);
+      draftHydrated.current = true;
+      if (loaded.status === "unavailable") {
+        setStorageUnavailable(true);
+        return;
+      }
+      if (loaded.status === "invalid") {
+        setMatchDraftNotice(
+          lang === "en"
+            ? "An outdated or invalid local draft was cleared. Loaded saved answers instead."
+            : "偵測到舊版或無效的本機草稿，已自動清除並改為載入已保存答案。",
+        );
+        return;
+      }
+      if (loaded.status === "ok") {
+        reset({
+          ...initialDefaultsRef.current,
+          ...loaded.draft.answers,
+        });
+        setIgnore(loaded.draft.ignorePreferences);
+        if (loaded.draft.ignorePreferences) setDetailsOpen(true);
+        setStep(loaded.draft.step);
+        setMatchDraftNotice(
+          lang === "en"
+            ? "Restored your unsubmitted draft and preference toggle from this browser."
+            : "已還原此瀏覽器中尚未送出的問卷草稿與偏好開關。",
+        );
+      }
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [matchDraftEnabled, matchUserId, matchSourceKey, lang, reset]);
+  useEffect(() => {
+    if (!matchDraftEnabled || !matchUserId || !matchSourceKey) return;
+    if (!draftHydrated.current || !dirty || stopping.current) return;
+    let ok = false;
+    try {
+      ok = writeMatchDraft(window.localStorage, {
+        version: MATCH_DRAFT_VERSION,
+        userId: matchUserId,
+        sourceKey: matchSourceKey,
+        answers: JSON.parse(matchSnapshot) as Answers,
+        ignorePreferences: ignore,
+        step,
+        updatedAt: Date.now(),
+      });
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      const timer = setTimeout(() => setStorageUnavailable(true), 0);
+      return () => clearTimeout(timer);
+    }
+  }, [
+    matchDraftEnabled,
+    matchUserId,
+    matchSourceKey,
+    matchSnapshot,
+    ignore,
+    step,
+    dirty,
+  ]);
   useEffect(() => {
     if (!petId || !dirty) return;
     let active = true;
@@ -123,7 +230,9 @@ export function Wizard({
   async function next() {
     setNotice("");
     if (busy || inFlight.current) return;
-    const data = clean(getValues());
+    const data = petId
+      ? clean(getValues())
+      : buildLifestyleSubmission(getValues());
     const min = minimumPeople(data);
     if (petId && step === 3 && Number(data.people) < min) {
       setNotice(
@@ -250,9 +359,7 @@ export function Wizard({
             ),
           );
         };
-        const checked = lifestyleSchema.safeParse(
-          stripLegacyLifestyleKeys(data),
-        );
+        const checked = lifestyleSchema.safeParse(data);
         if (!checked.success) {
           showInvalid(checked.error.issues.map((i) => i.path[0]));
           return;
@@ -282,6 +389,13 @@ export function Wizard({
         }
         if (!response.ok) throw new Error("Match unavailable");
         const { id } = (await response.json()) as { id: string };
+        if (matchDraftEnabled && matchUserId && matchSourceKey) {
+          try {
+            clearMatchDraft(window.localStorage, matchUserId, matchSourceKey);
+          } catch {
+            // Ignore cleanup errors after the server has saved the result.
+          }
+        }
         navigating = true;
         setNotice(
           t(
@@ -477,7 +591,8 @@ export function Wizard({
       {!petId && (
         <details
           className="flow-match-summary"
-          open={initialIgnorePreferences || undefined}
+          open={detailsOpen}
+          onToggle={(e) => setDetailsOpen(e.currentTarget.open)}
         >
           <summary className="flow-match-toggle">
             <span className="flow-match-title">
@@ -500,7 +615,10 @@ export function Wizard({
               <input
                 type="checkbox"
                 checked={ignore}
-                onChange={(e) => setIgnore(e.target.checked)}
+                onChange={(e) => {
+                  setIgnore(e.target.checked);
+                  setDirty(true);
+                }}
               />
               <span>
                 {t(
@@ -517,6 +635,24 @@ export function Wizard({
             </p>
           </div>
         </details>
+      )}
+      {!petId && (
+        <p className="flow-match-hint">
+          {storageUnavailable
+            ? t(
+                "此瀏覽器無法使用本機儲存，未送出的草稿無法暫存；離開頁面將不會保留變更。",
+                "Browser storage is unavailable. Unsubmitted drafts cannot be saved locally and will be lost if you leave.",
+              )
+            : t(
+                "未送出的問卷草稿與偏好開關僅依目前帳號暫存於此瀏覽器（不會同步至其他裝置）；送出後會正式保存。",
+                "Unsubmitted answers and the preference toggle are saved only in this browser for the current account (not synced across devices) until you submit.",
+              )}
+        </p>
+      )}
+      {!petId && matchDraftNotice && (
+        <p className="flow-notice" role="status" aria-live="polite">
+          {matchDraftNotice}
+        </p>
       )}
       <h2>{tr(current.title, lang)}</h2>
       <form

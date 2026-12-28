@@ -11,6 +11,8 @@ function refresh(petId: string) {
   revalidatePath("/pets/" + petId);
   revalidatePath("/me/adopted/" + petId + "/photos");
   revalidatePath("/shelter/followups");
+  revalidatePath("/rehome");
+  revalidatePath("/rehome/applications", "layout");
 }
 
 export async function updateVisibility(petId: string, form: FormData) {

@@ -24,7 +24,18 @@ vi.mock("@/server/adoption/mail", () => ({
   mail: { deliver: vi.fn() },
   notify: vi.fn(async () => ({ id: "notice" })),
 }));
-import { transitionApplication } from "../../src/features/adoption/actions";
+import { revalidatePath } from "next/cache";
+import { notify } from "@/server/adoption/mail";
+import {
+  confirmHandoff,
+  saveApplication,
+  transitionApplication,
+} from "../../src/features/adoption/actions";
+import {
+  acknowledgeFollowup,
+  listFollowups,
+  remind,
+} from "../../src/server/followups";
 import { GET as photo } from "../../src/app/api/adoption/attachments/[id]/route";
 import { GET as share } from "../../src/app/api/match/[id]/share/route";
 import { open, seal } from "../../src/server/adoption/private-data";
@@ -443,4 +454,535 @@ it("keeps member media private until an independent admin publishes once", async
       })
     ).status,
   ).toBe("IN_REVIEW");
+});
+
+it("enforces bidirectional cross-shelter isolation for applications, attachments, handoffs and follow-ups", async () => {
+  const { storage } = await import("../../src/server/adoption/attachments");
+  const sharp = (await import("sharp")).default;
+  const imgBuf = await sharp({
+    create: { width: 4, height: 4, channels: 3, background: "white" },
+  })
+    .png()
+    .toBuffer();
+
+  const staffA = { id: "staff", role: "SHELTER_STAFF", shelterId: "a" };
+  const staffB = { id: "outsider", role: "SHELTER_STAFF", shelterId: "b" };
+  const adopterB = await client.user.create({
+    data: {
+      id: "adopter-b",
+      role: "ADOPTER",
+      email: "adopter-b@example.org",
+      name: "Adopter B",
+      passwordHash: "demo",
+    },
+  });
+
+  const savedA = await storage.save(
+    new File([new Uint8Array(imgBuf)], "a.png", { type: "image/png" }),
+  );
+  const savedB = await storage.save(
+    new File([new Uint8Array(imgBuf)], "b.png", { type: "image/png" }),
+  );
+
+  const duePast = new Date(Date.now() - 2 * 86_400_000);
+  const handoffPast = new Date(Date.now() - 10 * 86_400_000);
+
+  for (const [shelterId, petId, appId, attId, saved, applicantId] of [
+    ["a", "iso-pet-a", "iso-app-a", "iso-att-a", savedA, "owner"],
+    ["b", "iso-pet-b", "iso-app-b", "iso-att-b", savedB, adopterB.id],
+  ] as const) {
+    await client.pet.create({
+      data: {
+        id: petId,
+        shelterId,
+        name: "Iso " + shelterId,
+        species: "CAT",
+        breed: "Mix",
+        breedGroup: "Mix",
+        sex: "F",
+        ageMonths: 24,
+        size: "S",
+        coatColors: "[]",
+        coatPattern: "solid",
+        coatLength: "short",
+        energy: 2,
+        friendliness: 3,
+        trainability: 3,
+        grooming: 2,
+        independence: 3,
+        noise: 2,
+        neutered: true,
+        vaccinated: true,
+        microchipped: true,
+        description: "Iso",
+        photoUrls: "[]",
+        status: "PENDING",
+      },
+    });
+    await client.adoptionApplication.create({
+      data: {
+        id: appId,
+        userId: applicantId,
+        petId,
+        status: "APPROVED",
+      },
+    });
+    await client.applicationAttachment.create({
+      data: {
+        id: attId,
+        applicationId: appId,
+        kind: "HOME_PHOTO",
+        ...saved,
+      },
+    });
+    await client.pet.create({
+      data: {
+        id: "iso-review-pet-" + shelterId,
+        shelterId,
+        name: "Review " + shelterId,
+        species: "DOG",
+        breed: "Mix",
+        breedGroup: "Mix",
+        sex: "M",
+        ageMonths: 30,
+        size: "M",
+        coatColors: "[]",
+        coatPattern: "solid",
+        coatLength: "short",
+        energy: 3,
+        friendliness: 4,
+        trainability: 4,
+        grooming: 2,
+        independence: 2,
+        noise: 2,
+        neutered: true,
+        vaccinated: true,
+        microchipped: true,
+        description: "Iso review",
+        photoUrls: "[]",
+        status: "AVAILABLE",
+      },
+    });
+    await client.adoptionApplication.create({
+      data: {
+        id: "iso-review-app-" + shelterId,
+        userId: applicantId,
+        petId: "iso-review-pet-" + shelterId,
+        status: "SUBMITTED",
+      },
+    });
+  }
+
+  const req = new Request("http://localhost/");
+
+  // Cross-shelter attachment reads denied in both directions, same-shelter allowed
+  context.actor = staffA;
+  expect(
+    (await photo(req, { params: Promise.resolve({ id: "iso-att-b" }) })).status,
+  ).toBe(404);
+  expect(
+    (await photo(req, { params: Promise.resolve({ id: "iso-att-a" }) })).status,
+  ).toBe(200);
+
+  context.actor = staffB;
+  expect(
+    (await photo(req, { params: Promise.resolve({ id: "iso-att-a" }) })).status,
+  ).toBe(404);
+  expect(
+    (await photo(req, { params: Promise.resolve({ id: "iso-att-b" }) })).status,
+  ).toBe(200);
+
+  // Cross-shelter application transitions denied in both directions, same-shelter allowed
+  const moveA = new FormData();
+  moveA.set("id", "iso-review-app-a");
+  moveA.set("to", "IN_REVIEW");
+  const moveB = new FormData();
+  moveB.set("id", "iso-review-app-b");
+  moveB.set("to", "IN_REVIEW");
+
+  context.actor = staffB;
+  await transitionApplication(moveA);
+  expect(
+    (
+      await client.adoptionApplication.findUniqueOrThrow({
+        where: { id: "iso-review-app-a" },
+      })
+    ).status,
+  ).toBe("SUBMITTED");
+  context.actor = staffA;
+  await transitionApplication(moveB);
+  expect(
+    (
+      await client.adoptionApplication.findUniqueOrThrow({
+        where: { id: "iso-review-app-b" },
+      })
+    ).status,
+  ).toBe("SUBMITTED");
+
+  context.actor = staffA;
+  await transitionApplication(moveA);
+  expect(
+    (
+      await client.adoptionApplication.findUniqueOrThrow({
+        where: { id: "iso-review-app-a" },
+      })
+    ).status,
+  ).toBe("IN_REVIEW");
+  context.actor = staffB;
+  await transitionApplication(moveB);
+  expect(
+    (
+      await client.adoptionApplication.findUniqueOrThrow({
+        where: { id: "iso-review-app-b" },
+      })
+    ).status,
+  ).toBe("IN_REVIEW");
+
+  // Cross-shelter handoff denied in both directions, same-shelter succeeds
+  const handoffA = new FormData();
+  handoffA.set("id", "iso-app-a");
+  const handoffB = new FormData();
+  handoffB.set("id", "iso-app-b");
+
+  context.actor = staffB;
+  await confirmHandoff(handoffA);
+  expect(
+    (await client.pet.findUniqueOrThrow({ where: { id: "iso-pet-a" } }))
+      .status,
+  ).toBe("PENDING");
+  context.actor = staffA;
+  await confirmHandoff(handoffB);
+  expect(
+    (await client.pet.findUniqueOrThrow({ where: { id: "iso-pet-b" } }))
+      .status,
+  ).toBe("PENDING");
+
+  context.actor = staffA;
+  await confirmHandoff(handoffA);
+  expect(
+    (await client.pet.findUniqueOrThrow({ where: { id: "iso-pet-a" } }))
+      .status,
+  ).toBe("ADOPTED");
+  context.actor = staffB;
+  await confirmHandoff(handoffB);
+  expect(
+    (await client.pet.findUniqueOrThrow({ where: { id: "iso-pet-b" } }))
+      .status,
+  ).toBe("ADOPTED");
+
+  // Prepare submitted & unsubmitted follow-ups for both shelters
+  const [fA] = await client.adoptionFollowup.findMany({
+    where: { applicationId: "iso-app-a", sequence: 1 },
+  });
+  const [fB] = await client.adoptionFollowup.findMany({
+    where: { applicationId: "iso-app-b", sequence: 1 },
+  });
+  const [fA2] = await client.adoptionFollowup.findMany({
+    where: { applicationId: "iso-app-a", sequence: 2 },
+  });
+  const [fB2] = await client.adoptionFollowup.findMany({
+    where: { applicationId: "iso-app-b", sequence: 2 },
+  });
+  await client.adoptionFollowup.update({
+    where: { id: fA.id },
+    data: {
+      handoffAt: handoffPast,
+      dueAt: duePast,
+      submittedAt: new Date(),
+      wellbeing: "DOING_WELL",
+    },
+  });
+  await client.adoptionFollowup.update({
+    where: { id: fB.id },
+    data: {
+      handoffAt: handoffPast,
+      dueAt: duePast,
+      submittedAt: new Date(),
+      wellbeing: "DOING_WELL",
+    },
+  });
+  await client.adoptionFollowup.updateMany({
+    where: { id: { in: [fA2.id, fB2.id] } },
+    data: { dueAt: duePast, remindedAt: null, submittedAt: null },
+  });
+
+  // Cross-shelter follow-up list, acknowledge and remind denied in both directions
+  expect(
+    await listFollowups(staffA, { scope: "shelter", applicationId: "iso-app-b" }),
+  ).toHaveLength(0);
+  expect(
+    await listFollowups(staffB, { scope: "shelter", applicationId: "iso-app-a" }),
+  ).toHaveLength(0);
+  expect((await acknowledgeFollowup(staffA, fB.id)).ok).toBe(false);
+  expect((await acknowledgeFollowup(staffB, fA.id)).ok).toBe(false);
+  expect((await remind(staffA, fB2.id)).ok).toBe(false);
+  expect((await remind(staffB, fA2.id)).ok).toBe(false);
+
+  // Same-shelter follow-up list, acknowledge and remind succeed for both shelters
+  expect(
+    await listFollowups(staffA, { scope: "shelter", applicationId: "iso-app-a" }),
+  ).toHaveLength(3);
+  expect(
+    await listFollowups(staffB, { scope: "shelter", applicationId: "iso-app-b" }),
+  ).toHaveLength(3);
+  expect((await acknowledgeFollowup(staffA, fA.id)).ok).toBe(true);
+  expect((await acknowledgeFollowup(staffB, fB.id)).ok).toBe(true);
+  expect((await remind(staffA, fA2.id)).ok).toBe(true);
+  expect((await remind(staffB, fB2.id)).ok).toBe(true);
+});
+
+it("appends encoded rehoming application path only for the listing owner on submit, supplement and withdraw", async () => {
+  await client.shelter.create({
+    data: {
+      id: "rehome-notify-shelter",
+      name: "會員送養",
+      city: "Taipei",
+      district: "",
+      contactEmail: "",
+      phone: "",
+      description: "demo",
+    },
+  });
+  await client.user.createMany({
+    data: [
+      {
+        id: "rehome-notify-staff",
+        role: "SHELTER_STAFF",
+        shelterId: "rehome-notify-shelter",
+        email: "rehome-notify-staff@example.org",
+        name: "Staff",
+        passwordHash: "demo",
+      },
+      {
+        id: "rehome-notify-owner",
+        role: "ADOPTER",
+        email: "rehome-notify-owner@example.org",
+        name: "Rehomer",
+        passwordHash: "demo",
+      },
+      {
+        id: "rehome-notify-applicant",
+        role: "ADOPTER",
+        email: "rehome-notify-applicant@example.org",
+        name: "Applicant",
+        passwordHash: "demo",
+      },
+    ],
+  });
+  await client.pet.create({
+    data: {
+      id: "rehome-notify-pet",
+      shelterId: "rehome-notify-shelter",
+      name: "NotifyCat",
+      species: "CAT",
+      breed: "Mix",
+      breedGroup: "Mix",
+      sex: "F",
+      ageMonths: 24,
+      size: "S",
+      coatColors: "[]",
+      coatPattern: "solid",
+      coatLength: "short",
+      energy: 2,
+      friendliness: 4,
+      trainability: 3,
+      grooming: 2,
+      independence: 4,
+      noise: 1,
+      neutered: true,
+      vaccinated: true,
+      microchipped: true,
+      description: "Notify test",
+      photoUrls: "[]",
+      status: "AVAILABLE",
+      moderationStatus: "VISIBLE",
+    },
+  });
+  await client.rehome.create({
+    data: {
+      id: "rehome-notify-listing",
+      ownerId: "rehome-notify-owner",
+      petId: "rehome-notify-pet",
+      status: "PUBLISHED",
+      encrypted: "{}",
+    },
+  });
+  const appId = "notify:rehome/app-1";
+  const encodedPath = `/rehome/applications/${encodeURIComponent(appId)}`;
+  await client.adoptionApplication.create({
+    data: {
+      id: appId,
+      userId: "rehome-notify-applicant",
+      petId: "rehome-notify-pet",
+      status: "DRAFT",
+    },
+  });
+  await client.applicationAttachment.create({
+    data: {
+      id: "rehome-notify-home-photo",
+      applicationId: appId,
+      kind: "HOME_PHOTO",
+      storageKey: "rehome-notify-dummy",
+      mime: "image/webp",
+      size: 100,
+    },
+  });
+
+  const validAnswers = {
+    adult: "1",
+    housing: "1",
+    updates: "1",
+    motivation: "Want to adopt carefully",
+    behavior: "Guide with positive reinforcement",
+    routine: "Daily feeding and playtime",
+    changes: "No major relocation planned",
+    ill: "Partner can assist with vet visits",
+    adjust: "Quiet room for gradual introduction",
+    cost: "Dedicated veterinary emergency fund",
+    backup: "Family member lives nearby",
+    name: "Applicant",
+    age: "1",
+    phone: "0912345678",
+    email: "rehome-notify-applicant@example.org",
+    city: "Taipei",
+    district: "Wenshan",
+    consent: "1",
+    people: "2",
+    child: "0",
+    elder: "0",
+    family: "1",
+    allergy: "0",
+    homeType: "0",
+    rental: "0",
+    permission: "1",
+    community: "1",
+    space: "1",
+    outdoor: "0",
+    safe: "1",
+    rest: "1",
+    years: "2",
+    pets: "None currently",
+    home: "12",
+    alone: "6",
+    travel: "Trusted friend will visit twice daily",
+    budget: "1",
+    reserve: "2",
+    budgetAffordable: "1",
+    future:
+      "Long term indoor care and annual health checks planned for five years",
+    pledge0: "1",
+    pledge1: "1",
+    pledge2: "1",
+    pledge3: "1",
+    pledge4: "1",
+    pledge5: "1",
+    pledge6: "1",
+    signature: "Applicant",
+  };
+
+  const notifyMock = vi.mocked(notify);
+  const revalidateMock = vi.mocked(revalidatePath);
+  const messagesFor = (recipientId: string) =>
+    notifyMock.mock.calls
+      .filter((call) => call[1] === recipientId)
+      .map((call) => call[3]);
+
+  // 1) New application submitted
+  notifyMock.mockClear();
+  revalidateMock.mockClear();
+  context.actor = {
+    id: "rehome-notify-applicant",
+    role: "ADOPTER",
+    shelterId: null,
+  };
+  expect(
+    await saveApplication("rehome-notify-pet", appId, validAnswers, 8, true),
+  ).toBe(true);
+  expect(messagesFor("rehome-notify-owner")).toEqual([
+    `NotifyCat · SUBMITTED ${encodedPath}`,
+  ]);
+  expect(messagesFor("rehome-notify-applicant")).toEqual([
+    "NotifyCat · SUBMITTED",
+  ]);
+  expect(messagesFor("rehome-notify-staff")).toEqual(["NotifyCat · SUBMITTED"]);
+  expect(revalidateMock).toHaveBeenCalledWith("/me");
+  expect(revalidateMock).toHaveBeenCalledWith("/rehome");
+  expect(revalidateMock).toHaveBeenCalledWith(
+    "/rehome/applications/" + appId,
+  );
+
+  // 2) Listing owner moves SUBMITTED -> IN_REVIEW -> NEED_INFO -> only applicant notified without rehome path
+  context.actor = {
+    id: "rehome-notify-owner",
+    role: "ADOPTER",
+    shelterId: null,
+  };
+  notifyMock.mockClear();
+  const startReview = new FormData();
+  startReview.set("id", appId);
+  startReview.set("to", "IN_REVIEW");
+  await transitionApplication(startReview);
+  expect(messagesFor("rehome-notify-applicant")).toEqual([
+    "NotifyCat · IN_REVIEW",
+  ]);
+  expect(messagesFor("rehome-notify-owner")).toEqual([]);
+  expect(messagesFor("rehome-notify-staff")).toEqual([]);
+
+  notifyMock.mockClear();
+  const needInfo = new FormData();
+  needInfo.set("id", appId);
+  needInfo.set("to", "NEED_INFO");
+  needInfo.set("note", "Please add routine details");
+  await transitionApplication(needInfo);
+  expect(messagesFor("rehome-notify-applicant")).toEqual([
+    "NotifyCat · NEED_INFO",
+  ]);
+  expect(messagesFor("rehome-notify-owner")).toEqual([]);
+  expect(messagesFor("rehome-notify-staff")).toEqual([]);
+
+  // 3) Applicant sends supplement (NEED_INFO -> IN_REVIEW)
+  notifyMock.mockClear();
+  revalidateMock.mockClear();
+  context.actor = {
+    id: "rehome-notify-applicant",
+    role: "ADOPTER",
+    shelterId: null,
+  };
+  const supplement = new FormData();
+  supplement.set("id", appId);
+  supplement.set("to", "IN_REVIEW");
+  supplement.set("note", "Updated daily routine");
+  await transitionApplication(supplement);
+  expect(messagesFor("rehome-notify-owner")).toEqual([
+    `NotifyCat · IN_REVIEW ${encodedPath}`,
+  ]);
+  expect(messagesFor("rehome-notify-applicant")).toEqual([
+    "NotifyCat · IN_REVIEW",
+  ]);
+  expect(messagesFor("rehome-notify-staff")).toEqual(["NotifyCat · IN_REVIEW"]);
+  expect(revalidateMock).toHaveBeenCalledWith("/me");
+  expect(revalidateMock).toHaveBeenCalledWith("/rehome");
+  expect(revalidateMock).toHaveBeenCalledWith(
+    "/rehome/applications/" + appId,
+  );
+
+  // 4) Applicant withdraws application
+  notifyMock.mockClear();
+  revalidateMock.mockClear();
+  const withdraw = new FormData();
+  withdraw.set("id", appId);
+  withdraw.set("to", "WITHDRAWN");
+  await transitionApplication(withdraw);
+  expect(messagesFor("rehome-notify-owner")).toEqual([
+    `NotifyCat · WITHDRAWN ${encodedPath}`,
+  ]);
+  expect(messagesFor("rehome-notify-applicant")).toEqual([
+    "NotifyCat · WITHDRAWN",
+  ]);
+  expect(messagesFor("rehome-notify-staff")).toEqual(["NotifyCat · WITHDRAWN"]);
+  expect(revalidateMock).toHaveBeenCalledWith("/me");
+  expect(revalidateMock).toHaveBeenCalledWith("/rehome");
+  expect(revalidateMock).toHaveBeenCalledWith(
+    "/rehome/applications/" + appId,
+  );
 });

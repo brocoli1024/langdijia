@@ -9,12 +9,14 @@ export function PhotoUpload({
   month,
   followup,
   english,
+  isRehome = false,
 }: {
   petId: string;
   today: string;
   month?: string;
   followup?: string;
   english: boolean;
+  isRehome?: boolean;
 }) {
   const t = (zh: string, en: string) => (english ? en : zh);
   const router = useRouter();
@@ -170,17 +172,31 @@ export function PhotoUpload({
             </label>
             <label>
               {t("這張照片分享給", "Share this photo with")}
-              <select name={"visibility" + i} defaultValue="SHELTER">
-                <option value="SHELTER">
-                  {t("自己與原收容所", "Me and the original shelter")}
-                </option>
-                <option value="PRIVATE">{t("只有自己", "Only me")}</option>
-                <option value="PUBLIC_PENDING">
-                  {t(
-                    "同意在故事牆公開，送交審核",
-                    "Consent to publication and request review",
-                  )}
-                </option>
+              <select
+                name={"visibility" + i}
+                defaultValue={isRehome ? "PRIVATE" : "SHELTER"}
+              >
+                {isRehome ? (
+                  <>
+                    <option value="PRIVATE">{t("只有自己", "Only me")}</option>
+                    <option value="REHOMER">
+                      {t("自己與送養人", "Me and the rehoming member")}
+                    </option>
+                  </>
+                ) : (
+                  <>
+                    <option value="SHELTER">
+                      {t("自己與原收容所", "Me and the original shelter")}
+                    </option>
+                    <option value="PRIVATE">{t("只有自己", "Only me")}</option>
+                    <option value="PUBLIC_PENDING">
+                      {t(
+                        "同意在故事牆公開，送交審核",
+                        "Consent to publication and request review",
+                      )}
+                    </option>
+                  </>
+                )}
               </select>
             </label>
           </fieldset>

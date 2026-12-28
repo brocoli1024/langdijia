@@ -16,6 +16,7 @@ export function visibilityName(value: string, t: T) {
   return {
     PRIVATE: t("只有自己", "Only me"),
     SHELTER: t("自己與原收容所", "Me and the original shelter"),
+    REHOMER: t("自己與送養人", "Me and the rehoming member"),
     PUBLIC_PENDING: t("等待公開審核", "Awaiting publication review"),
     PUBLIC: t("已公開", "Public"),
   }[value];

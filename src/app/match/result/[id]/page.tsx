@@ -3,6 +3,8 @@ import { petPhotos } from "@/lib/pet-photos";
 import "./result.css";
 import { matchText } from "@/lib/matching/copy";
 import { parseUseSaved } from "@/lib/matching/answers";
+import { parseRotationMeta } from "@/lib/matching/rotation";
+import { parseAllRankings } from "@/lib/matching/score-bands";
 import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
@@ -12,7 +14,12 @@ import { db } from "@/server/db";
 import { language } from "@/server/language";
 import type { explainMatches } from "@/server/ai/matching";
 import { RerunMatchButton } from "./RerunMatchButton";
+import {
+  MatchResultsSections,
+  type AllRankingViewItem,
+} from "./AllRankingsList";
 import "@/features/forms/forms.css";
+export const dynamic = "force-dynamic";
 export default async function Result({
   params,
   searchParams,
@@ -34,19 +41,57 @@ export default async function Result({
   const r = JSON.parse(row.results) as Awaited<
     ReturnType<typeof explainMatches>
   >;
+  const allSnapshot = parseAllRankings(row.results);
+  const topBatchIds = new Set(r.rankings.map((x) => x.petId));
+  const allPetIds = Array.from(
+    new Set([
+      ...r.rankings.map((x) => x.petId),
+      ...(allSnapshot ?? []).map((x) => x.petId),
+    ]),
+  );
   const pets = await db.pet.findMany({
-    where: { id: { in: r.rankings.map((x) => x.petId) } },
+    where: { id: { in: allPetIds } },
     include: { shelter: { select: { disabledAt: true } } },
   });
+  const petById = new Map(pets.map((p) => [p.id, p]));
   const isVisible = (p: (typeof pets)[number] | undefined) =>
     Boolean(p && p.moderationStatus === "VISIBLE" && !p.shelter.disabledAt);
+  const isLiveAvailable = (p: (typeof pets)[number] | undefined) =>
+    Boolean(isVisible(p) && p?.status === "AVAILABLE");
   const top = r.rankings
-    .map((x) => pets.find((p) => p.id === x.petId))
-    .find((p) => isVisible(p) && p?.status === "AVAILABLE");
+    .map((x) => petById.get(x.petId))
+    .find((p) => isLiveAvailable(p));
   const useSaved = parseUseSaved(row.results);
+  const rotation = parseRotationMeta(row.results);
   const isLlm = row.provider === "llm";
   const species = (s: string) =>
     s === "CAT" ? t("貓", "cat") : t("狗", "dog");
+  let allItems: AllRankingViewItem[] | null = null;
+  let unavailableCount = 0;
+  if (allSnapshot !== null) {
+    const liveItems: AllRankingViewItem[] = [];
+    for (const entry of allSnapshot) {
+      const p = petById.get(entry.petId);
+      if (!p || !isLiveAvailable(p)) {
+        unavailableCount += 1;
+        continue;
+      }
+      liveItems.push({
+        petId: p.id,
+        name: localize(p.name),
+        breed: localize(p.breed),
+        speciesLabel: species(p.species),
+        size: p.size,
+        photo: petPhotos(p.photoUrls)[0],
+        fitScore: entry.fitScore,
+        hard: entry.hard,
+        inTopBatch: topBatchIds.has(p.id),
+      });
+    }
+    allItems = liveItems.sort(
+      (a, b) => b.fitScore - a.fitScore || a.petId.localeCompare(b.petId),
+    );
+  }
   const speciesAdviceText = r.speciesAdvice
     ? matchText(r.speciesAdvice, en)
     : t(
@@ -126,6 +171,35 @@ export default async function Result({
           )}
         </p>
       )}
+      {rotation?.noAlternatives && rotation.eligibleCount > 0 && (
+        <p className="match-empty-notice" role="status">
+          {rotation.eligibleCount <= 5
+            ? t(
+                `目前符合條件的候選共有 ${rotation.eligibleCount} 隻（少於或等於 5 隻），沒有其他可替代名單。`,
+                `Only ${rotation.eligibleCount} eligible pet(s) match right now (5 or fewer), so there are no alternative listings to rotate to.`,
+              )
+            : t(
+                `符合條件且無重大衝突的候選共有 ${rotation.suitableCount} 隻（少於或等於 5 隻），沒有其他合適替代名單；為避免以高衝突候選取代合適者，這裡維持展示合適名單。`,
+                `Only ${rotation.suitableCount} eligible pet(s) have no major conflicts (5 or fewer). No suitable alternatives remain, and high-conflict listings will not replace them.`,
+              )}
+        </p>
+      )}
+      {rotation?.cycled && (
+        <p className="match-empty-notice" role="status">
+          {t(
+            `你已看過完整一輪合適候選，這次已循環至第 ${rotation.cycleCount + 1} 輪並優先避開上一頁名單。`,
+            `You have viewed all suitable candidates once. Rotation has started cycle ${rotation.cycleCount + 1}, prioritizing listings not shown on the previous page.`,
+          )}
+        </p>
+      )}
+      {rotation?.comparisonAdded && (
+        <p className="match-empty-notice" role="status">
+          {t(
+            "前段候選皆為 100 分，已額外納入一隻分數未滿分的合適毛孩供比較參考；所有分數均維持原始計算。",
+            "All top matches scored 100%, so one suitable candidate below 100% was included for comparison. All scores reflect the original calculation.",
+          )}
+        </p>
+      )}
       <div className="form-links match-result-actions">
         <Link
           className="match-action-btn"
@@ -142,103 +216,139 @@ export default async function Result({
           {t("下載分享圖", "Download share card")}
         </a>
       </div>
-      <div className="match-list">
-        {r.rankings.map((item, index) => {
-          const p = pets.find((p) => p.id === item.petId);
-          if (!p || !isVisible(p))
-            return (
-              <p key={item.petId}>
-                {t("此毛孩已下架", "This listing was removed")}
-              </p>
-            );
-          const photo = petPhotos(p.photoUrls)[0];
-          const portrait = (
-            <figure>
-              <Image
-                unoptimized
-                priority={index === 0}
-                src={photo}
-                alt={localize(p.name)}
-                width={600}
-                height={480}
-              />
-              {photo.startsWith("/pets/portraits/") && (
-                <figcaption>{t("示意照", "Illustrative photo")}</figcaption>
-              )}
-            </figure>
-          );
-          if (p.status !== "AVAILABLE")
-            return (
-              <article key={p.id} className="match-card unavailable">
-                {portrait}
-                <div className="match-copy">
-                  <h2>{localize(p.name)}</h2>
-                  <p>
-                    {p.status === "ADOPTED"
-                      ? t("已領養", "Adopted")
-                      : p.status === "PENDING"
-                        ? t("交接中，暫停申請", "Handoff pending")
-                        : t("目前不開放申請", "Currently unavailable")}
-                  </p>
-                </div>
-              </article>
-            );
-          return (
-            <article key={p.id} className="match-card">
-              <Link className="match-photo" href={"/pets/" + p.id}>
-                {portrait}
-              </Link>
-              <div className="match-copy">
-                <div className="match-score">
-                  {t("契合度", "Compatibility")}{" "}
-                  <strong>{item.fitScore}%</strong>
-                </div>
-                <h2>
-                  <Link href={"/pets/" + p.id}>{localize(p.name)}</Link>
-                </h2>
-                <p>
-                  {t("開放領養", "Available")} · {species(p.species)} · {p.size}{" "}
-                  · {localize(p.breed)}
-                </p>
-                {[
-                  [t("適合之處", "Strengths"), item.reasons],
-                  [t("需要留意", "Considerations"), item.cautions],
-                  [t("第一週準備", "First-week care"), item.firstWeekTips],
-                ].map(([label, lines]) => (
-                  <section key={String(label)}>
-                    <h3>{label}</h3>
-                    <ul>
-                      {(lines as string[]).length ? (
-                        (lines as string[]).map((line) => (
-                          <li key={line}>{matchText(line, en)}</li>
-                        ))
-                      ) : (
-                        <li>
-                          {t(
-                            "可在見面時確認日常照護需求。",
-                            "Confirm daily care needs when you meet.",
-                          )}
-                        </li>
-                      )}
-                    </ul>
-                  </section>
-                ))}
-                <div className="match-actions">
-                  <Link href={"/pets/" + p.id}>
-                    {t("認識牠", "View profile")}
-                  </Link>
-                  <Link
-                    className="apply-match"
-                    href={"/adopt/" + p.id + "/apply"}
-                  >
-                    {t("申請領養", "Apply to adopt")}
-                  </Link>
-                </div>
-              </div>
-            </article>
-          );
-        })}
-      </div>
+      <MatchResultsSections
+        en={en}
+        isLlm={isLlm}
+        topBatchCount={r.rankings.length}
+        allItems={allItems}
+        unavailableCount={unavailableCount}
+        prioritySection={
+          <section
+            id="priority-picks"
+            className="match-priority-section"
+            aria-labelledby="priority-picks-heading"
+          >
+            <h2 id="priority-picks-heading">
+              {isLlm
+                ? t("AI 優先推薦", "AI priority picks")
+                : t(
+                    "AI 優先推薦（目前為規則分析）",
+                    "AI priority picks (rules-based fallback)",
+                  )}
+            </h2>
+            <p className="match-priority-intro">
+              {isLlm
+                ? t(
+                    `以下 ${r.rankings.length} 隻為本次優先提供 AI 細部建議的候選毛孩。`,
+                    `These ${r.rankings.length} companions received detailed AI-assisted notes for this match.`,
+                  )
+                : t(
+                    `本次未啟用或無法連線至 AI 模型，以下 ${r.rankings.length} 隻如實顯示規則分析的細部說明。`,
+                    `AI generation was unavailable for this match; these ${r.rankings.length} companions show rules-based analysis notes.`,
+                  )}
+            </p>
+            <div className="match-list">
+              {r.rankings.map((item, index) => {
+                const p = petById.get(item.petId);
+                if (!p || !isVisible(p))
+                  return (
+                    <p key={item.petId}>
+                      {t("此毛孩已下架", "This listing was removed")}
+                    </p>
+                  );
+                const photo = petPhotos(p.photoUrls)[0];
+                const portrait = (
+                  <figure>
+                    <Image
+                      unoptimized
+                      priority={index === 0}
+                      src={photo}
+                      alt={localize(p.name)}
+                      width={600}
+                      height={480}
+                    />
+                    {photo.startsWith("/pets/portraits/") && (
+                      <figcaption>
+                        {t("示意照", "Illustrative photo")}
+                      </figcaption>
+                    )}
+                  </figure>
+                );
+                if (p.status !== "AVAILABLE")
+                  return (
+                    <article key={p.id} className="match-card unavailable">
+                      {portrait}
+                      <div className="match-copy">
+                        <h3>{localize(p.name)}</h3>
+                        <p>
+                          {p.status === "ADOPTED"
+                            ? t("已領養", "Adopted")
+                            : p.status === "PENDING"
+                              ? t("交接中，暫停申請", "Handoff pending")
+                              : t("目前不開放申請", "Currently unavailable")}
+                        </p>
+                      </div>
+                    </article>
+                  );
+                return (
+                  <article key={p.id} className="match-card">
+                    <Link className="match-photo" href={"/pets/" + p.id}>
+                      {portrait}
+                    </Link>
+                    <div className="match-copy">
+                      <div className="match-score">
+                        {t("契合度", "Compatibility")}{" "}
+                        <strong>{item.fitScore}%</strong>
+                      </div>
+                      <h3>
+                        <Link href={"/pets/" + p.id}>{localize(p.name)}</Link>
+                      </h3>
+                      <p>
+                        {t("開放領養", "Available")} · {species(p.species)} ·{" "}
+                        {p.size} · {localize(p.breed)}
+                      </p>
+                      {[
+                        [t("適合之處", "Strengths"), item.reasons],
+                        [t("需要留意", "Considerations"), item.cautions],
+                        [t("第一週準備", "First-week care"), item.firstWeekTips],
+                      ].map(([label, lines]) => (
+                        <section key={String(label)}>
+                          <h4>{label}</h4>
+                          <ul>
+                            {(lines as string[]).length ? (
+                              (lines as string[]).map((line) => (
+                                <li key={line}>{matchText(line, en)}</li>
+                              ))
+                            ) : (
+                              <li>
+                                {t(
+                                  "可在見面時確認日常照護需求。",
+                                  "Confirm daily care needs when you meet.",
+                                )}
+                              </li>
+                            )}
+                          </ul>
+                        </section>
+                      ))}
+                      <div className="match-actions">
+                        <Link href={"/pets/" + p.id}>
+                          {t("認識牠", "View profile")}
+                        </Link>
+                        <Link
+                          className="apply-match"
+                          href={"/adopt/" + p.id + "/apply"}
+                        >
+                          {t("申請領養", "Apply to adopt")}
+                        </Link>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        }
+      />
       <section>
         <h2>{t("較不適合的類型", "Types to consider carefully")}</h2>
         <p>

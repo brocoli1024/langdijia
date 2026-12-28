@@ -10,12 +10,13 @@ export const sharedStates = ["SHELTER", "PUBLIC_PENDING", "PUBLIC"];
 export const requestedVisibility = z.enum([
   "PRIVATE",
   "SHELTER",
+  "REHOMER",
   "PUBLIC_PENDING",
 ]);
 const metadata = z.object({
   takenAt: z.iso.date(),
   caption: z.string().trim().max(500),
-  visibility: requestedVisibility.default("SHELTER"),
+  visibility: requestedVisibility.optional(),
 });
 const owned = (ownerId: string, petId: string) => ({
   userId: ownerId,
@@ -23,10 +24,37 @@ const owned = (ownerId: string, petId: string) => ({
   followups: { some: { sequence: 1 } },
   journey: { isNot: null },
 });
+export function isMemberRehomeHandoff(
+  app: {
+    status: string;
+    pet: {
+      status: string;
+      listing: { ownerId: string; status: string } | null;
+    };
+  },
+  ownerId: string,
+): boolean {
+  return Boolean(
+    app.status === "APPROVED" &&
+      app.pet.status === "ADOPTED" &&
+      app.pet.listing?.status === "PUBLISHED" &&
+      app.pet.listing.ownerId !== ownerId,
+  );
+}
 export function ownerAlbum(ownerId: string, petId: string) {
   return db.adoptionApplication.findFirst({
     where: owned(ownerId, petId),
-    select: { id: true, journey: { select: { petName: true } } },
+    select: {
+      id: true,
+      status: true,
+      journey: { select: { petName: true } },
+      pet: {
+        select: {
+          status: true,
+          listing: { select: { ownerId: true, status: true } },
+        },
+      },
+    },
   });
 }
 export function visiblePhotos(
@@ -36,6 +64,18 @@ export function visiblePhotos(
     { visibility: "PUBLIC", reviewedAt: { not: null } },
   ];
   if (user) alternatives.push({ application: { userId: user.id } });
+  if (user?.role === "ADOPTER")
+    alternatives.push({
+      visibility: "REHOMER",
+      application: {
+        status: "APPROVED",
+        userId: { not: user.id },
+        pet: {
+          status: "ADOPTED",
+          listing: { is: { ownerId: user.id, status: "PUBLISHED" } },
+        },
+      },
+    });
   if (user?.role === "SHELTER_STAFF" && user.shelterId)
     alternatives.push({
       visibility: { in: sharedStates },
@@ -66,6 +106,7 @@ export async function uploadPhotos(
 ) {
   const app = await ownerAlbum(ownerId, petId);
   if (!app) throw new AlbumError("access", 404);
+  const isRehome = isMemberRehomeHandoff(app, ownerId);
   const files = form.getAll("photo");
   const report = String(form.get("followup") || "");
   const month = Number(form.get("month") || 0);
@@ -82,18 +123,26 @@ export async function uploadPhotos(
       caption: form.get("caption" + i) || "",
       visibility: form.get("visibility" + i) ?? undefined,
     });
+    const visibility = fields.success
+      ? (fields.data.visibility ?? (isRehome ? "PRIVATE" : "SHELTER"))
+      : null;
     if (
       !(file instanceof File) ||
       !file.size ||
       file.size > 8 * 1024 * 1024 ||
       !fields.success ||
-      fields.data.takenAt > taipeiDay(now)
+      !visibility ||
+      fields.data.takenAt > taipeiDay(now) ||
+      (isRehome
+        ? visibility !== "PRIVATE" && visibility !== "REHOMER"
+        : visibility === "REHOMER")
     )
       throw new AlbumError("invalid");
     return {
       file,
-      ...fields.data,
       takenAt: new Date(fields.data.takenAt + "T00:00:00.000Z"),
+      caption: fields.data.caption,
+      visibility,
     };
   });
   const keys: string[] = [];
@@ -160,16 +209,42 @@ export async function changePhoto(
   if (value !== "DELETE") {
     const visibility = requestedVisibility.safeParse(value);
     if (!visibility.success) return false;
-    const result = await db.petUpdatePhoto.updateMany({
-      where,
-      data: {
-        visibility: visibility.data,
-        rejectionReason: null,
-        promoSuitable: false,
-        reviewedAt: null,
-        reviewedById: null,
+    const result = await db.$transaction(
+      async (tx) => {
+        const app = await tx.adoptionApplication.findFirst({
+          where: owned(ownerId, petId),
+          select: {
+            id: true,
+            status: true,
+            pet: {
+              select: {
+                status: true,
+                listing: { select: { ownerId: true, status: true } },
+              },
+            },
+          },
+        });
+        if (!app) return { count: 0 };
+        const isRehome = isMemberRehomeHandoff(app, ownerId);
+        if (
+          isRehome
+            ? visibility.data !== "PRIVATE" && visibility.data !== "REHOMER"
+            : visibility.data === "REHOMER"
+        )
+          return { count: 0 };
+        return tx.petUpdatePhoto.updateMany({
+          where: { id, deletedAt: null, applicationId: app.id },
+          data: {
+            visibility: visibility.data,
+            rejectionReason: null,
+            promoSuitable: false,
+            reviewedAt: null,
+            reviewedById: null,
+          },
+        });
       },
-    });
+      { isolationLevel: "Serializable" },
+    );
     return result.count === 1;
   }
   const job = await db.$transaction(async (tx) => {

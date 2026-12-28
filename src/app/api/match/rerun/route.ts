@@ -8,6 +8,7 @@ import {
   parseLifestyleAnswers,
   parseUseSaved,
 } from "@/lib/matching/answers";
+import { parseRotationMeta } from "@/lib/matching/rotation";
 import type { Answers } from "@/features/forms/fields";
 
 const rerunBodySchema = z.object({
@@ -49,9 +50,18 @@ export async function POST(request: Request) {
     );
   }
   const useSaved = parseUseSaved(existing.results);
+  const rotation = parseRotationMeta(existing.results);
   try {
-    const id = await saveMatch(user.id, checked.data as Answers, useSaved);
-    return Response.json({ id, useSaved }, { status: 201 });
+    const id = await saveMatch(user.id, checked.data as Answers, useSaved, {
+      rerunFromId: existing.id,
+      seenIds: rotation?.seenIds ?? [],
+      previousCycleCount: rotation?.cycleCount ?? 0,
+      previousShownIds: rotation?.lastShownIds ?? [],
+    });
+    return Response.json(
+      { id, useSaved },
+      { status: 201, headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
     console.error(
       "Unable to rerun lifestyle match",

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { latestAttempt } from "@/server/application-attempt";
 import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
@@ -7,23 +8,35 @@ import { db } from "@/server/db";
 import { requireUser } from "@/server/session";
 import { formLocale } from "@/features/forms/locale";
 import { open } from "@/server/adoption/private-data";
+import { readHandoffPlan } from "@/server/handoff";
 import { Alternatives } from "@/features/forms/Alternatives";
 import { transitionApplication } from "@/features/adoption/actions";
+import { HandoffPanel } from "@/features/adoption/HandoffPanel";
 import { label } from "@/features/adoption/labels";
 import { allowedTransition } from "@/lib/adoption/state";
 import "@/features/forms/forms.css";
-export default async function MyApplications() {
+
+const requestTime = cache(() => Date.now());
+
+export default async function MyApplications({
+  searchParams,
+}: {
+  searchParams: Promise<{ handoff?: string; case?: string }>;
+}) {
   const localize = await recordLabel();
   const u = await requireUser();
   const lang = await formLocale();
-  const t = (z: string, e: string) => (lang === "en" ? e : z);
+  const en = lang === "en";
+  const query = await searchParams;
+  const nowMs = requestTime();
+  const t = (z: string, e: string) => (en ? e : z);
   const rows = await db.adoptionApplication.findMany({
     where: { userId: u.id },
     include: {
       pet: {
         include: {
           shelter: { select: { name: true } },
-          listing: { select: { id: true } },
+          listing: { select: { id: true, ownerId: true, status: true } },
         },
       },
     },
@@ -54,6 +67,20 @@ export default async function MyApplications() {
           lang === "en" && a.pet.shelter.name === "會員送養"
             ? "Member listing"
             : localize(a.pet.shelter.name);
+        const isMemberRehome = Boolean(
+          a.pet.listing?.status === "PUBLISHED" &&
+            a.pet.listing.ownerId !== u.id,
+        );
+        const inHandoff =
+          isMemberRehome &&
+          a.status === "APPROVED" &&
+          a.pet.status === "PENDING";
+        const handedOff =
+          isMemberRehome &&
+          a.status === "APPROVED" &&
+          a.pet.status === "ADOPTED";
+        const handoffPlan =
+          inHandoff || handedOff ? readHandoffPlan(a.handoffPlan) : null;
         return (
           <article className="flow-panel" key={a.id}>
             <h2>{localize(a.pet.name)}</h2>
@@ -127,6 +154,29 @@ export default async function MyApplications() {
               </details>
             )}
             {a.status === "REJECTED" && <Alternatives lang={lang} />}
+            {handedOff && (
+              <nav className="form-links">
+                <Link href={"/me/adopted/" + a.petId}>
+                  {t("前往領養旅程", "Open adoption journey")}
+                </Link>
+                <Link href={"/me/adopted/" + a.petId + "/photos"}>
+                  {t("成長相簿與分享設定", "Photo album and sharing")}
+                </Link>
+              </nav>
+            )}
+            {handoffPlan && (
+              <HandoffPanel
+                applicationId={a.id}
+                revision={a.handoffRevision}
+                role="adopter"
+                plan={handoffPlan}
+                readOnly={handedOff}
+                returnTo="/me/applications"
+                feedback={query.case === a.id ? query.handoff : undefined}
+                en={en}
+                nowMs={nowMs}
+              />
+            )}
           </article>
         );
       })}

@@ -12,6 +12,7 @@ import { db } from "@/server/db";
 import { readOptions } from "@/server/adoption-options";
 import { life } from "@/lib/adoption-options";
 import Link from "next/link";
+export const dynamic = "force-dynamic";
 export default async function Match({
   searchParams,
 }: {
@@ -23,15 +24,26 @@ export default async function Match({
   const { from } = await searchParams;
   const fromId = typeof from === "string" && from.trim() ? from.trim() : "";
 
-  const [prev, latestResult, fromResult, o] = await Promise.all([
-    db.lifestyleProfile.findFirst({
-      where: { userId: u.id },
-      orderBy: { version: "desc" },
-    }),
+  const [latestResult, latestProfile, fromResult, o] = await Promise.all([
     db.matchResult.findFirst({
       where: { userId: u.id },
-      orderBy: { createdAt: "desc" },
-      select: { results: true },
+      orderBy: [
+        { lifestyleProfile: { version: "desc" } },
+        { createdAt: "desc" },
+        { id: "desc" },
+      ],
+      select: {
+        id: true,
+        results: true,
+        lifestyleProfile: {
+          select: { id: true, version: true, answers: true },
+        },
+      },
+    }),
+    db.lifestyleProfile.findFirst({
+      where: { userId: u.id },
+      orderBy: [{ version: "desc" }, { id: "desc" }],
+      select: { id: true, version: true, answers: true },
     }),
     fromId
       ? db.matchResult.findFirst({
@@ -41,6 +53,16 @@ export default async function Match({
       : null,
     readOptions(u.id),
   ]);
+
+  const activeLatestResult =
+    latestResult &&
+    (!latestProfile ||
+      latestResult.lifestyleProfile.version >= latestProfile.version)
+      ? latestResult
+      : null;
+  const prev = activeLatestResult
+    ? activeLatestResult.lifestyleProfile
+    : latestProfile;
 
   const shared = Object.fromEntries(
     life
@@ -58,10 +80,14 @@ export default async function Match({
   );
   const useSaved = fromResult
     ? parseUseSaved(fromResult.results)
-    : latestResult
-      ? parseUseSaved(latestResult.results)
+    : activeLatestResult
+      ? parseUseSaved(activeLatestResult.results)
       : true;
   const missingRequested = Boolean(fromId && !fromResult);
+  const matchSourceKey = fromResult
+    ? `from:${fromResult.id}`
+    : `latest:${activeLatestResult?.id ?? "none"}:v${prev?.version ?? 0}`;
+  const wizardKey = `${u.id}|${matchSourceKey}|${useSaved ? "1" : "0"}`;
 
   return (
     <div className="flow-wrap">
@@ -98,7 +124,10 @@ export default async function Match({
         {en ? "My adoption preferences" : "我的領養偏好"}
       </Link>
       <Wizard
+        key={wizardKey}
         matchOptions={matchFilters(o, en)}
+        matchUserId={u.id}
+        matchSourceKey={matchSourceKey}
         lang={lang}
         initial={initial}
         initialIgnorePreferences={!useSaved}

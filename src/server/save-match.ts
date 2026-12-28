@@ -5,10 +5,25 @@ import { formLocale } from "@/features/forms/locale";
 
 import type { Answers } from "@/features/forms/fields";
 import { rankPets } from "@/lib/matching/engine";
+import { selectMatchBatch } from "@/lib/matching/rotation";
+import { toCompactRankingSnapshots } from "@/lib/matching/score-bands";
 import { configuredMatchProvider, explainMatches } from "@/server/ai/matching";
 import { allowed } from "@/lib/adoption-options";
 import { readOptions } from "./adoption-options";
-export async function saveMatch(userId: string, a: Answers, useSaved = true) {
+
+export interface SaveMatchOptions {
+  rerunFromId?: string;
+  seenIds?: readonly string[];
+  previousCycleCount?: number;
+  previousShownIds?: readonly string[];
+}
+
+export async function saveMatch(
+  userId: string,
+  a: Answers,
+  useSaved = true,
+  options?: SaveMatchOptions,
+) {
   const o = useSaved ? await readOptions(userId) : {};
   const lang = await formLocale();
   const [pets, preferences] = await Promise.all([
@@ -31,14 +46,18 @@ export async function saveMatch(userId: string, a: Answers, useSaved = true) {
       : {},
     lang,
   );
-  const selected =
-    ranked.length > 0 ? configuredMatchProvider(process.env, userId) : undefined;
-  const result = await explainMatches(
-    a,
-    ranked,
-    lang,
-    selected?.provider,
-    eligiblePets.map((p) => ({
+  const batch = selectMatchBatch(ranked, {
+    limit: 5,
+    isRerun: Boolean(options?.rerunFromId),
+    seenIds: options?.seenIds,
+    previousCycleCount: options?.previousCycleCount,
+    previousShownIds: options?.previousShownIds,
+    rerunFromId: options?.rerunFromId,
+  });
+  const selectedIds = new Set(batch.selected.map((item) => item.petId));
+  const selectedProfiles = eligiblePets
+    .filter((p) => selectedIds.has(p.id))
+    .map((p) => ({
       id: p.id,
       species: p.species,
       size: p.size,
@@ -51,12 +70,23 @@ export async function saveMatch(userId: string, a: Answers, useSaved = true) {
       grooming: p.grooming,
       trainability: p.trainability,
       specialNeeds: p.specialNeeds,
-    })),
+    }));
+  const selected =
+    batch.selected.length > 0
+      ? configuredMatchProvider(process.env, userId)
+      : undefined;
+  const result = await explainMatches(
+    a,
+    batch.selected,
+    lang,
+    selected?.provider,
+    selectedProfiles,
   );
+  const allRankings = toCompactRankingSnapshots(ranked, result.rankings);
   return db.$transaction(async (tx) => {
     const previous = await tx.lifestyleProfile.findFirst({
       where: { userId: userId },
-      orderBy: { version: "desc" },
+      orderBy: [{ version: "desc" }, { id: "desc" }],
     });
     const profile = await tx.lifestyleProfile.create({
       data: {
@@ -69,7 +99,12 @@ export async function saveMatch(userId: string, a: Answers, useSaved = true) {
       data: {
         userId: userId,
         lifestyleProfileId: profile.id,
-        results: JSON.stringify({ ...result, useSaved }),
+        results: JSON.stringify({
+          ...result,
+          allRankings,
+          useSaved,
+          rotation: batch.rotation,
+        }),
         provider: result.provider,
         model: result.provider === "llm" ? (selected?.model ?? null) : null,
       },

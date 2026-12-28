@@ -1,4 +1,5 @@
 import { label } from "@/features/adoption/labels";
+import { PhotoFigure } from "@/features/photos/PhotoGallery";
 import Link from "next/link";
 import { currentUser } from "@/server/session";
 import { db } from "@/server/db";
@@ -64,6 +65,7 @@ export default async function Rehome() {
               where: { status: { not: "DRAFT" } },
               select: {
                 id: true,
+                userId: true,
                 status: true,
                 followups: {
                   select: {
@@ -75,6 +77,11 @@ export default async function Rehome() {
                     acknowledgedAt: true,
                   },
                   orderBy: { sequence: "asc" },
+                },
+                photos: {
+                  where: { visibility: "REHOMER", deletedAt: null },
+                  orderBy: [{ takenAt: "desc" }, { createdAt: "desc" }],
+                  select: { id: true, caption: true, takenAt: true },
                 },
               },
             },
@@ -106,8 +113,11 @@ export default async function Rehome() {
         const handedOff =
           r.status === "PUBLISHED" && r.pet?.status === "ADOPTED";
         const handedOffApp = handedOff
-          ? r.pet?.applications.find((a) => a.status === "APPROVED")
+          ? r.pet?.applications.find(
+              (a) => a.status === "APPROVED" && a.userId !== u.id,
+            )
           : undefined;
+        const sharedPhotos = handedOffApp?.photos ?? [];
         return (
           <article key={r.id}>
             <h3>
@@ -131,16 +141,52 @@ export default async function Rehome() {
                 <Link href={"/rehome/applications/" + a.id}>
                   {handedOff && a.status === "APPROVED"
                     ? t("查看交接後回報狀態", "View follow-up status")
-                    : `${t("查看領養申請", "Review application")} ${i + 1}`}{" "}
+                    : r.pet?.status === "PENDING" && a.status === "APPROVED"
+                      ? t("安排交接與訊息", "Coordinate handoff and messages")
+                      : `${t("查看領養申請", "Review application")} ${i + 1}`}{" "}
                   · {label(a.status, en ? "en" : "zh-TW")}
                 </Link>
               </p>
             ))}
             {handedOff && (
-              <FollowupStatusList
-                items={handedOffApp?.followups ?? []}
-                en={en}
-              />
+              <>
+                <FollowupStatusList
+                  items={handedOffApp?.followups ?? []}
+                  en={en}
+                />
+                <div className="rehome-shared-photos">
+                  <h4>
+                    {t(
+                      "領養人分享的近況相片",
+                      "Update photos shared by the adopter",
+                    )}
+                  </h4>
+                  {sharedPhotos.length ? (
+                    <div className="album-grid">
+                      {sharedPhotos.map((p) => (
+                        <PhotoFigure
+                          key={p.id}
+                          id={p.id}
+                          caption={p.caption}
+                          alt={
+                            data.name +
+                            t(" 的近況相片", " update photo")
+                          }
+                        >
+                          <p>{p.takenAt.toISOString().slice(0, 10)}</p>
+                        </PhotoFigure>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="rehome-field-hint">
+                      {t(
+                        "領養人尚未分享近況相片。只有對方明確選擇「分享給送養人」的照片才會出現在這裡。",
+                        "No update photos have been shared with you yet. Only photos explicitly shared with the rehoming member appear here.",
+                      )}
+                    </p>
+                  )}
+                </div>
+              </>
             )}
             {(r.status === "PENDING" ||
               (r.status === "PUBLISHED" &&

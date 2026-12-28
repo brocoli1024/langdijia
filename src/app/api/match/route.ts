@@ -28,7 +28,10 @@ export async function POST(request: Request) {
       input.data as Answers,
       new URL(request.url).searchParams.get("preferences") !== "ignore",
     );
-    return Response.json({ id }, { status: 201 });
+    return Response.json(
+      { id },
+      { status: 201, headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
     console.error(
       "Unable to save lifestyle match",

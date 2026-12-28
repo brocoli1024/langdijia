@@ -16,23 +16,25 @@ type NavKey =
   | "sponsorships"
   | "applications"
   | "followups"
+  | "rehome"
   | "profile"
   | "preferences"
   | "privacy";
 
-type NavItem = readonly [path: NavKey, zh: string, en: string];
+type NavItem = readonly [key: NavKey, href: string, zh: string, en: string];
 
 const COMPANION_LINKS: readonly NavItem[] = [
-  ["favorites", "喜歡的毛孩", "Favorites"],
-  ["sponsorships", "我的物資認購", "My supply pledges"],
-  ["applications", "領養進度", "Applications"],
-  ["followups", "領養後近況", "Post-adoption check-ins"],
+  ["favorites", "/me/favorites", "喜歡的毛孩", "Favorites"],
+  ["sponsorships", "/me/sponsorships", "我的物資認購", "My supply pledges"],
+  ["applications", "/me/applications", "領養進度", "Applications"],
+  ["followups", "/me/followups", "領養後近況", "Post-adoption check-ins"],
+  ["rehome", "/rehome", "我的送養", "My rehoming listings"],
 ];
 
 const SETTING_LINKS: readonly NavItem[] = [
-  ["profile", "基本資料與帳號復原", "Profile and recovery"],
-  ["preferences", "偏好分析", "Preferences"],
-  ["privacy", "資料與隱私", "Privacy"],
+  ["profile", "/me/profile", "基本資料與帳號復原", "Profile and recovery"],
+  ["preferences", "/me/preferences", "偏好分析", "Preferences"],
+  ["privacy", "/me/privacy", "資料與隱私", "Privacy"],
 ];
 
 function NavIcon({ kind }: { kind: NavKey }) {
@@ -74,6 +76,14 @@ function NavIcon({ kind }: { kind: NavKey }) {
         <svg {...props}>
           <rect x="4" y="5" width="16" height="15" rx="2" />
           <path d="M8 3v4M16 3v4M4 10h16M9 14.5h6M9 17.5h3.5" />
+        </svg>
+      );
+    case "rehome":
+      return (
+        <svg {...props}>
+          <path d="M3.5 11.5L12 4.5l8.5 7" />
+          <path d="M6 10v9h12v-9" />
+          <path d="M12 16.5s-2.6-1.6-2.6-3.3a1.5 1.5 0 0 1 2.6-1 1.5 1.5 0 0 1 2.6 1c0 1.7-2.6 3.3-2.6 3.3z" />
         </svg>
       );
     case "profile":
@@ -578,14 +588,14 @@ export default async function Me() {
                   {t("帳戶設定", "Account settings")}
                 </h2>
                 <div className={styles.navList}>
-                  {settingLinks.map(([path, zh, enLabel]) => (
+                  {settingLinks.map(([key, href, zh, enLabel]) => (
                     <Link
-                      key={path}
-                      href={"/me/" + path}
+                      key={key}
+                      href={href}
                       className={styles.navRow}
                     >
                       <span className={styles.navIcon}>
-                        <NavIcon kind={path} />
+                        <NavIcon kind={key} />
                       </span>
                       <span className={styles.navLabel}>{t(zh, enLabel)}</span>
                       <span className={styles.navArrow}>
@@ -602,14 +612,14 @@ export default async function Me() {
                     {t("領養與陪伴", "Adoption & care")}
                   </h2>
                   <div className={styles.navList}>
-                    {COMPANION_LINKS.map(([path, zh, enLabel]) => (
+                    {COMPANION_LINKS.map(([key, href, zh, enLabel]) => (
                       <Link
-                        key={path}
-                        href={"/me/" + path}
+                        key={key}
+                        href={href}
                         className={styles.navRow}
                       >
                         <span className={styles.navIcon}>
-                          <NavIcon kind={path} />
+                          <NavIcon kind={key} />
                         </span>
                         <span className={styles.navLabel}>
                           {t(zh, enLabel)}
@@ -627,14 +637,14 @@ export default async function Me() {
                     {t("帳戶設定", "Account settings")}
                   </h2>
                   <div className={styles.navList}>
-                    {SETTING_LINKS.map(([path, zh, enLabel]) => (
+                    {SETTING_LINKS.map(([key, href, zh, enLabel]) => (
                       <Link
-                        key={path}
-                        href={"/me/" + path}
+                        key={key}
+                        href={href}
                         className={styles.navRow}
                       >
                         <span className={styles.navIcon}>
-                          <NavIcon kind={path} />
+                          <NavIcon kind={key} />
                         </span>
                         <span className={styles.navLabel}>
                           {t(zh, enLabel)}
@@ -672,7 +682,13 @@ export default async function Me() {
                 const embeddedPath =
                   checkinPath(n.message) ??
                   n.message.match(
-                    /(?:^|\s)(\/me\/adopted\/[\w-]+(?:\/photos\?month=(?:1|2|3|6|9|12))?)(?=\s|$)/,
+                    /(?:^|\s)(\/me\/adopted\/[\w-]+(?:\/photos\?month=(?:1|2|3|6|9|12))?)$/,
+                  )?.[1] ??
+                  n.message.match(
+                    /(?:^|\s)(\/rehome\/applications\/(?:[\w.-]|%[\da-fA-F]{2})+(?:#handoff-(?:[\w.-]|%[\da-fA-F]{2})+)?)$/,
+                  )?.[1] ??
+                  n.message.match(
+                    /(?:^|\s)(\/me\/applications#handoff-(?:[\w.-]|%[\da-fA-F]{2})+)$/,
                   )?.[1];
                 const isApplicationNotice =
                   /^(?:領養申請|領養進度)|Adoption application|Application update/.test(
@@ -684,6 +700,9 @@ export default async function Me() {
                 const href =
                   embeddedPath ??
                   (isApplicationNotice ? applicationHref : undefined);
+                const bodyText = embeddedPath
+                  ? n.message.slice(0, -embeddedPath.length).trim()
+                  : n.message;
                 return (
                   <li key={n.id} className={styles.timelineItem}>
                     <small className={styles.noticeDate}>
@@ -695,12 +714,7 @@ export default async function Me() {
                       {noticeTitle(n.title, en)}
                     </strong>
                     <p className={styles.noticeBody}>
-                      {noticeBody(
-                        embeddedPath
-                          ? n.message.replace(embeddedPath, "").trim()
-                          : n.message,
-                        en,
-                      )}
+                      {noticeBody(bodyText, en)}
                     </p>
                     {href && (
                       <Link href={href} className={styles.noticeAction}>
@@ -709,11 +723,15 @@ export default async function Me() {
                             ? t("查看本期回報", "Open this check-in")
                             : href.includes("/photos?")
                               ? t("前往成長相簿", "Open photo album")
-                              : href === "/shelter/applications"
-                                ? t("前往領養申請審核", "Review applications")
-                                : href === "/me/applications"
-                                  ? t("查看領養進度", "View applications")
-                                  : t("查看領養旅程", "View journey")}
+                              : href.includes("#handoff-")
+                                ? t("查看交接聯繫", "Open handoff")
+                                : href.startsWith("/rehome/applications/")
+                                  ? t("審核送養案件", "Review rehoming case")
+                                  : href === "/shelter/applications"
+                                    ? t("前往領養申請審核", "Review applications")
+                                    : href === "/me/applications"
+                                      ? t("查看領養進度", "View applications")
+                                      : t("查看領養旅程", "View journey")}
                         </span>
                         <ChevronIcon />
                       </Link>

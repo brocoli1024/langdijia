@@ -1,4 +1,4 @@
-import { group, select, scale, type Group, type Pair } from "./fields";
+import { group, select, type Group, type Pair } from "./fields";
 const opt = (...items: string[]): Pair[] =>
   items.map((x) => {
     const [z, e] = x.split("|");
@@ -92,9 +92,42 @@ export const lifestyleGroups: Group[] = [
       "Grooming frequency",
       opt("每週|Weekly", "隔天|Every other day", "每天|Daily"),
     ),
-    select("patience", "訓練耐心", "Training patience", scale),
-    select("noise", "噪音容忍度", "Noise tolerance", scale),
-    select("shed", "掉毛容忍度", "Shedding tolerance", scale),
+    select(
+      "patience",
+      "訓練耐心（每日可訓練時間）",
+      "Training patience (daily training time)",
+      opt(
+        "每日少於 5 分鐘|Under 5 min/day",
+        "每日 5–14 分鐘|5–14 min/day",
+        "每日 15–29 分鐘|15–29 min/day",
+        "每日 30–59 分鐘|30–59 min/day",
+        "每日 60 分鐘以上|60+ min/day",
+      ),
+    ),
+    select(
+      "noise",
+      "噪音容忍度（可接受每日叫聲累計）",
+      "Noise tolerance (daily vocalizing total)",
+      opt(
+        "每日累計少於 5 分鐘|Under 5 min/day total",
+        "每日累計 5–14 分鐘|5–14 min/day total",
+        "每日累計 15–29 分鐘|15–29 min/day total",
+        "每日累計 30–59 分鐘|30–59 min/day total",
+        "每日累計 60 分鐘以上|60+ min/day total",
+      ),
+    ),
+    select(
+      "shed",
+      "掉毛容忍度（每週可清理次數）",
+      "Shedding tolerance (cleanups per week)",
+      opt(
+        "每週 0 次|0 times/week",
+        "每週 1–2 次|1–2 times/week",
+        "每週 3–4 次|3–4 times/week",
+        "每週 5–6 次|5–6 times/week",
+        "每週 7 次以上（每天）|7+ times/week (daily)",
+      ),
+    ),
     select(
       "money",
       "每月照護預算",

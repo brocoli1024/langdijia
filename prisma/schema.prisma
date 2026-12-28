@@ -245,6 +245,8 @@ model AdoptionApplication {
   reviewerId       String?
   reviewerNote     String?
   decisionReason   String?
+  handoffPlan      String?
+  handoffRevision  Int                     @default(0)
   submittedAt      DateTime?
   decidedAt        DateTime?
   createdAt        DateTime                @default(now())

@@ -128,13 +128,16 @@ export async function saveApplication(
       where: { role: "SHELTER_STAFF", shelterId: pet.shelterId },
       select: { id: true },
     });
+    const rehomePath = `/rehome/applications/${encodeURIComponent(id)}`;
     return Promise.all(
       [user, ...staff, ...(listing ? [{ id: listing.ownerId }] : [])].map((u) =>
         notify(
           tx,
           u.id,
           "領養申請 · Adoption application",
-          pet.name + " · SUBMITTED",
+          listing && u.id === listing.ownerId && u.id !== user.id
+            ? `${pet.name} · SUBMITTED ${rehomePath}`
+            : pet.name + " · SUBMITTED",
         ),
       ),
     );
@@ -142,10 +145,13 @@ export async function saveApplication(
   if (!alerts) return false;
   await Promise.all(alerts.map((n) => mail.deliver(n.id)));
   if (submit) {
+    revalidatePath("/me");
     revalidatePath("/me/applications");
     revalidatePath("/shelter");
     revalidatePath("/shelter/applications");
     revalidatePath("/admin");
+    revalidatePath("/rehome");
+    if (expected) revalidatePath("/rehome/applications/" + expected);
   }
   return true;
 }
@@ -240,13 +246,19 @@ export async function transitionApplication(data: FormData) {
       });
       staffList.forEach((s) => ids.add(s.id));
     }
+    const rehomePath = `/rehome/applications/${encodeURIComponent(id)}`;
     const notifications = await Promise.all(
       [...ids].map((userId) =>
         notify(
           tx,
           userId,
           "領養進度 · Application update",
-          a.pet.name + " · " + to,
+          actor === "owner" &&
+            listing &&
+            userId === listing.ownerId &&
+            userId !== a.userId
+            ? `${a.pet.name} · ${to} ${rehomePath}`
+            : a.pet.name + " · " + to,
         ),
       ),
     );
@@ -272,6 +284,7 @@ export async function transitionApplication(data: FormData) {
     return notifications;
   });
   await Promise.all(result.map((n) => mail.deliver(n.id)));
+  revalidatePath("/me");
   revalidatePath("/me/applications");
   revalidatePath("/shelter");
   revalidatePath("/shelter/applications");
@@ -290,16 +303,8 @@ export async function confirmHandoff(fd: FormData) {
     });
     if (!a || a.status !== "APPROVED") return;
     const listing = await tx.rehome.findUnique({ where: { petId: a.petId } });
-    if (
-      !canReview(u, a.pet.shelterId) &&
-      !(
-        u.role === "ADOPTER" &&
-        listing?.status === "PUBLISHED" &&
-        listing.ownerId === u.id &&
-        a.userId !== u.id
-      )
-    )
-      return;
+    if (listing) return;
+    if (!canReview(u, a.pet.shelterId)) return;
     const changed = await tx.pet.updateMany({
       where: { id: a.petId, status: "PENDING" },
       data: { status: "ADOPTED" },
