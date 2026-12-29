@@ -221,3 +221,9 @@ org-027 本機驗收通過。型別檢查、lint（略過 cinema-hf 與產生的
 ## 2026-12-29 eight-029 第 5 輪
 只修測試資料衝突與 E2E 定位／登入導覽穩定性（禁止修改產品程式）：將 `scripts/e2e-isolation.ts` 第 2 隔離帳號改指派 `shelter-3`（暖日中途站）與對應名稱，同步 `tests/e2e/shelter-isolation.spec.ts` 雙向隔離斷言為 `shelter-1` / `shelter-3` 與 `pet-001` / `pet-003`，並強化 `tests/e2e/adoption-routing.spec.ts` 登入導覽重試與後段 `#staff` 定位，保留原 `shelter-2` 未指派告警與所有斷言。
 已完成本輪本機修改與靜態驗證：`pnpm typecheck` 通過、變更 3 檔 ESLint 零錯誤、`git diff --check` 通過。未執行 E2E、unit/live 測試或 git 寫入；E2E 交由 Codex 補驗。
+
+## 2026-12-29 counts-031 第 1 輪
+修正 `/shelter` 工作台刊登與已隱藏統計及篩選連結（AC1）、補齊問卷與審核端雙向交叉判斷與提示且不重複扣分（AC2）、新增單元測試與 Playwright 實測覆蓋（AC3）。已完成本機實作與離線驗證：`pnpm typecheck`、`pnpm run lint --ignore-pattern "cinema-hf/**"`、`pnpm test`（37/37 檔，293/293 測試）、`git diff --check` 均通過。未執行 live 與 Playwright E2E，交由 Codex 補驗；未執行 git 寫入、發布或部署。
+
+## 2026-12-29 counts-031 第 2 輪
+修正 AC2 `classifyTravelCarePlan` 與旅行照護品質檢查一致性：以小型可讀規則區分自行照顧／攜帶同行／否定獨處、家人同行無照顧與明確代養安排，補齊中英文單測與 warnings E2E。已完成本機實作與離線驗證：`pnpm typecheck`、`pnpm run lint --ignore-pattern "cinema-hf/**"`、`pnpm test`（37/37 檔，293/293 測試）、`git diff --check` 均通過。未執行 live 與 Playwright E2E，交由 Codex 補驗；未執行 git 寫入、發布或部署。

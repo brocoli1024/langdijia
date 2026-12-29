@@ -14,6 +14,11 @@ import { ShelterBowls } from "@/components/ShelterBowls";
 import { staff } from "@/server/staff";
 import { db } from "@/server/db";
 import {
+  buildShelterHref,
+  parseShelterPetFilter,
+  shelterPetWhere,
+} from "@/lib/shelter-pets";
+import {
   firstSearchParam,
   matchesPetName,
   normalizePetQuery,
@@ -33,6 +38,7 @@ export default async function Shelter({
     page?: SearchParamValue;
     created?: SearchParamValue;
     pet?: SearchParamValue;
+    pets?: SearchParamValue;
   }>;
 }) {
   const localize = await recordLabel();
@@ -43,18 +49,21 @@ export default async function Shelter({
   const u = await staff(),
     page = Math.max(0, Math.min(100, Number(firstSearchParam(q.page)) || 0)),
     createdId = firstSearchParam(q.created),
-    petQuery = normalizePetQuery(q.pet);
+    petQuery = normalizePetQuery(q.pet),
+    petsFilter = parseShelterPetFilter(firstSearchParam(q.pets));
   const now = new Date();
 
   const [
     shelter,
     accessibleShelters,
     pets,
+    totalPetCount,
+    listedPetCount,
+    hiddenPetCount,
     toReviewCount,
     needInfoCount,
     handoffPendingCount,
     followupPendingCount,
-    availablePetCount,
     completedCount,
     fetchedApps,
     created,
@@ -69,7 +78,7 @@ export default async function Shelter({
       orderBy: { id: "asc" },
     }),
     db.pet.findMany({
-      where: { shelterId: u.shelterId },
+      where: shelterPetWhere(u.shelterId, petsFilter),
       skip: page * 10,
       take: 10,
       orderBy: { id: "asc" },
@@ -78,9 +87,19 @@ export default async function Shelter({
         name: true,
         providerType: true,
         status: true,
+        moderationStatus: true,
         childFit: true,
         petFit: true,
       },
+    }),
+    db.pet.count({
+      where: shelterPetWhere(u.shelterId, "all"),
+    }),
+    db.pet.count({
+      where: shelterPetWhere(u.shelterId, "listed"),
+    }),
+    db.pet.count({
+      where: shelterPetWhere(u.shelterId, "hidden"),
     }),
     db.adoptionApplication.count({
       where: {
@@ -106,9 +125,6 @@ export default async function Shelter({
         acknowledgedAt: null,
         OR: [{ submittedAt: { not: null } }, { dueAt: { lte: now } }],
       },
-    }),
-    db.pet.count({
-      where: { shelterId: u.shelterId, status: "AVAILABLE" },
     }),
     db.adoptionApplication.count({
       where: {
@@ -221,13 +237,27 @@ export default async function Shelter({
       return b.updatedAt.getTime() - a.updatedAt.getTime();
     });
 
-  const pageHref = (target: number) => {
-    const params = new URLSearchParams();
-    if (target > 0) params.set("page", String(target));
-    if (petQuery) params.set("pet", petQuery);
-    const qs = params.toString();
-    return qs ? "/shelter?" + qs : "/shelter";
-  };
+  const currentPetListCount =
+    petsFilter === "listed"
+      ? listedPetCount
+      : petsFilter === "hidden"
+        ? hiddenPetCount
+        : totalPetCount;
+
+  const pageHref = (target: number) =>
+    buildShelterHref({
+      page: target,
+      petQuery,
+      petsFilter,
+      hash: "shelter-pets",
+    });
+
+  const filterHref = (target: "all" | "listed" | "hidden") =>
+    buildShelterHref({
+      petQuery,
+      petsFilter: target,
+      hash: "shelter-pets",
+    });
 
   const metrics = [
     {
@@ -259,17 +289,24 @@ export default async function Shelter({
       tone: followupPendingCount > 0 ? styles.metricSun : "",
     },
     {
-      href: "#shelter-pets",
-      label: t("刊登", "Listed pets"),
-      count: availablePetCount,
-      hint: t("前往毛孩清單", "Jump to pets"),
+      href: filterHref("listed"),
+      label: t("刊登中", "Listed"),
+      count: listedPetCount,
+      hint: t("篩選刊登中毛孩", "Filter listed pets"),
       tone: "",
     },
     {
+      href: filterHref("hidden"),
+      label: t("已隱藏", "Hidden"),
+      count: hiddenPetCount,
+      hint: t("篩選已隱藏毛孩", "Filter hidden pets"),
+      tone: hiddenPetCount > 0 ? styles.metricSun : "",
+    },
+    {
       href: "/shelter/applications?status=COMPLETED",
-      label: t("已完成", "Completed"),
+      label: t("已領養", "Adopted"),
       count: completedCount,
-      hint: t("查看完成紀錄", "View completed"),
+      hint: t("查看完成交接紀錄", "View completed handoffs"),
       tone: styles.metricMint,
     },
   ];
@@ -375,6 +412,9 @@ export default async function Shelter({
 
         <form method="get" className={styles.searchBar}>
           {page > 0 && <input type="hidden" name="page" value={String(page)} />}
+          {petsFilter !== "all" && (
+            <input type="hidden" name="pets" value={petsFilter} />
+          )}
           <label htmlFor="shelter-pet-search">
             {t("依毛孩名字搜尋待辦案件", "Search cases by pet name")}
             <input
@@ -389,7 +429,7 @@ export default async function Shelter({
           <div className={styles.searchActions}>
             <button type="submit">{t("搜尋", "Search")}</button>
             {petQuery && (
-              <Link href={page > 0 ? "/shelter?page=" + page : "/shelter"}>
+              <Link href={buildShelterHref({ page, petsFilter })}>
                 {t("清除搜尋", "Clear")}
               </Link>
             )}
@@ -465,65 +505,120 @@ export default async function Shelter({
           <h2 id="shelter-pets-heading">{m.pets}</h2>
           <Link href="/shelter/pets/new">＋ {m.create}</Link>
         </div>
-        <div className={styles.petGrid}>
-          {pets.map((p) => (
-            <form
-              key={p.id}
-              action={updatePet}
-              className={`pm-task ${styles.petCard}`}
-            >
-              <input type="hidden" name="id" value={p.id} />
-              <label>
-                {m.name}
-                <input name="name" defaultValue={p.name} required />
-              </label>
-              <ProviderSelect english={en} value={p.providerType} />
-              <label>
-                {m.status}
-                <select name="status" defaultValue={p.status}>
-                  {[
-                    "AVAILABLE",
-                    "PENDING",
-                    "HOLD",
-                    "ADOPTED",
-                    "TRANSFERRED",
-                    "DECEASED",
-                  ].map((s) => (
-                    <option key={s} value={s}>
-                      {m[s as keyof typeof m]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  name="childFit"
-                  defaultChecked={p.childFit === true}
-                />
-                {t(
-                  "已評估適合與幼兒相處",
-                  "Assessed as suitable with young children",
-                )}
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  name="petFit"
-                  defaultChecked={p.petFit === true}
-                />
-                {t(
-                  "已評估適合與其他寵物相處",
-                  "Assessed as suitable with other pets",
-                )}
-              </label>
-              <button type="submit">{m.save}</button>
-            </form>
-          ))}
-        </div>
-        <nav className={styles.pagination}>
+        <nav
+          className={styles.filterNav}
+          aria-label={t("篩選毛孩清單", "Filter pet list")}
+        >
+          <Link
+            href={filterHref("all")}
+            className={`${styles.filterLink} ${petsFilter === "all" ? styles.filterActive : ""}`}
+            aria-current={petsFilter === "all" ? "page" : undefined}
+          >
+            {t("全部", "All")} ({totalPetCount})
+          </Link>
+          <Link
+            href={filterHref("listed")}
+            className={`${styles.filterLink} ${petsFilter === "listed" ? styles.filterActive : ""}`}
+            aria-current={petsFilter === "listed" ? "page" : undefined}
+          >
+            {t("刊登中", "Listed")} ({listedPetCount})
+          </Link>
+          <Link
+            href={filterHref("hidden")}
+            className={`${styles.filterLink} ${petsFilter === "hidden" ? styles.filterActive : ""}`}
+            aria-current={petsFilter === "hidden" ? "page" : undefined}
+          >
+            {t("已隱藏", "Hidden")} ({hiddenPetCount})
+          </Link>
+        </nav>
+        {pets.length ? (
+          <div className={styles.petGrid}>
+            {pets.map((p) => {
+              const hidden = p.moderationStatus !== "VISIBLE";
+              return (
+                <form
+                  key={p.id}
+                  action={updatePet}
+                  className={`pm-task ${styles.petCard} ${hidden ? styles.petCardHidden : ""}`}
+                >
+                  <input type="hidden" name="id" value={p.id} />
+                  {hidden && (
+                    <p className={styles.hiddenNotice}>
+                      <span className={`${styles.statusBadge} ${styles.statusHidden}`}>
+                        {t("已隱藏", "Hidden")}
+                      </span>
+                      <span>
+                        {t(
+                          "目前未公開於探索與毛孩頁，不會計入刊登中。",
+                          "Not shown in public discovery or pet pages; excluded from listed count.",
+                        )}
+                      </span>
+                    </p>
+                  )}
+                  <label>
+                    {m.name}
+                    <input name="name" defaultValue={p.name} required />
+                  </label>
+                  <ProviderSelect english={en} value={p.providerType} />
+                  <label>
+                    {m.status}
+                    <select name="status" defaultValue={p.status}>
+                      {[
+                        "AVAILABLE",
+                        "PENDING",
+                        "HOLD",
+                        "ADOPTED",
+                        "TRANSFERRED",
+                        "DECEASED",
+                      ].map((s) => (
+                        <option key={s} value={s}>
+                          {m[s as keyof typeof m]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      name="childFit"
+                      defaultChecked={p.childFit === true}
+                    />
+                    {t(
+                      "已評估適合與幼兒相處",
+                      "Assessed as suitable with young children",
+                    )}
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      name="petFit"
+                      defaultChecked={p.petFit === true}
+                    />
+                    {t(
+                      "已評估適合與其他寵物相處",
+                      "Assessed as suitable with other pets",
+                    )}
+                  </label>
+                  <button type="submit">{m.save}</button>
+                </form>
+              );
+            })}
+          </div>
+        ) : (
+          <p className={styles.emptyBox}>
+            {petsFilter === "listed"
+              ? t("尚無刊登中的毛孩。", "No currently listed pets.")
+              : petsFilter === "hidden"
+                ? t("尚無已隱藏的毛孩。", "No hidden pets.")
+                : t("尚無毛孩資料。", "No pets yet.")}
+          </p>
+        )}
+        <nav
+          className={styles.pagination}
+          aria-label={t("毛孩清單分頁", "Pet list pagination")}
+        >
           {page > 0 && <Link href={pageHref(page - 1)}>{m.previous}</Link>}
-          {pets.length === 10 && (
+          {(page + 1) * 10 < currentPetListCount && (
             <Link href={pageHref(page + 1)}>{m.next} →</Link>
           )}
         </nav>

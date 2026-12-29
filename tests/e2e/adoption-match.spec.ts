@@ -349,3 +349,143 @@ test("withdrawal keeps the old record and creates an independent draft", async (
   await expect(page.locator('a[href="' + path + '"]')).toHaveText("繼續填寫");
   await expect(page.getByText(/已撤回/).first()).toBeVisible();
 });
+
+test("applicant sees forward and reverse contradiction warnings that clear after fixing", async ({
+  page,
+}) => {
+  await signIn(page, "adopter");
+  for (const id of ["pet-195", "pet-190", "pet-185", "pet-180", "pet-175"]) {
+    await page.goto("/adopt/" + id + "/apply");
+    if (await page.locator("[name=adult]").count()) break;
+  }
+
+  // Step 0: Eligibility
+  await page.locator("[name=adult]").selectOption("1");
+  await page.locator("[name=housing]").selectOption("1");
+  await page.locator("[name=updates]").selectOption("1");
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+
+  // Step 1: Interview
+  for (const key of [
+    "motivation",
+    "behavior",
+    "routine",
+    "changes",
+    "ill",
+    "adjust",
+    "cost",
+    "backup",
+  ]) {
+    await page.locator(`[name="${key}"]`).fill("已規劃穩定照護與家人後援。");
+  }
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+
+  // Step 2: Basic info
+  await page.locator("[name=name]").fill("Test Applicant");
+  await page.locator("[name=age]").selectOption("1");
+  await page.locator("[name=phone]").fill("0912345678");
+  await page.locator("[name=email]").fill("test-cross@example.org");
+  await page.locator("[name=city]").fill("台北市");
+  await page.locator("[name=district]").fill("大安區");
+  await page.locator("[name=consent]").check();
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+
+  // Step 3: Household — set family = 0 (not everyone agrees)
+  await page.locator("[name=people]").fill("2");
+  await page.locator("[name=child]").selectOption("0");
+  await page.locator("[name=elder]").selectOption("0");
+  await page.locator("[name=family]").selectOption("0");
+  await page.locator("[name=allergy]").selectOption("0");
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+
+  // Step 4: Home — upload one required home photo to proceed
+  await page.locator("[name=homeType]").selectOption("0");
+  await page.locator("[name=rental]").selectOption("0");
+  await page.locator("[name=permission]").selectOption("0");
+  await page.locator("[name=community]").selectOption("1");
+  await page.locator("[name=space]").selectOption("1");
+  await page.locator("[name=outdoor]").selectOption("0");
+  await page.locator("[name=safe]").selectOption("1");
+  await page.locator("[name=rest]").selectOption("1");
+  await page
+    .locator("input[type=file][multiple]")
+    .setInputFiles("public/videos/stories/home.webp");
+  await expect(page.getByText("已上傳 1/6")).toBeVisible({ timeout: 30000 });
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+
+  // Step 5: Experience
+  await page.locator("[name=years]").fill("2");
+  await page.locator('[name="petsCount"]').selectOption("0");
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+
+  // Step 6: Time and preparation — verify forward & reverse hints live
+  await expect(page.getByText("步驟 7 / 9")).toBeVisible();
+  const warningNote = page.locator("aside.flow-warning");
+
+  // Reverse vet20k: reserve=2 + scenarioVet20k=0
+  await page.locator("[name=reserve]").selectOption("2");
+  await page.locator("[name=scenarioVet20k]").selectOption("0");
+  await expect(warningNote).toContainText("可用額度");
+  await expect(warningNote).toContainText("保險");
+  await expect(warningNote).toContainText("自費差額");
+
+  // Partial/installment does not trigger
+  await page.locator("[name=scenarioVet20k]").selectOption("1");
+  await expect(warningNote).toHaveCount(0);
+
+  // Forward vet20k: reserve=0 + scenarioVet20k=2
+  await page.locator("[name=reserve]").selectOption("0");
+  await page.locator("[name=scenarioVet20k]").selectOption("2");
+  await expect(warningNote).toContainText("仍為規劃中或負擔不足");
+  await page.locator("[name=reserve]").selectOption("2");
+  await expect(warningNote).toHaveCount(0);
+
+  // Reverse family: family=0 (set on step 3) + scenarioFamilyOppose=2
+  await page.locator("[name=scenarioFamilyOppose]").selectOption("2");
+  await expect(warningNote).toContainText("同住成員皆同意");
+  await expect(warningNote).toContainText("已取得全體共識");
+  await page.locator("[name=scenarioFamilyOppose]").selectOption("1");
+  await expect(warningNote).toHaveCount(0);
+
+  // Reverse long-away: scenarioLongAway=2 + unattended travel
+  await page.locator("[name=scenarioLongAway]").selectOption("2");
+  await page.locator("[name=travel]").fill("只留飼料和水");
+  await expect(warningNote).toContainText("無人照顧或只留飼料與水");
+
+  // Co-traveling family with no caregiver still triggers reverse conflict
+  await page.locator("[name=travel]").fill("我和家人一起出國，沒人照顧");
+  await expect(warningNote).toContainText("無人照顧或只留飼料與水");
+
+  // Explicit caregiver arrangement overrides co-travel/unattended note
+  await page.locator("[name=travel]").fill("我和家人一起出國，沒人照顧，改請到府保姆");
+  await expect(warningNote).toHaveCount(0);
+
+  // Self-care / bring-along / negated unattended do NOT trigger reverse conflict
+  await page.locator("[name=travel]").fill("我自己在家照顧，不需要旅館");
+  await expect(warningNote).toHaveCount(0);
+  await page.locator("[name=travel]").fill("會帶牠一起旅行，我自己顧");
+  await expect(warningNote).toHaveCount(0);
+  await page.locator("[name=travel]").fill("不讓牠自己在家");
+  await expect(warningNote).toHaveCount(0);
+
+  // Negation with legitimate caregiver clears reverse conflict
+  await page.locator("[name=travel]").fill("沒有保姆，但有家人代養");
+  await expect(warningNote).toHaveCount(0);
+
+  // Forward long-away does NOT falsely trigger on negated travel or co-travel without caregiver
+  await page.locator("[name=scenarioLongAway]").selectOption("0");
+  await page.locator("[name=travel]").fill("沒有保姆");
+  await expect(warningNote).toHaveCount(0);
+  await page.locator("[name=travel]").fill("我和家人一起出國，沒人照顧");
+  await expect(warningNote).toHaveCount(0);
+  await page.locator("[name=travel]").fill("家人一起旅行，只有飼料和水");
+  await expect(warningNote).toHaveCount(0);
+
+  // Forward long-away DOES trigger when positive caregiver exists (zh-TW & en)
+  await page.locator("[name=travel]").fill("no pet sitter, but my family will care for the pet");
+  await expect(warningNote).toContainText("旅行照顧安排");
+
+  // Fixing clears all warnings
+  await page.locator("[name=scenarioLongAway]").selectOption("2");
+  await expect(warningNote).toHaveCount(0);
+});

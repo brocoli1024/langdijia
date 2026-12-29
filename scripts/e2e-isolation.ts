@@ -244,6 +244,88 @@ async function setup() {
       decidedAt: now,
     },
   });
+
+  // Synthetic shelter count & visibility fixtures (IDs prefixed z-e2e- so page 0 pet-001/pet-003 stay intact).
+  const countFixtures = [
+    {
+      id: "z-e2e-s1-hidden-avail",
+      shelterId: primaryStaff.shelterId!,
+      name: "隱藏測試貓（S1）",
+      status: "AVAILABLE",
+      moderationStatus: "TAKEDOWN",
+    },
+    {
+      id: "z-e2e-s1-hold-visible",
+      shelterId: primaryStaff.shelterId!,
+      name: "暫停測試貓（S1）",
+      status: "HOLD",
+      moderationStatus: "VISIBLE",
+    },
+    {
+      id: "z-e2e-s1-pending-takedown",
+      shelterId: primaryStaff.shelterId!,
+      name: "待交接隱藏貓（S1）",
+      status: "PENDING",
+      moderationStatus: "TAKEDOWN",
+    },
+    {
+      id: "z-e2e-s1-adopted-takedown",
+      shelterId: primaryStaff.shelterId!,
+      name: "已領養隱藏貓（S1）",
+      status: "ADOPTED",
+      moderationStatus: "TAKEDOWN",
+    },
+    {
+      id: "z-e2e-s3-hidden-avail",
+      shelterId: isolationShelter.id,
+      name: "隱藏測試貓（S3）",
+      status: "AVAILABLE",
+      moderationStatus: "TAKEDOWN",
+    },
+  ] as const;
+
+  for (const fx of countFixtures) {
+    await db.pet.upsert({
+      where: { id: fx.id },
+      update: {
+        shelterId: fx.shelterId,
+        name: fx.name,
+        status: fx.status,
+        moderationStatus: fx.moderationStatus,
+        isDemo: true,
+      },
+      create: {
+        id: fx.id,
+        shelterId: fx.shelterId,
+        providerType: "SHELTER",
+        name: fx.name,
+        species: "CAT",
+        breed: "米克斯",
+        breedGroup: "家貓",
+        sex: "F",
+        ageMonths: 24,
+        size: "S",
+        coatColors: JSON.stringify(["橘色"]),
+        coatPattern: "虎斑",
+        coatLength: "短毛",
+        energy: 2,
+        friendliness: 4,
+        trainability: 3,
+        grooming: 2,
+        independence: 4,
+        noise: 1,
+        neutered: true,
+        vaccinated: true,
+        microchipped: true,
+        specialNeeds: false,
+        description: "Synthetic E2E shelter count/filter fixture.",
+        photoUrls: "[]",
+        status: fx.status,
+        moderationStatus: fx.moderationStatus,
+        isDemo: true,
+      },
+    });
+  }
 }
 
 setup()

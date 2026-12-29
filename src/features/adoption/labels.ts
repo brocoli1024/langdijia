@@ -63,6 +63,10 @@ const labels: Record<string, Pair> = {
     "2 萬元醫療情境與預備金欄位矛盾",
     "NT$20,000 vet scenario conflicts with reserve field",
   ],
+  scenario_vet20k_reverse_conflict: [
+    "緊急醫療預備金已備妥與 2 萬元情境無把握矛盾",
+    "Prepared emergency reserve conflicts with unsure NT$20,000 vet scenario",
+  ],
   scenario_move_conflict: [
     "搬家禁養情境與長期照顧承諾矛盾",
     "Move-ban scenario conflicts with care continuity",
@@ -71,9 +75,17 @@ const labels: Record<string, Pair> = {
     "家人反對情境與目前家庭共識矛盾",
     "Family opposition scenario conflicts with household agreement",
   ],
+  scenario_family_reverse_conflict: [
+    "同住成員未同意與家人反對情境全體共識矛盾",
+    "Household disagreement conflicts with full-agreement family scenario",
+  ],
   scenario_long_away_conflict: [
     "長時間離家情境與旅行照顧計畫矛盾",
     "Long-away scenario conflicts with travel care plan",
+  ],
+  scenario_long_away_reverse_conflict: [
+    "長時間離家已確認代養與旅行欄位無人照顧矛盾",
+    "Confirmed long-away caregiver conflicts with unattended travel plan",
   ],
   scenario_commitment_conflict: [
     "行為／高齡情境與終身照顧承諾矛盾",

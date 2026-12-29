@@ -1,4 +1,7 @@
-import { evaluateCrossContradictions } from "./scenarios";
+import {
+  classifyTravelCarePlan,
+  evaluateCrossContradictions,
+} from "./scenarios";
 
 export type CredibilityLevel = "high" | "medium" | "low";
 export type CredibilityStatus = CredibilityLevel | "unavailable";
@@ -57,9 +60,12 @@ export type QualityReasonCode =
   | "interview_negated"
   | "interview_stuffed"
   | "scenario_vet20k_conflict"
+  | "scenario_vet20k_reverse_conflict"
   | "scenario_move_conflict"
   | "scenario_family_conflict"
+  | "scenario_family_reverse_conflict"
   | "scenario_long_away_conflict"
+  | "scenario_long_away_reverse_conflict"
   | "scenario_commitment_conflict"
   | "scenario_pet_conflict_risk"
   | "scenario_long_away_unattended"
@@ -269,7 +275,7 @@ const VAGUE_EN_RE =
   /^(i\s+)?(will|would|am\s+going\s+to|gonna)?\s*(just\s+)?(take\s+)?(good\s+)?care(\s+of\s+(it|them|him|her|the\s+pet))?$/i;
 
 const NEGATION_ZH_RE =
-  /(?:沒有|還沒|尚未|不打算|不想|無法|沒辦法|不需要|不用|懶得|不會)(?:特別)?(?:規劃|計畫|計劃|安排|準備|找人|請人|寄宿|送托|找保姆|找保母|留備案|存錢|提撥)|(?<!不(?:會|打算|想|要)?(?:把(?:牠|他|她|毛孩|寵物|貓|狗)?(?:獨自)?)?)(?:放著|放家裡|留在家裡?|讓牠自己|讓毛孩自己|自己顧|自己在家就好)|(?:不用管|不管牠?)|(?<!(?:不|絕不|不會|絕不會|決不|決不會|不打算|不想|不要|永不|從不)(?:隨意|輕易|隨便)?)(?:看狀況再送養|送回|退養)|(?:到時候再看|到時候再說)|(?:無備案|沒備案|沒有替代方案|沒有後援計畫)/u;
+  /(?:沒有|還沒|尚未|不打算|不想|無法|沒辦法|不需要|不用|懶得|不會)(?:特別)?(?:規劃|計畫|計劃|安排|準備|找人|請人|寄宿|送托|找保姆|找保母|留備案|存錢|提撥)|(?<!(?:絕不|決不|不)(?:會|打算|想|要)?(?:[把讓](?:牠|他|她|毛孩|寵物|貓|狗)?(?:獨自)?)?)(?:放著|放家裡|留在家裡?|讓牠自己|讓毛孩自己|(?<!(?:我|我們|本人)(?:會|也|都|就|來|能|可以|親自)?)自己顧|自己在家就好)|(?:不用管|不管牠?)|(?<!(?:不|絕不|不會|絕不會|決不|決不會|不打算|不想|不要|永不|從不)(?:隨意|輕易|隨便)?)(?:看狀況再送養|送回|退養)|(?:到時候再看|到時候再說)|(?:無備案|沒備案|沒有替代方案|沒有後援計畫)/u;
 
 const NEGATION_ZH_CARE_RE =
   /(?:不會|不打算|不想|不要|不願意?|不準備|沒有要|沒打算|沒想|無法|沒辦法|不需要|不用|懶得|拒絕|從不|絕不|不)(?:特別|每天|每日|天天|定時|定期|固定|主動|親自|特地|花錢|幫(?:牠|他|她|毛孩|寵物|貓|狗)?|替(?:牠|他|她|毛孩|寵物|貓|狗)?|給(?:牠|他|她|毛孩|寵物|貓|狗)?|帶(?:牠|他|她|毛孩|寵物|貓|狗)?去?)*(?:餵食|餵飯|給飯|餵水|換水|給水|餵藥|散步|遛狗|溜狗|清砂|清貓砂|鏟砂|鏟屎|照顧|照護|看顧|陪伴|看獸醫|看醫生|看診|就醫|就診|健檢|打疫苗|打預防針|結紮|絕育|驅蟲|醫療|治療)/u;
@@ -715,11 +721,16 @@ function isKeywordStuffing(
   return false;
 }
 
-function hasNegatedCare(trimmed: string): boolean {
-  if (NEGATION_ZH_RE.test(trimmed)) return true;
+function hasNegatedCare(trimmed: string, kind?: CareFieldKind): boolean {
   if (NEGATION_ZH_CARE_RE.test(trimmed)) return true;
-  if (NEGATION_EN_RE.test(trimmed)) return true;
   if (NEGATION_EN_CARE_RE.test(trimmed)) return true;
+  if (kind === "travel") {
+    const classified = classifyTravelCarePlan(trimmed);
+    if (classified.indicatesUnattended) return true;
+    if (classified.hasPositiveCaregiver) return false;
+  }
+  if (NEGATION_ZH_RE.test(trimmed)) return true;
+  if (NEGATION_EN_RE.test(trimmed)) return true;
   if (
     (NEGATION_ZH_NO_HELPER_RE.test(trimmed) ||
       NEGATION_EN_NO_HELPER_RE.test(trimmed)) &&
@@ -750,7 +761,7 @@ export function evaluateCareText(
     return { valid: false, reason: `${prefix}_gibberish` };
   }
 
-  if (hasNegatedCare(trimmed)) {
+  if (hasNegatedCare(trimmed, kind)) {
     return { valid: false, reason: `${prefix}_negated` };
   }
 
@@ -1235,9 +1246,12 @@ export function assessResponseQuality(
   const scenarioHints = evaluateCrossContradictions(answers);
   const scenarioRiskCodes = new Set<string>([
     "scenario_vet20k_conflict",
+    "scenario_vet20k_reverse_conflict",
     "scenario_move_conflict",
     "scenario_family_conflict",
+    "scenario_family_reverse_conflict",
     "scenario_long_away_conflict",
+    "scenario_long_away_reverse_conflict",
     "scenario_commitment_conflict",
     "scenario_pet_conflict_risk",
   ]);
@@ -1543,6 +1557,10 @@ const REASON_LABELS: Record<QualityReasonCode, Pair> = {
     "2 萬元醫療情境勾選已備妥急用金／保險，但緊急醫療預備金欄位仍為規劃中或負擔不足。",
     "NT$20,000 emergency vet scenario says covered, conflicting with undecided reserve or unaffordable budget.",
   ],
+  scenario_vet20k_reverse_conflict: [
+    "緊急醫療預備金勾選已備妥，但 2 萬元醫療情境選為尚無把握支付；請核對可用額度、保險理賠範圍或自費差額。",
+    "Emergency reserve is marked Prepared, yet the NT$20,000 vet scenario says unsure; verify available funds, insurance coverage, or out-of-pocket gap.",
+  ],
   scenario_move_conflict: [
     "搬家禁養情境選擇可能退回或另覓飼主，與長期穩定照護承諾存在差異。",
     "Move-ban scenario indicates returning/rehoming, conflicting with long-term care continuity.",
@@ -1551,9 +1569,17 @@ const REASON_LABELS: Record<QualityReasonCode, Pair> = {
     "家人反對情境選擇另覓飼主，但目前家庭共識欄位勾選皆同意。",
     "Family opposition scenario indicates rehoming, conflicting with household agreement.",
   ],
+  scenario_family_reverse_conflict: [
+    "同住成員皆同意勾選為否，但家人反對情境選為已取得全體共識；請核對家庭共識與分工。",
+    "Everyone at home agrees is marked No, yet the family opposition scenario says full agreement is settled; verify household consensus.",
+  ],
   scenario_long_away_conflict: [
     "長時間離家情境選擇留在家多放飼料水，與旅行照顧欄位填寫的代養安排矛盾。",
     "Long-away scenario leaves the pet unattended, conflicting with travel caregiver plans.",
+  ],
+  scenario_long_away_reverse_conflict: [
+    "長時間離家情境選為已確認代養安排，但旅行照顧欄位寫明無人照顧或只留飼料與水。",
+    "Long-away scenario says a caregiver is confirmed, yet travel care plan indicates unattended or food and water only.",
   ],
   scenario_commitment_conflict: [
     "行為問題或高齡照護情境表達可能放棄，與終身照顧承諾勾選矛盾。",
