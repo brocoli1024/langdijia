@@ -110,6 +110,7 @@ it("validates structured pets input, merges into readable string <=120, and rest
       petsSpecies: "dog",
       petsVaccine: "complete",
       petsNeuter: "yes",
+      petsCohabitation: "good",
     }).success,
   ).toBe(false);
 
@@ -122,6 +123,19 @@ it("validates structured pets input, merges into readable string <=120, and rest
       petsSpecies: "",
       petsVaccine: "partial",
       petsNeuter: "unknown",
+      petsCohabitation: "good",
+    }).success,
+  ).toBe(false);
+
+  expect(
+    basicSchema.safeParse({
+      ...withoutPets,
+      people: "3",
+      petsHas: "yes",
+      petsCount: "2",
+      petsSpecies: "cat,dog",
+      petsVaccine: "partial",
+      petsNeuter: "na",
     }).success,
   ).toBe(false);
 
@@ -133,13 +147,14 @@ it("validates structured pets input, merges into readable string <=120, and rest
     petsSpecies: "cat,dog",
     petsVaccine: "partial",
     petsNeuter: "na",
+    petsCohabitation: "good",
     petsLegacy: "舊紀錄：兩隻已晶片",
   });
   expect(hasPets.success).toBe(true);
   if (hasPets.success) {
     expect(hasPets.data.pets.length).toBeLessThanOrEqual(120);
     expect(hasPets.data.pets).toBe(
-      "2 隻｜狗、貓｜疫苗：部分完成｜絕育：不適用｜備註：舊紀錄：兩隻已晶片",
+      "2 隻｜狗、貓｜疫苗：部分完成｜絕育：不適用｜共處：曾與其他寵物穩定共處｜備註：舊紀錄：兩隻已晶片",
     );
     expect(parsePetsSummary(hasPets.data.pets)).toEqual({
       hasPets: "yes",
@@ -147,6 +162,7 @@ it("validates structured pets input, merges into readable string <=120, and rest
       species: ["dog", "cat"],
       vaccine: "partial",
       neuter: "na",
+      cohabitation: "good",
       legacyNote: "舊紀錄：兩隻已晶片",
     });
   }
@@ -184,12 +200,13 @@ it("preserves fullwidth pipes in legacy notes and rejects over-length pet summar
     petsSpecies: "dog,cat",
     petsVaccine: "complete",
     petsNeuter: "yes",
+    petsCohabitation: "adjusting",
     petsLegacy: noteWithPipe,
   });
   expect(withPipe.success).toBe(true);
   if (withPipe.success) {
     expect(withPipe.data.pets).toBe(
-      `2 隻｜狗、貓｜疫苗：已完成｜絕育：已絕育｜備註：${noteWithPipe}`,
+      `2 隻｜狗、貓｜疫苗：已完成｜絕育：已絕育｜共處：曾磨合或需分開隔離｜備註：${noteWithPipe}`,
     );
     expect(parsePetsSummary(withPipe.data.pets).legacyNote).toBe(noteWithPipe);
   }
@@ -199,6 +216,7 @@ it("preserves fullwidth pipes in legacy notes and rejects over-length pet summar
     species: ["dog", "cat"],
     vaccine: "complete",
     neuter: "yes",
+    cohabitation: "good",
     legacyNote: "a",
   }).length - 1;
   const exactRoom = MAX_PETS_LENGTH - baseLength;
@@ -209,6 +227,7 @@ it("preserves fullwidth pipes in legacy notes and rejects over-length pet summar
     species: ["dog", "cat"],
     vaccine: "complete",
     neuter: "yes",
+    cohabitation: "good",
     legacyNote: exactNote,
   });
   expect(exactSummary.length).toBe(MAX_PETS_LENGTH);
@@ -222,6 +241,7 @@ it("preserves fullwidth pipes in legacy notes and rejects over-length pet summar
       petsSpecies: "dog,cat",
       petsVaccine: "complete",
       petsNeuter: "yes",
+      petsCohabitation: "good",
       petsLegacy: exactNote,
     }).success,
   ).toBe(true);
@@ -232,6 +252,7 @@ it("preserves fullwidth pipes in legacy notes and rejects over-length pet summar
     species: ["dog", "cat"],
     vaccine: "complete",
     neuter: "yes",
+    cohabitation: "good",
     legacyNote: tooLongNote,
   });
   expect(overSummary.length).toBe(MAX_PETS_LENGTH + 1);
@@ -245,6 +266,7 @@ it("preserves fullwidth pipes in legacy notes and rejects over-length pet summar
     petsSpecies: "dog,cat",
     petsVaccine: "complete",
     petsNeuter: "yes",
+    petsCohabitation: "good",
     petsLegacy: tooLongNote,
   });
   expect(rejected.success).toBe(false);

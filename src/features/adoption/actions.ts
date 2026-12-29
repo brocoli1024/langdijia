@@ -14,6 +14,7 @@ import { canReview, allowedTransition } from "@/lib/adoption/state";
 import { evidence, type Answers } from "@/features/forms/fields";
 import {
   adoptionSchema,
+  deriveApplicationPets,
   draftSchema,
   clean,
 } from "@/features/forms/validation";
@@ -93,12 +94,23 @@ export async function saveApplication(
       });
       if (homePhotos < 1) return null;
     }
-    const score = submit ? scoreApplication(evidence(answers), pet) : null;
+    let previousPets: string | undefined;
+    if (draft.answers) {
+      try {
+        previousPets = open<{ answers?: Answers }>(draft.answers).answers?.pets;
+      } catch {
+        previousPets = undefined;
+      }
+    }
+    const derivedAnswers = deriveApplicationPets(answers, previousPets, {
+      preserveLegacyWhenNoCount: !submit,
+    }) as Answers;
+    const score = submit ? scoreApplication(evidence(derivedAnswers), pet) : null;
     const saved = await tx.adoptionApplication.updateMany({
       where: { id, userId: user.id, status: "DRAFT" },
       data: {
         answers: seal({
-          answers,
+          answers: derivedAnswers,
           step,
           consentVersion: submit ? "1" : null,
           consentAt: submit ? now.toISOString() : null,

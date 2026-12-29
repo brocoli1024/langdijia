@@ -1,4 +1,6 @@
 import { ProviderSelect } from "@/features/shelter/ProviderSelect";
+import { recordLabel } from "@/server/recordLabel";
+import { db } from "@/server/db";
 import { pageTitle } from "@/server/pageTitle";
 import Link from "next/link";
 import { staff } from "@/server/staff";
@@ -18,13 +20,24 @@ export default async function NewPet({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  await staff();
+  const u = await staff();
+  const localize = await recordLabel();
+  const shelter = await db.shelter.findUnique({
+    where: { id: u.shelterId },
+    select: { name: true },
+  });
   const { m, locale } = await shelterLabels();
   const { error } = await searchParams;
   return (
     <section className="pm-panel">
       <Link href="/shelter">{m.home}</Link>
       <h1>{m.create}</h1>
+      {shelter && (
+        <p role="status">
+          {locale === "en" ? "Locked shelter: " : "所屬機構（已鎖定）："}
+          <strong>{localize(shelter.name)}</strong>
+        </p>
+      )}
       <p>{m.intro}</p>
       {error && <p role="alert">{m.failed}</p>}
       <form action={createPet}>

@@ -65,6 +65,21 @@ export const PET_NEUTER_OPTIONS = [
 
 export type PetNeuterKey = (typeof PET_NEUTER_OPTIONS)[number]["key"];
 
+export const PET_COHABITATION_OPTIONS = [
+  { key: "good", label: ["曾與其他寵物穩定共處", "Lived peacefully with other pets"] as Pair },
+  { key: "adjusting", label: ["曾磨合或需分開隔離", "Needed separation or adjustment"] as Pair },
+  { key: "none", label: ["尚未有共處經驗", "No prior cohabitation experience"] as Pair },
+  { key: "unknown", label: ["不確定", "Unknown"] as Pair },
+] as const;
+
+export type PetCohabitationKey =
+  (typeof PET_COHABITATION_OPTIONS)[number]["key"];
+
+export const PET_COUNT_OPTIONS: readonly string[] = Array.from(
+  { length: 100 },
+  (_, i) => String(i),
+);
+
 const PET_SPECIES_BY_KEY = new Map<string, Pair>(
   PET_SPECIES_OPTIONS.map((o) => [o.key, o.label]),
 );
@@ -83,6 +98,12 @@ const PET_NEUTER_BY_KEY = new Map<string, Pair>(
 const PET_NEUTER_BY_ZH = new Map<string, PetNeuterKey>(
   PET_NEUTER_OPTIONS.map((o) => [o.label[0], o.key]),
 );
+const PET_COHABITATION_BY_KEY = new Map<string, Pair>(
+  PET_COHABITATION_OPTIONS.map((o) => [o.key, o.label]),
+);
+const PET_COHABITATION_BY_ZH = new Map<string, PetCohabitationKey>(
+  PET_COHABITATION_OPTIONS.map((o) => [o.label[0], o.key]),
+);
 
 function isPetSpeciesKey(value: string): value is PetSpeciesKey {
   return PET_SPECIES_BY_KEY.has(value);
@@ -94,6 +115,12 @@ function isPetVaccineKey(value: string | undefined): value is PetVaccineKey {
 
 function isPetNeuterKey(value: string | undefined): value is PetNeuterKey {
   return typeof value === "string" && PET_NEUTER_BY_KEY.has(value);
+}
+
+export function isPetCohabitationKey(
+  value: string | undefined,
+): value is PetCohabitationKey {
+  return typeof value === "string" && PET_COHABITATION_BY_KEY.has(value);
 }
 
 export function parsePetSpeciesInput(
@@ -119,6 +146,7 @@ export function formatPetsSummary(input: {
   species: readonly PetSpeciesKey[];
   vaccine: PetVaccineKey;
   neuter: PetNeuterKey;
+  cohabitation?: PetCohabitationKey | "";
   legacyNote?: string;
 }): string {
   const speciesZh = input.species
@@ -127,10 +155,20 @@ export function formatPetsSummary(input: {
     .join("、");
   const vaccineZh = PET_VACCINE_BY_KEY.get(input.vaccine)?.[0] ?? "";
   const neuterZh = PET_NEUTER_BY_KEY.get(input.neuter)?.[0] ?? "";
-  const base = `${Number(input.count)} 隻｜${speciesZh}｜疫苗：${vaccineZh}｜絕育：${neuterZh}`;
+  const cohabZh =
+    input.cohabitation && isPetCohabitationKey(input.cohabitation)
+      ? PET_COHABITATION_BY_KEY.get(input.cohabitation)?.[0] ?? ""
+      : "";
+  const parts = [
+    `${Number(input.count)} 隻`,
+    speciesZh,
+    `疫苗：${vaccineZh}`,
+    `絕育：${neuterZh}`,
+  ];
+  if (cohabZh) parts.push(`共處：${cohabZh}`);
   const note = input.legacyNote?.trim() ?? "";
-  if (!note) return base;
-  return `${base}｜備註：${note}`;
+  if (note) parts.push(`備註：${note}`);
+  return parts.join("｜");
 }
 
 export interface ParsedPetsState {
@@ -139,11 +177,12 @@ export interface ParsedPetsState {
   species: PetSpeciesKey[];
   vaccine: "" | PetVaccineKey;
   neuter: "" | PetNeuterKey;
+  cohabitation?: "" | PetCohabitationKey;
   legacyNote: string;
 }
 
 const STRUCTURED_PETS_RE =
-  /^([1-9]\d?)\s*隻｜([^｜]+)｜疫苗：([^｜]+)｜絕育：([^｜]+)(?:｜備註：([\s\S]*))?$/;
+  /^([1-9]\d?)\s*隻｜([^｜]+)｜疫苗：([^｜]+)｜絕育：([^｜]+)(?:｜共處：([^｜]+))?(?:｜備註：([\s\S]*))?$/;
 
 export function parsePetsSummary(raw: string | undefined): ParsedPetsState {
   const trimmed = raw?.trim() ?? "";
@@ -169,18 +208,23 @@ export function parsePetsSummary(raw: string | undefined): ParsedPetsState {
   }
   const match = STRUCTURED_PETS_RE.exec(trimmed);
   if (match) {
-    const [, count, speciesPart, vaccinePart, neuterPart, notePart] = match;
+    const [, count, speciesPart, vaccinePart, neuterPart, cohabPart, notePart] =
+      match;
     const speciesKeys = speciesPart
       .split("、")
       .map((item) => PET_SPECIES_BY_ZH.get(item.trim()))
       .filter((k): k is PetSpeciesKey => k !== undefined);
     const vaccine = PET_VACCINE_BY_ZH.get(vaccinePart.trim());
     const neuter = PET_NEUTER_BY_ZH.get(neuterPart.trim());
+    const cohabitation = cohabPart
+      ? PET_COHABITATION_BY_ZH.get(cohabPart.trim())
+      : undefined;
     if (
       speciesKeys.length > 0 &&
       speciesKeys.length === speciesPart.split("、").length &&
       vaccine &&
-      neuter
+      neuter &&
+      (!cohabPart || cohabitation !== undefined)
     ) {
       return {
         hasPets: "yes",
@@ -190,6 +234,7 @@ export function parsePetsSummary(raw: string | undefined): ParsedPetsState {
         ),
         vaccine,
         neuter,
+        ...(cohabitation ? { cohabitation } : {}),
         legacyNote: notePart?.trim() ?? "",
       };
     }
@@ -257,6 +302,7 @@ const basicInputSchema = z.object({
   petsSpecies: z.string().optional(),
   petsVaccine: z.string().optional(),
   petsNeuter: z.string().optional(),
+  petsCohabitation: z.string().optional(),
   petsLegacy: z.string().max(MAX_PETS_LENGTH).optional(),
 });
 
@@ -285,11 +331,28 @@ export const basicSchema = basicInputSchema
       });
     }
 
-    if (a.petsHas !== undefined) {
-      if (a.petsHas === "no") {
+    const hasCountDropdown = a.petsCount !== undefined && a.petsCount.trim() !== "";
+    const effectivePetsHas =
+      a.petsHas !== undefined
+        ? a.petsHas
+        : hasCountDropdown
+          ? a.petsCount!.trim() === "0"
+            ? "no"
+            : "yes"
+          : undefined;
+
+    if (effectivePetsHas !== undefined) {
+      if (effectivePetsHas === "no") {
+        if (hasCountDropdown && a.petsCount!.trim() !== "0") {
+          ctx.addIssue({
+            code: "custom",
+            path: ["petsCount"],
+            message: "petsCount",
+          });
+        }
         return;
       }
-      if (a.petsHas === "yes") {
+      if (effectivePetsHas === "yes") {
         let structuredValid = true;
         if (!a.petsCount || !/^[1-9]\d?$/.test(a.petsCount.trim())) {
           structuredValid = false;
@@ -324,12 +387,23 @@ export const basicSchema = basicInputSchema
             message: "petsNeuter",
           });
         }
+        if (!isPetCohabitationKey(a.petsCohabitation)) {
+          structuredValid = false;
+          ctx.addIssue({
+            code: "custom",
+            path: ["petsCohabitation"],
+            message: "petsCohabitation",
+          });
+        }
         if (structuredValid && species) {
           const summary = formatPetsSummary({
             count: a.petsCount!.trim(),
             species,
             vaccine: a.petsVaccine as PetVaccineKey,
             neuter: a.petsNeuter as PetNeuterKey,
+            ...(a.petsCohabitation && isPetCohabitationKey(a.petsCohabitation)
+              ? { cohabitation: a.petsCohabitation }
+              : {}),
             legacyNote: a.petsLegacy,
           });
           if (summary.length > MAX_PETS_LENGTH) {
@@ -358,16 +432,28 @@ export const basicSchema = basicInputSchema
   .transform((a): BasicData => {
     const city = resolveTwCity(a.city);
     const district = resolveTwDistrict(city, a.district);
+    const hasCountDropdown = a.petsCount !== undefined && a.petsCount.trim() !== "";
+    const effectivePetsHas =
+      a.petsHas !== undefined
+        ? a.petsHas
+        : hasCountDropdown
+          ? a.petsCount!.trim() === "0"
+            ? "no"
+            : "yes"
+          : undefined;
     let pets: string;
-    if (a.petsHas === "no") {
+    if (effectivePetsHas === "no") {
       pets = "無";
-    } else if (a.petsHas === "yes") {
+    } else if (effectivePetsHas === "yes") {
       const species = parsePetSpeciesInput(a.petsSpecies) ?? [];
       pets = formatPetsSummary({
         count: a.petsCount!.trim(),
         species,
         vaccine: a.petsVaccine as PetVaccineKey,
         neuter: a.petsNeuter as PetNeuterKey,
+        ...(a.petsCohabitation && isPetCohabitationKey(a.petsCohabitation)
+          ? { cohabitation: a.petsCohabitation }
+          : {}),
         legacyNote: a.petsLegacy,
       });
     } else {

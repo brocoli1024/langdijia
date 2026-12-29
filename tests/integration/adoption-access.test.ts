@@ -864,6 +864,7 @@ it("appends encoded rehoming application path only for the listing owner on subm
     rest: "1",
     years: "2",
     pets: "None currently",
+    petsCount: "0",
     home: "12",
     alone: "6",
     travel: "Trusted friend will visit twice daily",

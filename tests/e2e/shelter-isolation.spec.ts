@@ -46,26 +46,26 @@ test("shelter staff accounts see only their own editable pets across isolated co
     const staff1Ids = await managedPetIds(page1);
     const staff2Ids = await managedPetIds(page2);
 
-    // Staff 1 manages shelter-1 (pet-001) and cannot see shelter-2 (pet-002).
+    // Staff 1 manages shelter-1 (pet-001) and cannot see shelter-3 (pet-003).
     expect(staff1Ids).toContain("pet-001");
-    expect(staff1Ids).not.toContain("pet-002");
+    expect(staff1Ids).not.toContain("pet-003");
     const staff1Row = page1.locator(
       'form.pm-task:has(input[name="id"][value="pet-001"])',
     );
     await expect(staff1Row).toBeVisible();
     await expect(staff1Row.locator('input[name="name"]')).toBeEditable();
     await expect(
-      page1.locator('form.pm-task:has(input[name="id"][value="pet-002"])'),
+      page1.locator('form.pm-task:has(input[name="id"][value="pet-003"])'),
     ).toHaveCount(0);
     await expect(
-      page1.locator('select[name="activeShelter"] option[value="shelter-2"]'),
+      page1.locator('select[name="activeShelter"] option[value="shelter-3"]'),
     ).toHaveCount(0);
 
-    // Staff 2 manages shelter-2 (pet-002) and cannot see shelter-1 (pet-001).
-    expect(staff2Ids).toContain("pet-002");
+    // Staff 2 manages shelter-3 (pet-003) and cannot see shelter-1 (pet-001).
+    expect(staff2Ids).toContain("pet-003");
     expect(staff2Ids).not.toContain("pet-001");
     const staff2Row = page2.locator(
-      'form.pm-task:has(input[name="id"][value="pet-002"])',
+      'form.pm-task:has(input[name="id"][value="pet-003"])',
     );
     await expect(staff2Row).toBeVisible();
     await expect(staff2Row.locator('input[name="name"]')).toBeEditable();
@@ -81,7 +81,7 @@ test("shelter staff accounts see only their own editable pets across isolated co
 
     // Tampering with the active_shelter cookie must not grant cross-shelter access.
     await ctx1.addCookies([
-      { name: "active_shelter", value: "shelter-2", url: origin },
+      { name: "active_shelter", value: "shelter-3", url: origin },
     ]);
     await page1.reload();
     await expect(
@@ -92,7 +92,41 @@ test("shelter staff accounts see only their own editable pets across isolated co
     ).toBeVisible();
     const afterTamperIds = await managedPetIds(page1);
     expect(afterTamperIds).toContain("pet-001");
-    expect(afterTamperIds).not.toContain("pet-002");
+    expect(afterTamperIds).not.toContain("pet-003");
+
+    // Mobile 390px: no horizontal overflow and dashboard entry/queue/followup links intact.
+    await page1.setViewportSize({ width: 390, height: 844 });
+    expect(
+      await page1.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await expect(
+      page1.locator('a[href="/shelter/pets/new"]').first(),
+    ).toBeVisible();
+    await expect(
+      page1.locator('a[href="/shelter/applications?status=TO_REVIEW"]'),
+    ).toBeVisible();
+    await expect(
+      page1.locator(
+        'a[href="/shelter/followups?month=all&status=pendingReview"]',
+      ),
+    ).toBeVisible();
+    await page1.goto("/shelter/applications");
+    expect(
+      await page1.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await page1.goto("/rehome");
+    await expect(
+      page1.locator('a[href="/shelter/pets/new"]').first(),
+    ).toBeVisible();
+    expect(
+      await page1.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
   } finally {
     await ctx1.close();
     await ctx2.close();

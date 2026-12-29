@@ -5,7 +5,11 @@ import Link from "next/link";
 import { db } from "@/server/db";
 import { requireUser } from "@/server/session";
 import { formLocale } from "@/features/forms/locale";
-import { applicationGroups, tr } from "@/features/forms/fields";
+import {
+  applicationGroups,
+  STRUCTURED_PET_HELPER_KEYS,
+  tr,
+} from "@/features/forms/fields";
 import { open } from "@/server/adoption/private-data";
 import {
   allowedTransition,
@@ -95,15 +99,15 @@ export default async function Review({
         </ul>
         <p>
           {t(
-            "綜合評分取「客觀照護條件」、「回答品質」與既有安全限制上限三者之最低值；雷達圖與七項分項僅反映結構化客觀條件原始分，不會因文字回答異常而縮減。",
-            "Composite score takes the lowest of objective care conditions, response quality, and any safety cap. The radar chart and seven dimensions reflect unscaled objective conditions only and are never reduced by text issues.",
+            "總分採「條件分 × 70% ＋ 品質分 × 30%」四捨五入，再套用安全上限（若有）。雷達圖與條件分項僅反映客觀照護條件原始分。",
+            "Composite score is rounded(70% conditions + 30% quality), then capped by any safety limit. The radar chart reflects unscaled objective conditions only.",
           )}
         </p>
         {assessment.capped && (
           <p className="flow-warning">
             {t(
-              "因回答品質或需人工確認之安全限制，綜合評分依取低規則低於客觀照護條件分。",
-              "Composite score is lower than objective care conditions due to response quality or safety review limits.",
+              `因需人工確認之安全限制或風險條件，總分已套用安全上限（${assessment.cap ?? 0} 分）。`,
+              `Composite score is capped at ${assessment.cap ?? 0} due to safety or risk flags requiring human review.`,
             )}
           </p>
         )}
@@ -129,8 +133,8 @@ export default async function Review({
         <p>
           <strong>
             {t(
-              "客觀照護條件七項分項（原始分）",
-              "Seven objective care dimensions (unscaled)",
+              "客觀照護條件分項（滿分 100）",
+              "Objective care dimensions (out of 100)",
             )}
           </strong>
         </p>
@@ -155,6 +159,41 @@ export default async function Review({
           {credibilityLabel(assessment.credibility.level, lang)}
         </h2>
         <p>{credibilityDisclaimer(lang)}</p>
+        {assessment.credibility.qualityBreakdown && (
+          <ul>
+            <li>
+              {t("完整度", "Completeness")}：
+              {assessment.credibility.qualityBreakdown.completeness}/25
+            </li>
+            <li>
+              {t("一致性", "Consistency")}：
+              {assessment.credibility.qualityBreakdown.consistency}/30
+            </li>
+            <li>
+              {t("具體度", "Specificity")}：
+              {assessment.credibility.qualityBreakdown.specificity}/20
+            </li>
+            <li>
+              {t("合理性", "Reasonableness")}：
+              {assessment.credibility.qualityBreakdown.reasonableness}/25
+            </li>
+          </ul>
+        )}
+        {assessment.credibility.deductions.length > 0 && (
+          <>
+            <p className="flow-warning">
+              <strong>{t("具體扣分依據", "Specific deductions")}</strong>
+            </p>
+            <ul>
+              {assessment.credibility.deductions.map((d, i) => (
+                <li key={`${d.dimension}-${d.reasonCode}-${i}`}>
+                  {label(d.dimension, lang)} -{d.points} ·{" "}
+                  {qualityReasonText(d.reasonCode, lang)}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         {assessment.credibility.reasons.length > 0 && (
           <>
             <p className="flow-warning">
@@ -196,7 +235,9 @@ export default async function Review({
           <details key={g.title[0]}>
             <summary>{tr(g.title, lang)}</summary>
             <dl className="flow-summary">
-              {g.fields.map((f) => {
+              {g.fields
+                .filter((f) => !STRUCTURED_PET_HELPER_KEYS.has(f.key))
+                .map((f) => {
                 const v = data.answers?.[f.key];
                 return (
                   <div key={f.key}>

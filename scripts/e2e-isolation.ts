@@ -34,7 +34,7 @@ function assertTempTestDatabase() {
 
 async function setup() {
   assertTempTestDatabase();
-  const [primaryStaff, demoAdopter, secondShelter] = await Promise.all([
+  const [primaryStaff, demoAdopter, isolationShelter] = await Promise.all([
     db.user.findUniqueOrThrow({
       where: { id: "demo-staff" },
       select: { passwordHash: true, shelterId: true },
@@ -44,19 +44,20 @@ async function setup() {
       select: { passwordHash: true },
     }),
     db.shelter.findUniqueOrThrow({
-      where: { id: "shelter-2" },
+      where: { id: "shelter-3" },
       select: { id: true },
     }),
   ]);
-  if (primaryStaff.shelterId === secondShelter.id) {
-    throw new Error("Expected second shelter to differ from demo-staff shelter.");
+  if (primaryStaff.shelterId === isolationShelter.id) {
+    throw new Error("Expected isolation shelter to differ from demo-staff shelter.");
   }
   await db.user.upsert({
     where: { id: "e2e-demo-staff-2" },
     update: {
       email: "e2e-staff-2@example.test",
+      name: "暖日照護員（E2E 隔離測試）",
       role: "SHELTER_STAFF",
-      shelterId: secondShelter.id,
+      shelterId: isolationShelter.id,
       passwordHash: primaryStaff.passwordHash,
       suspendedAt: null,
       isDemo: true,
@@ -64,9 +65,9 @@ async function setup() {
     create: {
       id: "e2e-demo-staff-2",
       email: "e2e-staff-2@example.test",
-      name: "山邊照護員（E2E 隔離測試）",
+      name: "暖日照護員（E2E 隔離測試）",
       role: "SHELTER_STAFF",
-      shelterId: secondShelter.id,
+      shelterId: isolationShelter.id,
       passwordHash: primaryStaff.passwordHash,
       isDemo: true,
     },

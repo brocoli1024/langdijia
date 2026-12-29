@@ -50,7 +50,63 @@ const labels: Record<string, Pair> = {
   ],
   experience: ["特殊照護經驗", "Special-care experience"],
   environment: ["環境適配", "Environment"],
+  economy: ["經濟準備", "Economy"],
   companionship: ["時間陪伴", "Companionship"],
+  knowledge: ["照護知識與安全", "Knowledge & safety"],
+  commitment: ["家庭與福祉承諾", "Commitment"],
+  contingency: ["應變與長期規劃", "Contingency"],
+  completeness: ["完整度", "Completeness"],
+  consistency: ["一致性", "Consistency"],
+  specificity: ["具體度", "Specificity"],
+  reasonableness: ["合理性", "Reasonableness"],
+  scenario_vet20k_conflict: [
+    "2 萬元醫療情境與預備金欄位矛盾",
+    "NT$20,000 vet scenario conflicts with reserve field",
+  ],
+  scenario_move_conflict: [
+    "搬家禁養情境與長期照顧承諾矛盾",
+    "Move-ban scenario conflicts with care continuity",
+  ],
+  scenario_family_conflict: [
+    "家人反對情境與目前家庭共識矛盾",
+    "Family opposition scenario conflicts with household agreement",
+  ],
+  scenario_long_away_conflict: [
+    "長時間離家情境與旅行照顧計畫矛盾",
+    "Long-away scenario conflicts with travel care plan",
+  ],
+  scenario_commitment_conflict: [
+    "行為／高齡情境與終身照顧承諾矛盾",
+    "Behavior/senior scenario conflicts with lifelong care pledge",
+  ],
+  scenario_pet_conflict_risk: [
+    "現有寵物衝突處置具高度風險",
+    "High risk in existing-pet conflict handling",
+  ],
+  scenario_long_away_unattended: [
+    "長時間離家計畫留毛孩獨處",
+    "Plans to leave pet unattended during long trips",
+  ],
+  scenario_move_return_risk: [
+    "搬家禁養可能退回或另覓飼主",
+    "May return or rehome pet if moving bans pets",
+  ],
+  scenario_vet20k_unprepared: [
+    "突發 2 萬元醫療費用尚無把握支付",
+    "Unsure how to cover NT$20,000 emergency vet bill",
+  ],
+  scenario_senior_unwilling: [
+    "高齡長期照護意願或負荷能力待確認",
+    "Senior long-term care readiness needs review",
+  ],
+  scenario_behavior_giveup: [
+    "行為問題處置可能放棄",
+    "May give up when facing behavioral issues",
+  ],
+  scenario_family_oppose_rehome: [
+    "家人反對可能另覓飼主",
+    "Would rehome if family objects later",
+  ],
   welfare: ["福祉承諾", "Welfare"],
   continuity: ["飼養經驗與回報意願", "Experience & updates"],
   preparation: ["經濟準備", "Preparation"],

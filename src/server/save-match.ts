@@ -1,13 +1,22 @@
 import "server-only";
 import { db } from "@/server/db";
-
 import { formLocale } from "@/features/forms/locale";
-
 import type { Answers } from "@/features/forms/fields";
 import { rankPets } from "@/lib/matching/engine";
 import { selectMatchBatch } from "@/lib/matching/rotation";
 import { toCompactRankingSnapshots } from "@/lib/matching/score-bands";
-import { configuredMatchProvider, explainMatches } from "@/server/ai/matching";
+import {
+  configuredMatchProvider,
+  explainMatches,
+  type AiProvider,
+} from "@/server/ai/matching";
+import { IAI_MODEL, isIaiMatchEnabled } from "@/server/ai/iai";
+import {
+  createIaiScoreProvider,
+  scoreCandidatesWithAi,
+  type AiScoreProvider,
+  type ScoreBatchOptions,
+} from "@/server/ai/match-scoring";
 import { allowed } from "@/lib/adoption-options";
 import { readOptions } from "./adoption-options";
 
@@ -16,6 +25,12 @@ export interface SaveMatchOptions {
   seenIds?: readonly string[];
   previousCycleCount?: number;
   previousShownIds?: readonly string[];
+  env?: Readonly<Record<string, string | undefined>>;
+  scoringProvider?: AiScoreProvider;
+  scoringModel?: string;
+  scoringOptions?: ScoreBatchOptions;
+  explainProvider?: AiProvider;
+  explainModel?: string;
 }
 
 export async function saveMatch(
@@ -24,6 +39,7 @@ export async function saveMatch(
   useSaved = true,
   options?: SaveMatchOptions,
 ) {
+  const env = options?.env ?? process.env;
   const o = useSaved ? await readOptions(userId) : {};
   const lang = await formLocale();
   const [pets, preferences] = await Promise.all([
@@ -35,10 +51,10 @@ export async function saveMatch(
         shelter: { disabledAt: null },
       },
     }),
-    db.preferenceProfile.findUnique({ where: { userId: userId } }),
+    db.preferenceProfile.findUnique({ where: { userId } }),
   ]);
   const eligiblePets = pets.filter((p) => allowed(p, o));
-  const ranked = rankPets(
+  const baseRanked = rankPets(
     a,
     eligiblePets,
     useSaved && preferences?.personalizationEnabled
@@ -46,6 +62,52 @@ export async function saveMatch(
       : {},
     lang,
   );
+
+  const selectedExplain =
+    options?.explainProvider !== undefined
+      ? {
+          provider: options.explainProvider,
+          model: options.explainModel ?? IAI_MODEL,
+        }
+      : eligiblePets.length > 0
+        ? configuredMatchProvider(env, userId)
+        : undefined;
+
+  const hasInjectedScoring = options?.scoringProvider !== undefined;
+  const iaiEnabled = isIaiMatchEnabled(env, userId);
+  const scoringProvider = hasInjectedScoring
+    ? options.scoringProvider
+    : eligiblePets.length > 0 && iaiEnabled && selectedExplain !== undefined
+      ? createIaiScoreProvider({ apiKey: env.IAI_API_KEY!.trim() })
+      : undefined;
+  const scoringModel = hasInjectedScoring
+    ? (options.scoringModel ?? IAI_MODEL)
+    : IAI_MODEL;
+
+  const scoringResult = await scoreCandidatesWithAi({
+    answers: a,
+    baseRanked,
+    candidates: eligiblePets.map((p) => ({
+      id: p.id,
+      species: p.species,
+      size: p.size,
+      ageMonths: p.ageMonths,
+      energy: p.energy,
+      independence: p.independence,
+      noise: p.noise,
+      friendliness: p.friendliness,
+      grooming: p.grooming,
+      trainability: p.trainability,
+      specialNeeds: p.specialNeeds,
+      childFit: p.childFit,
+      petFit: p.petFit,
+    })),
+    provider: scoringProvider,
+    model: scoringModel,
+    options: options?.scoringOptions,
+  });
+
+  const ranked = scoringResult.rankings;
   const batch = selectMatchBatch(ranked, {
     limit: 5,
     isRerun: Boolean(options?.rerunFromId),
@@ -71,42 +133,70 @@ export async function saveMatch(
       trainability: p.trainability,
       specialNeeds: p.specialNeeds,
     }));
-  const selected =
-    batch.selected.length > 0
-      ? configuredMatchProvider(process.env, userId)
-      : undefined;
+
+  // If real AI scoring failed for any batch, skip calling the same failing endpoint
+  // unless the caller injected an explicit explanation provider (e.g. mixed-source tests).
+  const shouldCallExplain =
+    batch.selected.length > 0 &&
+    selectedExplain !== undefined &&
+    (options?.explainProvider !== undefined ||
+      scoringProvider === undefined ||
+      scoringResult.provider === "llm");
+
   const result = await explainMatches(
     a,
     batch.selected,
     lang,
-    selected?.provider,
+    shouldCallExplain ? selectedExplain?.provider : undefined,
     selectedProfiles,
   );
+  const explanationProvider = result.provider === "llm" ? "llm" : "rules";
+  const explanationModel =
+    explanationProvider === "llm" ? (selectedExplain?.model ?? null) : null;
+  const scoringProviderFinal = scoringResult.provider;
+  const scoringModelFinal =
+    scoringProviderFinal === "llm" ? scoringResult.model : null;
+  const overallProvider =
+    scoringProviderFinal === "llm" && explanationProvider === "llm"
+      ? "llm"
+      : "rules";
+
   const allRankings = toCompactRankingSnapshots(ranked, result.rankings);
   return db.$transaction(async (tx) => {
     const previous = await tx.lifestyleProfile.findFirst({
-      where: { userId: userId },
+      where: { userId },
       orderBy: [{ version: "desc" }, { id: "desc" }],
     });
     const profile = await tx.lifestyleProfile.create({
       data: {
-        userId: userId,
+        userId,
         answers: JSON.stringify(a),
         version: (previous?.version ?? 0) + 1,
       },
     });
     const match = await tx.matchResult.create({
       data: {
-        userId: userId,
+        userId,
         lifestyleProfileId: profile.id,
         results: JSON.stringify({
           ...result,
+          provider: overallProvider,
+          scoringProvider: scoringProviderFinal,
+          scoringModel: scoringModelFinal,
+          ...(scoringResult.fallbackReason
+            ? { scoringFallbackReason: scoringResult.fallbackReason }
+            : {}),
+          explanationProvider,
+          explanationModel,
           allRankings,
           useSaved,
           rotation: batch.rotation,
         }),
-        provider: result.provider,
-        model: result.provider === "llm" ? (selected?.model ?? null) : null,
+        provider: overallProvider,
+        model:
+          overallProvider === "llm"
+            ? (scoringModelFinal ?? explanationModel ?? null)
+            : null,
       },
     });
     return match.id;

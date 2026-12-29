@@ -11,6 +11,7 @@ import { requireUser } from "@/server/session";
 import { db } from "@/server/db";
 import { readOptions } from "@/server/adoption-options";
 import { life } from "@/lib/adoption-options";
+import { detectMatchMode } from "@/server/ai/matching";
 import Link from "next/link";
 export const dynamic = "force-dynamic";
 export default async function Match({
@@ -125,6 +126,7 @@ export default async function Match({
       </Link>
       <Wizard
         key={wizardKey}
+        matchMode={detectMatchMode(process.env, u.id)}
         matchOptions={matchFilters(o, en)}
         matchUserId={u.id}
         matchSourceKey={matchSourceKey}

@@ -65,7 +65,10 @@ export async function getReport(
       (r) =>
         (filters.status === "all" ||
           filters.status === r.status ||
-          (filters.status === "submitted" && r.submittedAt)) &&
+          (filters.status === "submitted" && r.submittedAt) ||
+          (filters.status === "pendingReview" &&
+            !r.acknowledgedAt &&
+            (Boolean(r.submittedAt) || r.dueAt <= now))) &&
         (filters.wellbeing === "all" || filters.wellbeing === r.wellbeing),
     );
   const wellbeing = {

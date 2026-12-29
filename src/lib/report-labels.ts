@@ -5,6 +5,7 @@ export function presentation(r: FollowupReport, en: boolean) {
   const all = t("全部", "All");
   const status = {
     all,
+    pendingReview: t("待追蹤（未檢閱／逾期）", "Action needed (unread / overdue)"),
     submitted: t("已回報", "Submitted"),
     onTime: t("準時", "On time"),
     late: t("補交", "Late"),

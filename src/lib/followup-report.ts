@@ -29,7 +29,15 @@ export function parseFilters(input: unknown, now = new Date()) {
         .regex(/^(all|[1-9]\d{3}-(0[1-9]|1[0-2]))$/)
         .default(currentMonth(now)),
       status: z
-        .enum(["all", "submitted", "onTime", "late", "upcoming", "overdue"])
+        .enum([
+          "all",
+          "pendingReview",
+          "submitted",
+          "onTime",
+          "late",
+          "upcoming",
+          "overdue",
+        ])
         .default("all"),
       wellbeing: wellbeing.or(z.literal("all")).default("all"),
     })

@@ -63,12 +63,11 @@ describe("human adoption review", () => {
     expect(v.total).toBe(100);
     expect(v.breakdown).toEqual({
       environment: 20,
-      permission: 15,
-      family: 15,
-      companionship: 15,
-      welfare: 15,
-      continuity: 10,
-      preparation: 10,
+      economy: 20,
+      companionship: 20,
+      knowledge: 15,
+      commitment: 15,
+      contingency: 10,
     });
     expect(scoreApplication({ ...complete, rental: false }, pet).total).toBe(
       100,
@@ -204,9 +203,12 @@ describe("adoption-002 scoring and open status rules", () => {
       evidence({ ...baseAnswers, reserve: "1" }),
       pet,
     );
-    expect(partial.breakdown.preparation).toBeLessThan(10);
-    expect(partial.total).toBe(
+    expect(partial.breakdown.economy).toBeLessThan(20);
+    expect(partial.objectiveScore).toBe(
       Object.values(partial.breakdown).reduce((a, b) => a + b, 0),
+    );
+    expect(partial.total).toBe(
+      Math.round(partial.objectiveScore * 0.7 + (partial.qualityScore ?? 100) * 0.3),
     );
     expect(partial.total).toBeLessThan(100);
   });
@@ -218,7 +220,7 @@ describe("adoption-002 scoring and open status rules", () => {
     );
     expect(res.hard).toContain("commitments");
     expect(res.total).toBeLessThan(80);
-    expect(res.objectiveScore).toBe(96);
+    expect(res.objectiveScore).toBe(98);
     expect(Object.values(res.breakdown).reduce((a, b) => a + b, 0)).toBe(
       res.objectiveScore,
     );
@@ -252,9 +254,9 @@ describe("adoption-002 scoring and open status rules", () => {
       pet,
     );
     expect(res.hard).toContain("future");
-    expect(res.objectiveScore).toBe(100);
-    expect(res.qualityScore).toBe(40);
-    expect(res.total).toBe(40);
+    expect(res.objectiveScore).toBe(96);
+    expect(res.qualityScore).toBe(90);
+    expect(res.total).toBe(59);
     expect(Object.values(res.breakdown).reduce((a, b) => a + b, 0)).toBe(
       res.objectiveScore,
     );
@@ -268,8 +270,8 @@ describe("adoption-002 scoring and open status rules", () => {
     );
     expect(res.breakdown.companionship).toBe(0);
     expect(res.hard).toContain("schedule");
-    expect(res.objectiveScore).toBe(85);
-    expect(res.qualityScore).toBe(100);
+    expect(res.objectiveScore).toBe(80);
+    expect(res.qualityScore).toBe(90);
     expect(res.total).toBe(75);
     expect(Object.values(res.breakdown).reduce((a, b) => a + b, 0)).toBe(
       res.objectiveScore,
@@ -421,6 +423,7 @@ describe("score-007 response quality, cross-checks, credibility, and historical 
     rest: "1",
     years: "2",
     pets: "目前無其他寵物。",
+    petsCount: "0",
     home: "12",
     alone: "2",
     travel: "出國或出差時由同住家人協助餵食與散步，必要時預約合法寵物旅館。",
@@ -502,8 +505,9 @@ describe("score-007 response quality, cross-checks, credibility, and historical 
       }),
       pet,
     );
-    expect(irrelevantScore.total).toBe(40);
-    expect(irrelevantScore.objectiveScore).toBe(100);
+    expect(irrelevantScore.total).toBe(59);
+    expect(irrelevantScore.objectiveScore).toBe(96);
+    expect(irrelevantScore.qualityScore).toBe(90);
     expect(
       Object.values(irrelevantScore.breakdown).reduce((a, b) => a + b, 0),
     ).toBe(irrelevantScore.objectiveScore);
@@ -517,8 +521,9 @@ describe("score-007 response quality, cross-checks, credibility, and historical 
       pet,
     );
     expect(copiedScore.hard).toContain("copied");
-    expect(copiedScore.total).toBe(40);
-    expect(copiedScore.objectiveScore).toBe(100);
+    expect(copiedScore.total).toBe(59);
+    expect(copiedScore.objectiveScore).toBe(93);
+    expect(copiedScore.qualityScore).toBe(88);
     expect(
       Object.values(copiedScore.breakdown).reduce((a, b) => a + b, 0),
     ).toBe(copiedScore.objectiveScore);
@@ -708,9 +713,9 @@ describe("score-007 response quality, cross-checks, credibility, and historical 
       flags: JSON.stringify({ hard: [], soft: [] }),
       answers: sealedBad,
     });
-    expect(badAssessment.total).toBe(40);
+    expect(badAssessment.total).toBe(59);
     expect(badAssessment.objectiveScore).toBe(96);
-    expect(badAssessment.qualityScore).toBe(40);
+    expect(badAssessment.qualityScore).toBe(90);
     expect(badAssessment.capped).toBe(true);
     expect(badAssessment.advice).not.toBe("approve");
     expect(badAssessment.credibility.level).toBe("low");
@@ -859,8 +864,9 @@ describe("score-007 response quality, cross-checks, credibility, and historical 
     expect(repeatedQuality.reasons).toContain("interview_repeated");
     expect(repeatedQuality.prompts).toContain("clarify_interview_answers");
     const repeatedScore = scoreApplication(evidence(repeatedAnswers), pet);
-    expect(repeatedScore.total).toBe(30);
+    expect(repeatedScore.total).toBe(59);
     expect(repeatedScore.objectiveScore).toBe(100);
+    expect(repeatedScore.qualityScore).toBe(78);
     expect(
       Object.values(repeatedScore.breakdown).reduce((a, b) => a + b, 0),
     ).toBe(repeatedScore.objectiveScore);
@@ -926,9 +932,9 @@ describe("score-007 response quality, cross-checks, credibility, and historical 
       flags: JSON.stringify({ hard: [], soft: [] }),
       answers: sealedGibberish,
     });
-    expect(storedGibberish.total).toBe(40);
+    expect(storedGibberish.total).toBe(59);
     expect(storedGibberish.objectiveScore).toBe(100);
-    expect(storedGibberish.qualityScore).toBe(40);
+    expect(storedGibberish.qualityScore).toBe(90);
     expect(storedGibberish.credibility.level).toBe("low");
     expect(storedGibberish.advice).not.toBe("approve");
 
@@ -999,7 +1005,7 @@ describe("score-008 separated objective, response quality, and composite scores"
     pledge6: "1",
   };
 
-  it("keeps all seven objective dimensions identical regardless of text quality and scores 100/85/40/30/20", () => {
+  it("keeps objective breakdown stable and computes AC6 4-dimension quality + 70/30 rounded formula + safety cap", () => {
     const normal = scoreApplication(evidence(baseValid), pet);
     expect(normal.objectiveScore).toBe(100);
     expect(normal.qualityScore).toBe(100);
@@ -1021,10 +1027,10 @@ describe("score-008 separated objective, response quality, and composite scores"
       backup: "隨便",
     };
     const perfunctoryScore = scoreApplication(evidence(allPerfunctory), pet);
-    expect(perfunctoryScore.breakdown).toEqual(normal.breakdown);
-    expect(perfunctoryScore.objectiveScore).toBe(100);
-    expect(perfunctoryScore.qualityScore).toBe(20);
-    expect(perfunctoryScore.total).toBe(20);
+    expect(perfunctoryScore.objectiveScore).toBe(93);
+    expect(perfunctoryScore.qualityScore).toBe(56);
+    expect(perfunctoryScore.weightedScore).toBe(Math.round(93 * 0.7 + 56 * 0.3));
+    expect(perfunctoryScore.total).toBe(59);
     expect(perfunctoryScore.advice).toBe("discuss");
     expect(assessResponseQuality(allPerfunctory).level).toBe("low");
 
@@ -1033,10 +1039,10 @@ describe("score-008 separated objective, response quality, and composite scores"
       future: "測試測試測試",
     };
     const oneIssueScore = scoreApplication(evidence(oneIssue), pet);
-    expect(oneIssueScore.breakdown).toEqual(normal.breakdown);
-    expect(oneIssueScore.objectiveScore).toBe(100);
-    expect(oneIssueScore.qualityScore).toBe(40);
-    expect(oneIssueScore.total).toBe(40);
+    expect(oneIssueScore.objectiveScore).toBe(96);
+    expect(oneIssueScore.qualityScore).toBe(90);
+    expect(oneIssueScore.weightedScore).toBe(Math.round(96 * 0.7 + 90 * 0.3));
+    expect(oneIssueScore.total).toBe(59);
     expect(oneIssueScore.advice).toBe("discuss");
     expect(assessResponseQuality(oneIssue).level).toBe("low");
 
@@ -1046,10 +1052,10 @@ describe("score-008 separated objective, response quality, and composite scores"
       travel: "看情況",
     };
     const twoIssuesScore = scoreApplication(evidence(twoIssues), pet);
-    expect(twoIssuesScore.breakdown).toEqual(normal.breakdown);
-    expect(twoIssuesScore.objectiveScore).toBe(100);
-    expect(twoIssuesScore.qualityScore).toBe(30);
-    expect(twoIssuesScore.total).toBe(30);
+    expect(twoIssuesScore.objectiveScore).toBe(93);
+    expect(twoIssuesScore.qualityScore).toBe(80);
+    expect(twoIssuesScore.weightedScore).toBe(Math.round(93 * 0.7 + 80 * 0.3));
+    expect(twoIssuesScore.total).toBe(59);
     expect(twoIssuesScore.advice).toBe("discuss");
     expect(assessResponseQuality(twoIssues).level).toBe("low");
 
@@ -1060,45 +1066,46 @@ describe("score-008 separated objective, response quality, and composite scores"
     const singleMinorScore = scoreApplication(evidence(singleMinor), pet);
     expect(singleMinorScore.breakdown).toEqual(normal.breakdown);
     expect(singleMinorScore.objectiveScore).toBe(100);
-    expect(singleMinorScore.qualityScore).toBe(85);
-    expect(singleMinorScore.total).toBe(85);
+    expect(singleMinorScore.qualityScore).toBe(95);
+    expect(singleMinorScore.total).toBe(Math.round(100 * 0.7 + 95 * 0.3));
     expect(singleMinorScore.advice).toBe("visit");
     expect(assessResponseQuality(singleMinor).level).toBe("medium");
   });
 
-  it("scores continuity solely from experience years and follow-up updates with synchronized labels", () => {
+  it("scores contingency from continuity, travel, and scenario readiness with synchronized labels", () => {
     expect(
-      scoreApplication({ ...complete, years: 0, updates: false }, pet).breakdown
-        .continuity,
+      scoreApplication(
+        { ...complete, continuity: false, travel: false, scenarioMoveBan: 0 },
+        pet,
+      ).breakdown.contingency,
     ).toBe(0);
     expect(
-      scoreApplication({ ...complete, years: 2, updates: false }, pet).breakdown
-        .continuity,
-    ).toBe(2);
+      scoreApplication({ ...complete, years: 0, updates: false }, pet).breakdown
+        .commitment,
+    ).toBe(12);
     expect(
-      scoreApplication({ ...complete, years: 0, updates: true }, pet).breakdown
-        .continuity,
-    ).toBe(8);
-    const badTextOnly = scoreApplication(
-      { ...complete, years: 2, continuity: false },
-      pet,
-    );
-    expect(badTextOnly.breakdown.continuity).toBe(10);
-    expect(badTextOnly.hard).toContain("future");
-    expect(label("continuity", "zh-TW")).toBe("飼養經驗與回報意願");
-    expect(label("continuity", "en")).toBe("Experience & updates");
+      scoreApplication({ ...complete, years: 0, updates: false }, pet).breakdown
+        .knowledge,
+    ).toBe(10);
+    expect(label("contingency", "zh-TW")).toBe("應變與長期規劃");
+    expect(label("contingency", "en")).toBe("Contingency");
+    expect(label("economy", "zh-TW")).toBe("經濟準備");
+    expect(label("knowledge", "en")).toBe("Knowledge & safety");
   });
 
-  it("does not deduct response quality score for pure time contradictions", () => {
+  it("deducts consistency (not specificity) for pure time contradictions and applies 70/30 + safety cap", () => {
     const timeConflict = { ...baseValid, home: "20", alone: "8" };
     const quality = assessResponseQuality(timeConflict);
-    expect(quality.qualityScore).toBe(100);
+    expect(quality.qualityBreakdown?.consistency).toBe(20);
+    expect(quality.qualityBreakdown?.specificity).toBe(20);
+    expect(quality.qualityScore).toBe(90);
     expect(quality.level).toBe("medium");
 
     const scored = scoreApplication(evidence(timeConflict), pet);
     expect(scored.breakdown.companionship).toBe(0);
-    expect(scored.objectiveScore).toBe(85);
-    expect(scored.qualityScore).toBe(100);
+    expect(scored.objectiveScore).toBe(80);
+    expect(scored.qualityScore).toBe(90);
+    expect(scored.weightedScore).toBe(Math.round(80 * 0.7 + 90 * 0.3));
     expect(scored.total).toBe(75);
     expect(scored.hard).toContain("schedule");
     expect(scored.advice).toBe("visit");
@@ -1161,8 +1168,8 @@ describe("score-008 separated objective, response quality, and composite scores"
       pet,
     });
     expect(veryLowHistorical.total).toBe(15);
-    expect(veryLowHistorical.objectiveScore).toBe(100);
-    expect(veryLowHistorical.qualityScore).toBe(40);
+    expect(veryLowHistorical.objectiveScore).toBe(96);
+    expect(veryLowHistorical.qualityScore).toBe(90);
     expect(veryLowHistorical.advice).toBe("discuss");
 
     const unavailable = assessStoredApplication({

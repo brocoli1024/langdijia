@@ -95,13 +95,27 @@ test("complete lifestyle questionnaire persists all answers", async ({
         page.getByRole("link", { name: "開啟登入頁" }),
       ).toBeVisible();
       await expect(page.locator("[name=allergy]")).toHaveValue("0");
+      await page.route(
+        /\/api\/match(?:\?.*)?$/,
+        async (route) => {
+          await new Promise((r) => setTimeout(r, 350));
+          await route.continue();
+        },
+        { times: 1 },
+      );
     }
-    await page
-      .getByRole("button", {
-        name: step === 4 ? "查看配對" : "下一步",
-        exact: true,
-      })
-      .click();
+    const submitBtn = page.getByRole("button", {
+      name: step === 4 ? "查看配對" : "下一步",
+      exact: true,
+    });
+    await submitBtn.click();
+    if (step === 4) {
+      const waitingBtn = page.getByRole("button", {
+        name: /規則配對中…|AI 配對中…|Rules matching…|AI matching…/,
+      });
+      await expect(waitingBtn).toBeDisabled();
+      await expect(waitingBtn).toHaveAttribute("aria-busy", "true");
+    }
   }
   await expect(page).toHaveURL(/\/match\/result\/[^/?]+/);
   const firstId = new URL(page.url()).pathname.split("/").pop()!;
@@ -134,8 +148,17 @@ test("complete lifestyle questionnaire persists all answers", async ({
   // AC3: Verify separated priority picks vs all match results and score-band filtering without AI rerun.
   await expect(page.locator("#priority-picks")).toBeVisible();
   await expect(page.locator("#all-rankings")).toBeVisible();
+  await expect(page.locator(".match-source-badges")).toContainText(
+    /評分來源：規則評分|Scoring: Rules-based scoring/,
+  );
+  await expect(page.locator(".match-source-badges")).toContainText(
+    /解釋來源：規則說明|Explanations: Rules-based notes/,
+  );
   await expect(
-    page.getByRole("heading", { level: 2, name: /AI 優先推薦|AI priority picks/ }),
+    page.getByRole("heading", {
+      level: 2,
+      name: /規則優先推薦|Rules priority picks/,
+    }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { level: 2, name: /所有配對結果|All match results/ }),
@@ -258,7 +281,20 @@ test("complete lifestyle questionnaire persists all answers", async ({
     quiet: "1",
     allergy: "0",
   });
+  await page.route(
+    /\/api\/match\/rerun$/,
+    async (route) => {
+      await new Promise((r) => setTimeout(r, 350));
+      await route.continue();
+    },
+    { times: 1 },
+  );
   await page.getByRole("button", { name: "重新配對", exact: true }).click();
+  const rerunWaitingBtn = page.getByRole("button", {
+    name: /規則配對中…|AI 配對中…|Rules matching…|AI matching…/,
+  });
+  await expect(rerunWaitingBtn).toBeDisabled();
+  await expect(rerunWaitingBtn).toHaveAttribute("aria-busy", "true");
   await page.waitForURL((url) => {
     if (!url.pathname.startsWith("/match/result/")) return false;
     const nextId = url.pathname.split("/").pop();

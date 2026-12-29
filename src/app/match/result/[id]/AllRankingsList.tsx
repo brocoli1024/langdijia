@@ -27,6 +27,8 @@ const PAGE_SIZE = 12;
 export function MatchResultsSections({
   en,
   isLlm,
+  scoringProvider,
+  explanationProvider,
   topBatchCount,
   allItems,
   unavailableCount,
@@ -34,12 +36,22 @@ export function MatchResultsSections({
 }: {
   en: boolean;
   isLlm: boolean;
+  scoringProvider?: "llm" | "rules";
+  explanationProvider?: "llm" | "rules";
   topBatchCount: number;
   allItems: AllRankingViewItem[] | null;
   unavailableCount: number;
   prioritySection: ReactNode;
 }) {
   const t = (zh: string, english: string) => (en ? english : zh);
+  const effectiveScoring = scoringProvider ?? (isLlm ? "llm" : "rules");
+  const effectiveExplain = explanationProvider ?? (isLlm ? "llm" : "rules");
+  const priorityLabel =
+    effectiveScoring === "llm"
+      ? t("AI 優先推薦", "AI priority picks")
+      : effectiveExplain === "llm"
+        ? t("規則排序推薦（AI 說明）", "Rules-ranked picks (AI notes)")
+        : t("規則優先推薦", "Rules priority picks");
   const [activeBand, setActiveBand] = useState<ScoreBandId>("all");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
@@ -79,14 +91,7 @@ export function MatchResultsSections({
       >
         <div className="match-section-jumps">
           <a className="match-jump-link" href="#priority-picks">
-            <span>
-              {isLlm
-                ? t("AI 優先推薦", "AI priority picks")
-                : t(
-                    "AI 優先推薦（規則分析）",
-                    "AI priority picks (rules fallback)",
-                  )}
-            </span>
+            <span>{priorityLabel}</span>
             <strong>{topBatchCount}</strong>
           </a>
           <a className="match-jump-link" href="#all-rankings">
@@ -257,12 +262,7 @@ export function MatchResultsSections({
                           <div className="all-ranking-badges">
                             {item.inTopBatch && (
                               <span className="all-ranking-badge top">
-                                {isLlm
-                                  ? t("AI 優先推薦", "AI priority pick")
-                                  : t(
-                                      "規則優先推薦",
-                                      "Rules priority pick",
-                                    )}
+                                {priorityLabel}
                               </span>
                             )}
                             {item.hard && (

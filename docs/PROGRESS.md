@@ -204,3 +204,20 @@ ui-026 r1 2026-12-29T11:57:33+08:00 智慧配對問卷載入完成前僅顯示�
 org-027 r1 2026-12-29T12:51:02+08:00 抽出共用 organizationFilter 與 publicShelterFilter，套用至志工／中途選單與投遞交易、歷年捐款資金流向名單及資金頁查詢，並補齊整合與 E2E 測試。已完成實作與靜態檢查，動態 lint/typecheck/test/e2e 交由 Codex 執行器補驗。
 org-027 r2 2026-12-29T12:55:05+08:00 新增 SQLite migration 20261229000200_association_provider，透過 RENAME/ADD/UPDATE/DROP 擴充 Pet.providerType CHECK 允許 ASSOCIATION 並保留既有值與 NOT NULL DEFAULT 限制；靜態核對 adoption-access.test.ts 保留三種身分與 ASSOCIATION fixture。動態測試與記憶體 SQLite 資料保留驗證交由 Codex 補驗。
 org-027 本機驗收通過。型別檢查、lint（略過 cinema-hf 與產生的 .next-e2e-*）、270 項 Vitest 及 3 項 Playwright 測試通過。已在記憶體 SQLite 驗證既有送養類型、案件關聯與資料完整性。
+
+## 2026-12-29 eight-029 第 1 輪
+實作收容所送養獨立入口（AC1）、收容所工作台首屏重設計（AC2）、save-match 全量匿名結構特徵分批 AI 評分與快取回退（AC3）、領養問卷 7 大情境選項與交叉矛盾提示（AC4）、BasicFields 與領養問卷 0–99 下拉與共處經驗（AC5）、scoring.ts 條件/品質 70/30 計分與明細（AC6）、收容所與會員送養案件列表展開資訊（AC7）、Wizard 與 RerunMatchButton 真實等待狀態與來源區分（AC8）。僅本機修改，不連外部服務、不更動既有資料庫。已完成本機實作與驗證：`pnpm typecheck` 通過、ESLint（排除既有未追蹤 `cinema-hf/**` 與 `.next-e2e-*/**`）零錯誤、`pnpm test` 36/36（281/281 測試）通過。未執行 live 外部 AI 測試、未建置/部署、未提交。
+
+## 2026-12-29 eight-029 第 2 輪
+修正 AC3 動態完整索引模板評分（`{"scores":{"0":0,...}}`）、嚴格校驗與禁全 0、失敗重試 1 次、匿名固定英文 `semanticAnswers` 白名單、in-flight 快取僅共用數值分數、移除 `matching.ts` 未使用 `checkRateLimit`、`sources.ts` 舊資料無 `scoringProvider` 一律視為 `rules`、對齊前端配對總時限（105s）、擴充 `scripts/test-iai-score.ts --full`（216 合成資料與請求上限）。修正 Wizard 寵物編輯未完成清除舊摘要與切到 0 清除附屬值、前後端一致要求數量及 >0 共處經驗、保留舊申請閱讀與舊會員自由文字。對齊 `/shelter` 待追蹤連結與 `pendingReview` 篩選並恢復 `pm-task` class。更新 E2E 定位與增加 390px 收容所無橫溢、入口、案件及等待狀態斷言。
+
+## 2026-12-29 eight-029 第 3 輪
+處理 AC5（`Wizard.tsx` 舊 `pets` textarea 改 hidden register 並自動同步摘要、唯讀保留舊資料、移除交叉提示重複 `role="status"` 衝突、伺服器由結構化欄位推導 `pets` 摘要防偽造、更新 `adoption-{match,routing}.spec.ts` 略過 `pets` 並在選完 0 後驗證 hidden 值與無可編輯欄位）與 AC3（移除數值範本、改用中文 system prompt 與簡短特徵逐行 user content、direct map 與既有兩格式支援、每批 12 隻並行 3 依 ID 穩定混排、硬衝突上限 45、非硬衝突採純 AI 分數、更新 `scripts/test-iai-score.ts` 印分數分布與用量覆蓋率）。僅本機修改與離線測試，不連外部服務。
+
+## 2026-12-29 eight-029 第 4 輪
+處理 AC3（`formatCompactPetLine` 月齡改為年齡段以避免模型照抄月齡為分數、`scripts/test-iai-score.ts --full` 逾時對齊產品 25s、補邊界與無精確月齡單測）與 AC5（`adoption-match.spec.ts` staff 登入穩定等待、`adoption-routing.spec.ts` `/shelter/followups` `net::ERR_ABORTED` 單次重試、Wizard step8 與案件檢視移除重複顯示衍生 `petsSpecies` 等原始代碼）。僅本機修改與離線測試，不連外部服務。
+已完成本輪本機修改與離線驗證：`pnpm typecheck` 通過、變更 8 檔 ESLint 零錯誤、`pnpm test` 36/36（285/285）通過、`git diff --check` 通過。未執行 live AI、E2E 或 git 寫入；E2E 與 live 交由 Codex 補驗。
+
+## 2026-12-29 eight-029 第 5 輪
+只修測試資料衝突與 E2E 定位／登入導覽穩定性（禁止修改產品程式）：將 `scripts/e2e-isolation.ts` 第 2 隔離帳號改指派 `shelter-3`（暖日中途站）與對應名稱，同步 `tests/e2e/shelter-isolation.spec.ts` 雙向隔離斷言為 `shelter-1` / `shelter-3` 與 `pet-001` / `pet-003`，並強化 `tests/e2e/adoption-routing.spec.ts` 登入導覽重試與後段 `#staff` 定位，保留原 `shelter-2` 未指派告警與所有斷言。
+已完成本輪本機修改與靜態驗證：`pnpm typecheck` 通過、變更 3 檔 ESLint 零錯誤、`git diff --check` 通過。未執行 E2E、unit/live 測試或 git 寫入；E2E 交由 Codex 補驗。

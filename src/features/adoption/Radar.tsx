@@ -18,14 +18,23 @@ export function RadarPlot({
 }) {
   const maxima: Record<string, number> = {
     environment: 20,
+    economy: 20,
+    companionship: 20,
+    knowledge: 15,
+    commitment: 15,
+    contingency: 10,
     permission: 15,
     family: 15,
-    companionship: 15,
     welfare: 15,
     continuity: 10,
     preparation: 10,
   };
-  const entries = Object.entries(values).filter(([k]) => k in maxima);
+  const hasNewCompanionship = "economy" in values || "knowledge" in values;
+  const resolvedMaxima: Record<string, number> = {
+    ...maxima,
+    companionship: hasNewCompanionship ? 20 : 15,
+  };
+  const entries = Object.entries(values).filter(([k]) => k in resolvedMaxima);
   if (entries.length === 0) {
     return (
       <p>
@@ -37,7 +46,7 @@ export function RadarPlot({
   }
   const data = entries.map(([k, v]) => ({
     dimension: label(k, lang),
-    value: (100 * v) / maxima[k],
+    value: (100 * v) / resolvedMaxima[k],
   }));
   return (
     <>
@@ -59,7 +68,7 @@ export function RadarPlot({
       <ul>
         {entries.map(([k, v]) => (
           <li key={k}>
-            {label(k, lang)} · {v}/{maxima[k]}
+            {label(k, lang)} · {v}/{resolvedMaxima[k]}
           </li>
         ))}
       </ul>

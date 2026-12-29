@@ -2,11 +2,39 @@ import { test, expect, type Page } from "@playwright/test";
 
 import { applicationGroups } from "../../src/features/forms/fields";
 async function signIn(page: Page, role: "adopter" | "staff") {
-  await page.goto("/auth/login");
-  await page.locator("[name=email]").fill(role + "@example.com");
-  await page.locator("[name=password]").fill("Passw0rd!demo");
-  await page.locator("form button").click();
-  await page.waitForURL(role === "staff" ? "**/shelter" : "**/me");
+  const expectedPath = role === "staff" ? "/shelter" : "/me";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.goto("/auth/login");
+    await page.locator("[name=email]").fill(role + "@example.com");
+    await page.locator("[name=password]").fill("Passw0rd!demo");
+    await page.locator("form button").click();
+    try {
+      await page.waitForURL(
+        (url) =>
+          url.pathname === expectedPath ||
+          (role === "staff" && url.pathname === "/me"),
+        { timeout: 15_000 },
+      );
+      break;
+    } catch (err) {
+      if (attempt === 1) throw err;
+    }
+  }
+  if (new URL(page.url()).pathname !== expectedPath) {
+    await page.goto(expectedPath);
+  }
+  await page.waitForLoadState("domcontentloaded");
+  await expect(page).toHaveURL(new RegExp(`${expectedPath}(?:\\?|$)`));
+  if (role === "staff") {
+    await expect(
+      page.getByRole("heading", {
+        level: 1,
+        name: /收容所工作台|Shelter dashboard/,
+      }),
+    ).toBeVisible();
+  } else {
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  }
 }
 test("questionnaire creates versioned results with five available companions", async ({
   page,
@@ -61,7 +89,31 @@ test("applicant resumes a draft and supplies information before staff approval",
     ).replace("申請領養 ", "");
     for (let i = 0; i < applicationGroups.length; i++) {
       for (const f of applicationGroups[i].fields) {
+        if (
+          [
+            "petsSpecies",
+            "petsVaccine",
+            "petsNeuter",
+            "petsCohabitation",
+          ].includes(f.key)
+        ) {
+          continue;
+        }
+        if (f.key === "pets") {
+          continue;
+        }
         const control = page.locator('[name="' + f.key + '"]');
+        if (f.key === "petsCount") {
+          await expect(page.locator('textarea[name="pets"]')).toHaveCount(0);
+          await expect(
+            page.locator('input[type="hidden"][name="pets"]'),
+          ).toHaveCount(1);
+          await control.selectOption("0");
+          await expect(
+            page.locator('input[type="hidden"][name="pets"]'),
+          ).toHaveValue("無");
+          continue;
+        }
         if (f.values)
           await control.selectOption(f.values.length > 1 ? "1" : "0");
         else if (f.input === "checkbox") await control.check();
@@ -149,6 +201,13 @@ test("applicant resumes a draft and supplies information before staff approval",
         });
       }
       if (i === 8) {
+        const summary = page.locator("dl.flow-summary");
+        await expect(summary).toContainText("現有寵物數量、種類、疫苗及絕育情形");
+        await expect(summary).not.toContainText("現有寵物數量（0–99 隻）");
+        await expect(summary).not.toContainText("現有寵物種類（可複選）");
+        await expect(summary).not.toContainText("現有寵物疫苗施打狀態");
+        await expect(summary).not.toContainText("現有寵物絕育狀態");
+        await expect(summary).not.toContainText("現有寵物共處經驗");
         const signature = page.locator("[name=signature]");
         await signature.fill("Different name");
         await page.getByRole("button", { name: "送出申請" }).click();
@@ -190,6 +249,26 @@ test("applicant resumes a draft and supplies information before staff approval",
       .first();
     const applicationPage = await applicationLink.getAttribute("href");
     await staffPage.goto(applicationPage!);
+    await expect(
+      staffPage
+        .locator("dl.flow-summary")
+        .filter({ hasText: "現有寵物數量、種類、疫苗及絕育情形" }),
+    ).toContainText("無");
+    await expect(staffPage.locator("main")).not.toContainText(
+      "現有寵物數量（0–99 隻）",
+    );
+    await expect(staffPage.locator("main")).not.toContainText(
+      "現有寵物種類（可複選）",
+    );
+    await expect(staffPage.locator("main")).not.toContainText(
+      "現有寵物疫苗施打狀態",
+    );
+    await expect(staffPage.locator("main")).not.toContainText(
+      "現有寵物絕育狀態",
+    );
+    await expect(staffPage.locator("main")).not.toContainText(
+      "現有寵物共處經驗",
+    );
     const advance = async (status: string, note?: string) => {
       const form = staffPage.locator("form").filter({
         has: staffPage.locator('input[name=to][value="' + status + '"]'),

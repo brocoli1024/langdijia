@@ -5,6 +5,8 @@ import {
   formatPetsSummary,
   MAX_PETS_LENGTH,
   parsePetsSummary,
+  PET_COHABITATION_OPTIONS,
+  PET_COUNT_OPTIONS,
   PET_NEUTER_OPTIONS,
   PET_SPECIES_OPTIONS,
   PET_VACCINE_OPTIONS,
@@ -12,6 +14,7 @@ import {
   resolveTwDistrict,
   TW_CITIES,
   TW_DISTRICTS,
+  type PetCohabitationKey,
   type PetNeuterKey,
   type PetSpeciesKey,
   type PetVaccineKey,
@@ -34,10 +37,11 @@ export function BasicFields({
     resolveTwDistrict(initial.city, initial.district),
   );
   const [initialPets] = useState(() => parsePetsSummary(initial.pets));
-  const [hasPets, setHasPets] = useState<"" | "no" | "yes">(
-    initialPets.hasPets,
-  );
-  const [petsCount, setPetsCount] = useState(initialPets.count);
+  const [petsCount, setPetsCount] = useState(() => {
+    if (initialPets.hasPets === "no") return "0";
+    if (initialPets.count) return initialPets.count;
+    return "";
+  });
   const [petsSpecies, setPetsSpecies] = useState<PetSpeciesKey[]>(
     initialPets.species,
   );
@@ -47,9 +51,15 @@ export function BasicFields({
   const [petsNeuter, setPetsNeuter] = useState<"" | PetNeuterKey>(
     initialPets.neuter,
   );
+  const [petsCohabitation, setPetsCohabitation] = useState<
+    "" | PetCohabitationKey
+  >(initialPets.cohabitation ?? "");
   const [petsLegacy, setPetsLegacy] = useState(initialPets.legacyNote);
   const petsLegacyRef = useRef<HTMLInputElement>(null);
 
+  const countNum = /^\d+$/.test(petsCount) ? Number(petsCount) : -1;
+  const hasPets: "" | "no" | "yes" =
+    countNum === 0 ? "no" : countNum > 0 ? "yes" : initialPets.hasPets === "yes" ? "yes" : "";
   const min = minimumPeople(values);
   const districts = city ? (TW_DISTRICTS[city] ?? []) : [];
   const showLegacyNote = initialPets.legacyNote.length > 0;
@@ -65,6 +75,7 @@ export function BasicFields({
         species: petsSpecies,
         vaccine: petsVaccine,
         neuter: petsNeuter,
+        ...(petsCohabitation ? { cohabitation: petsCohabitation } : {}),
         legacyNote: petsLegacy,
       }).length
     : petsLegacy.trim().length;
@@ -168,50 +179,42 @@ export function BasicFields({
           return (
             <fieldset key={f.key} className={styles.petsBox}>
               <legend className={styles.legend}>
-                {t("目前是否飼養寵物", "Do you currently have pets?")}
+                {t("現有寵物狀況", "Current pets")}
               </legend>
-              <div className={styles.choiceGroup}>
-                <label className={styles.choice}>
-                  <input
-                    type="radio"
-                    name="petsHas"
-                    value="no"
-                    required
-                    checked={hasPets === "no"}
-                    onChange={() => setHasPets("no")}
-                  />
-                  <span>{t("無", "No")}</span>
-                </label>
-                <label className={styles.choice}>
-                  <input
-                    type="radio"
-                    name="petsHas"
-                    value="yes"
-                    required
-                    checked={hasPets === "yes"}
-                    onChange={() => setHasPets("yes")}
-                  />
-                  <span>{t("有", "Yes")}</span>
-                </label>
-              </div>
+              <input type="hidden" name="petsHas" value={hasPets} />
+              <label>
+                {t("現有寵物數量（0–99 隻）", "Number of current pets (0–99)")}
+                <select
+                  name="petsCount"
+                  required
+                  autoComplete={disableAutoComplete ? "off" : undefined}
+                  value={petsCount}
+                  onChange={(e) => {
+                    const nextCount = e.target.value;
+                    setPetsCount(nextCount);
+                    if (nextCount === "0" || nextCount === "") {
+                      setPetsSpecies([]);
+                      setPetsVaccine("");
+                      setPetsNeuter("");
+                      setPetsCohabitation("");
+                    }
+                  }}
+                >
+                  <option value="">{t("請選擇數量", "Select count")}</option>
+                  {PET_COUNT_OPTIONS.map((n) => (
+                    <option key={n} value={n}>
+                      {n === "0"
+                        ? t("0（無現有寵物）", "0 (No current pets)")
+                        : en
+                          ? `${n}`
+                          : `${n} 隻`}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
               {hasPets === "yes" && (
                 <div className={styles.petsDetails}>
-                  <label>
-                    {t("現有寵物數量", "Number of current pets")}
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      name="petsCount"
-                      min={1}
-                      max={99}
-                      required
-                      autoComplete={disableAutoComplete ? "off" : undefined}
-                      value={petsCount}
-                      onChange={(e) => setPetsCount(e.target.value)}
-                    />
-                  </label>
-
                   <fieldset className={styles.subGroup}>
                     <legend className={styles.subLegend}>
                       {t(
@@ -279,6 +282,28 @@ export function BasicFields({
                     </select>
                   </label>
 
+                  <label>
+                    {t("共處經驗", "Cohabitation experience")}
+                    <select
+                      name="petsCohabitation"
+                      required
+                      autoComplete={disableAutoComplete ? "off" : undefined}
+                      value={petsCohabitation}
+                      onChange={(e) =>
+                        setPetsCohabitation(
+                          e.target.value as "" | PetCohabitationKey,
+                        )
+                      }
+                    >
+                      <option value="">{t("請選擇", "Select")}</option>
+                      {PET_COHABITATION_OPTIONS.map((option) => (
+                        <option key={option.key} value={option.key}>
+                          {t(...option.label)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
                   {showLegacyNote && (
                     <label>
                       {t(
@@ -314,8 +339,8 @@ export function BasicFields({
                       )}
                       <small id="pets-legacy-hint" className={styles.hint}>
                         {t(
-                          "已保留原先填寫的文字，請補選上方欄位以更新格式。",
-                          "Your previous text is preserved. Complete the fields above to update.",
+                          "已保留原先填寫的文字，請補選上方數量與欄位以更新格式。",
+                          "Your previous text is preserved. Complete the count and fields above to update.",
                         )}
                       </small>
                     </label>

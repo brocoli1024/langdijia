@@ -10,5 +10,5 @@ export async function fillMemberBasic(page: Page) {
     await page.locator("[name=" + key + "]").selectOption("0");
   await page.locator('[name="city"]').selectOption("台北市");
   await page.locator('[name="district"]').selectOption("大安區");
-  await page.locator('[name="petsHas"][value="no"]').check();
+  await page.locator('[name="petsCount"]').selectOption("0");
 }

@@ -7,6 +7,7 @@ import {
 import {
   applicationAdvice,
   calibrateStoredScore,
+  combineCompositeScore,
   hardFlagScoreCap,
   scoreApplication,
   type Animal,
@@ -147,19 +148,19 @@ export function assessStoredApplication(
       hardCap !== null && credibility.maxScore !== null
         ? Math.min(hardCap, credibility.maxScore)
         : (hardCap ?? credibility.maxScore);
-    const recomputedTotal = Math.min(
+    const combined = combineCompositeScore(
       recomputed.objectiveScore,
-      credibility.qualityScore ?? 100,
-      safetyCap ?? 100,
+      credibility.qualityScore,
+      safetyCap,
     );
-    const total = Math.min(recomputedTotal, storedCalibrated.rawTotal);
+    const total = Math.min(combined.total, storedCalibrated.rawTotal);
     return {
       total,
       rawTotal: storedCalibrated.rawTotal,
       objectiveScore: recomputed.objectiveScore,
       qualityScore: credibility.qualityScore,
       cap: safetyCap,
-      capped: total < recomputed.objectiveScore,
+      capped: total < combined.weighted,
       breakdown: recomputed.breakdown,
       hard,
       soft,

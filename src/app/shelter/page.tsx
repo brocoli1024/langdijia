@@ -6,6 +6,10 @@ import { followupLabels } from "@/features/followups/labels";
 import { shelterLabels } from "@/features/shelter/labels";
 import { label } from "@/features/adoption/labels";
 import { OPEN_APPLICATION_STATUSES } from "@/lib/adoption/state";
+import {
+  assessStoredApplication,
+  openApplicationPayload,
+} from "@/server/adoption/assessment";
 import { ShelterBowls } from "@/components/ShelterBowls";
 import { staff } from "@/server/staff";
 import { db } from "@/server/db";
@@ -18,8 +22,9 @@ import {
 import Link from "next/link";
 import { updatePet } from "./actions";
 import { switchShelter } from "./switch";
+import styles from "./shelter.module.css";
 
-const DASHBOARD_APPS_LIMIT = 30;
+const DASHBOARD_APPS_LIMIT = 20;
 
 export default async function Shelter({
   searchParams,
@@ -32,20 +37,122 @@ export default async function Shelter({
 }) {
   const localize = await recordLabel();
   const { m, locale } = await shelterLabels();
+  const en = locale === "en";
+  const t = (z: string, e: string) => (en ? e : z);
   const q = await searchParams;
   const u = await staff(),
     page = Math.max(0, Math.min(100, Number(firstSearchParam(q.page)) || 0)),
     createdId = firstSearchParam(q.created),
     petQuery = normalizePetQuery(q.pet);
-  const shelter = await db.shelter.findUnique({
-    where: { id: u.shelterId },
-    select: { name: true },
-  });
-  const accessibleShelters = await db.shelter.findMany({
-    where: managedShelters(u.id),
-    select: { id: true, name: true },
-    orderBy: { id: "asc" },
-  });
+  const now = new Date();
+
+  const [
+    shelter,
+    accessibleShelters,
+    pets,
+    toReviewCount,
+    needInfoCount,
+    handoffPendingCount,
+    followupPendingCount,
+    availablePetCount,
+    completedCount,
+    fetchedApps,
+    created,
+  ] = await Promise.all([
+    db.shelter.findUnique({
+      where: { id: u.shelterId },
+      select: { name: true },
+    }),
+    db.shelter.findMany({
+      where: managedShelters(u.id),
+      select: { id: true, name: true },
+      orderBy: { id: "asc" },
+    }),
+    db.pet.findMany({
+      where: { shelterId: u.shelterId },
+      skip: page * 10,
+      take: 10,
+      orderBy: { id: "asc" },
+      select: {
+        id: true,
+        name: true,
+        providerType: true,
+        status: true,
+        childFit: true,
+        petFit: true,
+      },
+    }),
+    db.adoptionApplication.count({
+      where: {
+        pet: { shelterId: u.shelterId },
+        status: { in: ["SUBMITTED", "IN_REVIEW"] },
+      },
+    }),
+    db.adoptionApplication.count({
+      where: {
+        pet: { shelterId: u.shelterId },
+        status: "NEED_INFO",
+      },
+    }),
+    db.adoptionApplication.count({
+      where: {
+        pet: { shelterId: u.shelterId, status: "PENDING" },
+        status: "APPROVED",
+      },
+    }),
+    db.adoptionFollowup.count({
+      where: {
+        application: { journey: { shelterId: u.shelterId } },
+        acknowledgedAt: null,
+        OR: [{ submittedAt: { not: null } }, { dueAt: { lte: now } }],
+      },
+    }),
+    db.pet.count({
+      where: { shelterId: u.shelterId, status: "AVAILABLE" },
+    }),
+    db.adoptionApplication.count({
+      where: {
+        pet: { shelterId: u.shelterId, status: "ADOPTED" },
+        status: "APPROVED",
+      },
+    }),
+    db.adoptionApplication.findMany({
+      where: {
+        pet: { shelterId: u.shelterId },
+        status: { not: "DRAFT" },
+      },
+      select: {
+        id: true,
+        status: true,
+        suitabilityScore: true,
+        scoreBreakdown: true,
+        flags: true,
+        answers: true,
+        updatedAt: true,
+        user: { select: { name: true } },
+        pet: {
+          select: {
+            name: true,
+            status: true,
+            size: true,
+            energy: true,
+            independence: true,
+            ageMonths: true,
+            specialNeeds: true,
+          },
+        },
+      },
+      orderBy: { updatedAt: "desc" },
+      ...(petQuery ? {} : { take: DASHBOARD_APPS_LIMIT }),
+    }),
+    createdId
+      ? db.pet.findFirst({
+          where: { id: createdId, shelterId: u.shelterId },
+          select: { id: true, name: true },
+        })
+      : Promise.resolve(null),
+  ]);
+
   const appCounts = new Map<string, number>();
   if (accessibleShelters.length > 1) {
     const countRows = await db.adoptionApplication.findMany({
@@ -64,33 +171,56 @@ export default async function Shelter({
       );
     }
   }
-  const pets = await db.pet.findMany({
-    where: { shelterId: u.shelterId },
-    skip: page * 10,
-    take: 10,
-    orderBy: { id: "asc" },
-    select: {
-      id: true,
-      name: true,
-      providerType: true,
-      status: true,
-      childFit: true,
-      petFit: true,
-    },
-  });
-  const fetchedApps = await db.adoptionApplication.findMany({
-    where: { pet: { shelterId: u.shelterId }, status: { not: "DRAFT" } },
-    select: {
-      id: true,
-      status: true,
-      pet: { select: { name: true } },
-    },
-    orderBy: { updatedAt: "desc" },
-    ...(petQuery ? {} : { take: DASHBOARD_APPS_LIMIT }),
-  });
-  const apps = petQuery
-    ? fetchedApps.filter((a) => matchesPetName(a.pet.name, petQuery, localize))
-    : fetchedApps;
+
+  const priorityOrder: Record<string, number> = {
+    SUBMITTED: 0,
+    NEED_INFO: 1,
+    IN_REVIEW: 2,
+    HOME_VISIT: 3,
+    APPROVED: 4,
+    REJECTED: 5,
+    WITHDRAWN: 6,
+  };
+
+  const apps = (
+    petQuery
+      ? fetchedApps.filter((a) => matchesPetName(a.pet.name, petQuery, localize))
+      : fetchedApps
+  )
+    .map((a) => {
+      const payload = openApplicationPayload(a.answers);
+      const applicantName =
+        payload?.answers?.name?.trim() ||
+        a.user?.name ||
+        t("未提供姓名", "Unnamed applicant");
+      const assessment = assessStoredApplication({
+        suitabilityScore: a.suitabilityScore,
+        scoreBreakdown: a.scoreBreakdown,
+        flags: a.flags,
+        answers: a.answers,
+        pet: a.pet,
+      });
+      return {
+        id: a.id,
+        status: a.status,
+        petName: a.pet.name,
+        petStatus: a.pet.status,
+        applicantName,
+        totalScore: assessment.total,
+        credibilityLevel: assessment.credibility.level,
+        isPendingHandoff: a.status === "APPROVED" && a.pet.status === "PENDING",
+        priority: priorityOrder[a.status] ?? 9,
+        updatedAt: a.updatedAt,
+      };
+    })
+    .sort((a, b) => {
+      if (a.isPendingHandoff !== b.isPendingHandoff) {
+        return a.isPendingHandoff ? -1 : 1;
+      }
+      if (a.priority !== b.priority) return a.priority - b.priority;
+      return b.updatedAt.getTime() - a.updatedAt.getTime();
+    });
+
   const pageHref = (target: number) => {
     const params = new URLSearchParams();
     if (target > 0) params.set("page", String(target));
@@ -98,28 +228,80 @@ export default async function Shelter({
     const qs = params.toString();
     return qs ? "/shelter?" + qs : "/shelter";
   };
-  const created = createdId
-    ? await db.pet.findFirst({
-        where: { id: createdId, shelterId: u.shelterId },
-        select: { id: true, name: true },
-      })
-    : null;
+
+  const metrics = [
+    {
+      href: "/shelter/applications?status=TO_REVIEW",
+      label: t("待審", "To review"),
+      count: toReviewCount,
+      hint: t("查看待審案件", "Open review queue"),
+      tone: toReviewCount > 0 ? styles.metricUrgent : "",
+    },
+    {
+      href: "/shelter/applications?status=NEED_INFO",
+      label: t("待補件", "Needs info"),
+      count: needInfoCount,
+      hint: t("檢視補件進度", "Check info requests"),
+      tone: needInfoCount > 0 ? styles.metricSun : "",
+    },
+    {
+      href: "/shelter/applications?status=HANDOFF_PENDING",
+      label: t("待交接", "Pending handoff"),
+      count: handoffPendingCount,
+      hint: t("安排確認交接", "Coordinate handoffs"),
+      tone: handoffPendingCount > 0 ? styles.metricMint : "",
+    },
+    {
+      href: "/shelter/followups?month=all&status=pendingReview",
+      label: t("待追蹤", "Follow-ups due"),
+      count: followupPendingCount,
+      hint: t("查看近況回報", "Open follow-ups"),
+      tone: followupPendingCount > 0 ? styles.metricSun : "",
+    },
+    {
+      href: "#shelter-pets",
+      label: t("刊登", "Listed pets"),
+      count: availablePetCount,
+      hint: t("前往毛孩清單", "Jump to pets"),
+      tone: "",
+    },
+    {
+      href: "/shelter/applications?status=COMPLETED",
+      label: t("已完成", "Completed"),
+      count: completedCount,
+      hint: t("查看完成紀錄", "View completed"),
+      tone: styles.metricMint,
+    },
+  ];
+
   return (
-    <section className="pm-panel">
-      <Link href="/me">{m.back}</Link>
-      <h1>{m.dashboard}</h1>
-      {shelter && (
-        <p>
-          <strong>{localize(shelter.name)}</strong> ·{" "}
-          {locale === "en"
-            ? "Showing only this shelter’s pets and applications."
-            : "僅顯示本收容所的毛孩與領養申請。"}
-        </p>
-      )}
+    <section className={styles.dashboard}>
+      <Link href="/me" className={styles.backLink}>
+        ← {m.back}
+      </Link>
+
+      <header className={styles.hero}>
+        <div>
+          <span className={styles.eyebrow}>
+            {shelter ? localize(shelter.name) : m.dashboard}
+          </span>
+          <h1>{m.dashboard}</h1>
+          <p className={styles.scopeNote}>
+            {t(
+              "僅顯示本收容所的毛孩、待辦案件與近況追蹤，資料依所屬組織嚴格隔離。",
+              "Showing only this shelter’s pets, applications, and follow-ups under strict organization isolation.",
+            )}
+          </p>
+        </div>
+        <Link href="/shelter/pets/new" className={styles.primaryCta}>
+          ＋ {m.create}
+        </Link>
+      </header>
+
       {accessibleShelters.length > 1 && (
-        <form key={u.shelterId} action={switchShelter} className="pm-task">
+        <form key={u.shelterId} action={switchShelter} className={styles.switcher}>
           <label htmlFor="activeShelter">
-            {locale === "en" ? "Active shelter" : "目前管理的收容所"}
+            {t("目前管理的收容所", "Active shelter")}
             <select
               id="activeShelter"
               name="activeShelter"
@@ -130,7 +312,7 @@ export default async function Shelter({
                 return (
                   <option key={s.id} value={s.id}>
                     {localize(s.name)} (
-                    {locale === "en"
+                    {en
                       ? `${count} open ${count === 1 ? "case" : "cases"}`
                       : `${count} 筆未結案`}
                     )
@@ -139,136 +321,213 @@ export default async function Shelter({
               })}
             </select>
           </label>
-          <button type="submit">
-            {locale === "en" ? "Switch shelter" : "切換收容所"}
-          </button>
+          <button type="submit">{t("切換收容所", "Switch shelter")}</button>
         </form>
       )}
+
       {created && (
-        <p role="status">
+        <p role="status" className={styles.statusBanner}>
           {m.published}{" "}
           <Link href={"/pets/" + created.id}>
             {localize(created.name)} · {m.view}
           </Link>
         </p>
       )}
-      <nav className="pm-links">
-        <Link href="/shelter/pets/new">{m.create}</Link>
+
+      <nav
+        className={styles.metricsGrid}
+        aria-label={t("收容所案件總覽", "Shelter case metrics")}
+      >
+        {metrics.map((item) => (
+          <Link
+            key={item.label}
+            href={item.href}
+            className={`${styles.metricCard} ${item.tone}`}
+          >
+            <span className={styles.metricLabel}>{item.label}</span>
+            <strong className={styles.metricValue}>{item.count}</strong>
+            <span className={styles.metricHint}>{item.hint} →</span>
+          </Link>
+        ))}
+      </nav>
+
+      <nav
+        className={styles.quickNav}
+        aria-label={t("收容所快捷功能", "Shelter quick links")}
+      >
         <Link href="/shelter/applications">{m.review}</Link>
         <Link href="/shelter/followups">{followupLabels(locale).staff}</Link>
         <Link href="/shelter/supplies">
-          {locale === "en" ? "Supply needs and deliveries" : "物資需求與收貨"}
+          {t("物資需求與收貨", "Supply needs and deliveries")}
         </Link>
         <Link href="/shelter/donations">{m.donations} →</Link>
       </nav>
-      <h2>{m.apps}</h2>
-      <form method="get" className="pm-task">
-        {page > 0 && <input type="hidden" name="page" value={String(page)} />}
-        <label>
-          {locale === "en"
-            ? "Search applications by pet name"
-            : "依毛孩名字搜尋申請"}
-          <input
-            type="search"
-            name="pet"
-            maxLength={60}
-            defaultValue={petQuery}
-            placeholder={locale === "en" ? "Pet name" : "輸入毛孩名字"}
-          />
-        </label>
-        <div className="pm-game-exit">
-          <button>{locale === "en" ? "Search" : "搜尋"}</button>
-          {petQuery && (
-            <Link href={page > 0 ? "/shelter?page=" + page : "/shelter"}>
-              {locale === "en" ? "Clear" : "清除搜尋"}
-            </Link>
-          )}
-        </div>
-      </form>
-      {apps.length ? (
-        apps.map((a) => (
-          <p key={a.id}>
-            <Link href={"/shelter/applications/" + a.id}>
-              {localize(a.pet.name)} · {label(a.status, locale)} →
-            </Link>
-          </p>
-        ))
-      ) : (
-        <p>
-          {petQuery
-            ? locale === "en"
-              ? "No matching applications."
-              : "尚無符合的申請。"
-            : m.noApps}
-        </p>
-      )}
-      {!petQuery && (
-        <p>
-          {apps.length > 0 &&
-            (locale === "en"
-              ? `Showing up to ${DASHBOARD_APPS_LIMIT} latest applications. `
-              : `最多顯示最新 ${DASHBOARD_APPS_LIMIT} 筆申請。`)}
+
+      <section className={styles.section} aria-labelledby="todo-queue-heading">
+        <div className={styles.sectionHead}>
+          <h2 id="todo-queue-heading">
+            {t("待辦清單與案件", "Action queue & cases")}
+          </h2>
           <Link href="/shelter/applications">
-            {locale === "en" ? "View all cases →" : "查看全部案件 →"}
+            {t("查看全部案件 →", "View all cases →")}
           </Link>
-        </p>
-      )}
-      <ShelterBowls shelterId={u.shelterId} />
-      <h2>{m.pets}</h2>
-      {pets.map((p) => (
-        <form key={p.id} action={updatePet} className="pm-task">
-          <input type="hidden" name="id" value={p.id} />
-          <label>
-            {m.name}
-            <input name="name" defaultValue={p.name} required />
-          </label>
-          <ProviderSelect english={locale === "en"} value={p.providerType} />
-          <label>
-            {m.status}
-            <select name="status" defaultValue={p.status}>
-              {[
-                "AVAILABLE",
-                "PENDING",
-                "HOLD",
-                "ADOPTED",
-                "TRANSFERRED",
-                "DECEASED",
-              ].map((s) => (
-                <option key={s} value={s}>
-                  {m[s as keyof typeof m]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
+        </div>
+
+        <form method="get" className={styles.searchBar}>
+          {page > 0 && <input type="hidden" name="page" value={String(page)} />}
+          <label htmlFor="shelter-pet-search">
+            {t("依毛孩名字搜尋待辦案件", "Search cases by pet name")}
             <input
-              type="checkbox"
-              name="childFit"
-              defaultChecked={p.childFit === true}
+              id="shelter-pet-search"
+              type="search"
+              name="pet"
+              maxLength={60}
+              defaultValue={petQuery}
+              placeholder={t("輸入毛孩名字", "Pet name")}
             />
-            {locale === "en"
-              ? "Assessed as suitable with young children"
-              : "已評估適合與幼兒相處"}
           </label>
-          <label>
-            <input
-              type="checkbox"
-              name="petFit"
-              defaultChecked={p.petFit === true}
-            />
-            {locale === "en"
-              ? "Assessed as suitable with other pets"
-              : "已評估適合與其他寵物相處"}
-          </label>
-          <button>{m.save}</button>
+          <div className={styles.searchActions}>
+            <button type="submit">{t("搜尋", "Search")}</button>
+            {petQuery && (
+              <Link href={page > 0 ? "/shelter?page=" + page : "/shelter"}>
+                {t("清除搜尋", "Clear")}
+              </Link>
+            )}
+          </div>
         </form>
-      ))}
-      <nav>
-        {page > 0 && <Link href={pageHref(page - 1)}>{m.previous}　</Link>}
-        {pets.length === 10 && (
-          <Link href={pageHref(page + 1)}>{m.next} →</Link>
+
+        {apps.length ? (
+          <ul className={styles.todoList}>
+            {apps.map((a) => {
+              const badgeClass = a.isPendingHandoff
+                ? `${styles.statusBadge} ${styles.statusApproved}`
+                : a.status === "SUBMITTED" || a.status === "NEED_INFO"
+                  ? `${styles.statusBadge} ${styles.statusUrgent}`
+                  : styles.statusBadge;
+              return (
+                <li key={a.id} className={styles.todoItem}>
+                  <div className={styles.todoMain}>
+                    <Link
+                      href={"/shelter/applications/" + a.id}
+                      className={styles.todoPetName}
+                    >
+                      {localize(a.petName)}
+                    </Link>
+                    <div className={styles.todoMeta}>
+                      <span className={badgeClass}>
+                        {a.isPendingHandoff
+                          ? t("待交接", "Pending handoff")
+                          : label(a.status, locale)}
+                      </span>
+                      <span>
+                        {t("申請人：", "Applicant: ")}
+                        {a.applicantName}
+                      </span>
+                      <span>
+                        {t("總分", "Score")} {a.totalScore}/100
+                      </span>
+                      {a.credibilityLevel === "low" && (
+                        <strong style={{ color: "var(--accent)" }}>
+                          {t("需優先核對", "Priority review")}
+                        </strong>
+                      )}
+                    </div>
+                  </div>
+                  <Link
+                    href={"/shelter/applications/" + a.id}
+                    className={styles.todoAction}
+                  >
+                    {t("檢視案件 →", "Open case →")}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className={styles.emptyBox}>
+            {petQuery
+              ? t("尚無符合的案件。", "No matching cases.")
+              : m.noApps}
+          </p>
         )}
-      </nav>
+      </section>
+
+      <section className={styles.section}>
+        <ShelterBowls shelterId={u.shelterId} />
+      </section>
+
+      <section
+        id="shelter-pets"
+        className={styles.section}
+        aria-labelledby="shelter-pets-heading"
+      >
+        <div className={styles.sectionHead}>
+          <h2 id="shelter-pets-heading">{m.pets}</h2>
+          <Link href="/shelter/pets/new">＋ {m.create}</Link>
+        </div>
+        <div className={styles.petGrid}>
+          {pets.map((p) => (
+            <form
+              key={p.id}
+              action={updatePet}
+              className={`pm-task ${styles.petCard}`}
+            >
+              <input type="hidden" name="id" value={p.id} />
+              <label>
+                {m.name}
+                <input name="name" defaultValue={p.name} required />
+              </label>
+              <ProviderSelect english={en} value={p.providerType} />
+              <label>
+                {m.status}
+                <select name="status" defaultValue={p.status}>
+                  {[
+                    "AVAILABLE",
+                    "PENDING",
+                    "HOLD",
+                    "ADOPTED",
+                    "TRANSFERRED",
+                    "DECEASED",
+                  ].map((s) => (
+                    <option key={s} value={s}>
+                      {m[s as keyof typeof m]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  name="childFit"
+                  defaultChecked={p.childFit === true}
+                />
+                {t(
+                  "已評估適合與幼兒相處",
+                  "Assessed as suitable with young children",
+                )}
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  name="petFit"
+                  defaultChecked={p.petFit === true}
+                />
+                {t(
+                  "已評估適合與其他寵物相處",
+                  "Assessed as suitable with other pets",
+                )}
+              </label>
+              <button type="submit">{m.save}</button>
+            </form>
+          ))}
+        </div>
+        <nav className={styles.pagination}>
+          {page > 0 && <Link href={pageHref(page - 1)}>{m.previous}</Link>}
+          {pets.length === 10 && (
+            <Link href={pageHref(page + 1)}>{m.next} →</Link>
+          )}
+        </nav>
+      </section>
     </section>
   );
 }

@@ -145,6 +145,12 @@
   gap: 0.5rem 0.9rem;
   flex-wrap: wrap;
 }
+.match-source-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
 .match-provider {
   display: inline-flex;
   align-items: center;

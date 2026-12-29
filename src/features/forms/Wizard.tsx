@@ -2,7 +2,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useRouter } from "next/navigation";
-import { applicationGroups, tr, type Answers, type Lang } from "./fields";
+import {
+  applicationGroups,
+  STRUCTURED_PET_HELPER_KEYS,
+  tr,
+  type Answers,
+  type Lang,
+} from "./fields";
 import {
   careSkillKeys,
   lifestyleGroups,
@@ -16,6 +22,25 @@ import {
   stripLegacyLifestyleKeys,
   writeMatchDraft,
 } from "@/lib/matching/answers";
+import {
+  formatPetsSummary,
+  parsePetsSummary,
+  PET_COHABITATION_OPTIONS,
+  PET_COUNT_OPTIONS,
+  PET_NEUTER_OPTIONS,
+  PET_SPECIES_OPTIONS,
+  PET_VACCINE_OPTIONS,
+  type PetCohabitationKey,
+  type PetNeuterKey,
+  type PetSpeciesKey,
+  type PetVaccineKey,
+} from "@/lib/member-basic";
+import {
+  crossHintText,
+  evaluateCrossContradictions,
+} from "@/lib/adoption/scenarios";
+
+import { MATCH_CLIENT_TIMEOUT_MS } from "@/lib/matching/sources";
 import {
   saveApplication,
   attachPhoto,
@@ -39,6 +64,7 @@ export function Wizard({
   matchOptions,
   matchUserId,
   matchSourceKey,
+  matchMode = "rules",
   attachments = [],
   initial = {},
   initialIgnorePreferences = false,
@@ -50,6 +76,7 @@ export function Wizard({
   matchOptions?: string;
   matchUserId?: string;
   matchSourceKey?: string;
+  matchMode?: "llm" | "rules";
   attachments?: { id: string; kind: string }[];
   initial?: Answers;
   initialIgnorePreferences?: boolean;
@@ -73,8 +100,20 @@ export function Wizard({
   const [draftReady, setDraftReady] = useState(!matchDraftEnabled);
   const router = useRouter();
   const safeInitial = petId ? initial : stripLegacyLifestyleKeys(initial);
+  const parsedInitPets = parsePetsSummary(safeInitial.pets);
+  const initPetsCount =
+    safeInitial.petsCount !== undefined && safeInitial.petsCount !== ""
+      ? safeInitial.petsCount
+      : parsedInitPets.hasPets === "no"
+        ? "0"
+        : parsedInitPets.count || "";
   const defaultValues: Answers = petId
-    ? safeInitial
+    ? {
+        ...safeInitial,
+        ...(initPetsCount === "0"
+          ? { petsCount: "0", pets: "無" }
+          : {}),
+      }
     : {
         ...(safeInitial.appearance === undefined ? { appearance: "1" } : {}),
         ...safeInitial,
@@ -84,6 +123,98 @@ export function Wizard({
     defaultValues,
   });
   const values = useWatch({ control });
+  const [parsedInitialPets] = useState(() => parsePetsSummary(initial.pets));
+  const [wizardPetsCount, setWizardPetsCount] = useState(() => {
+    if (initial.petsCount !== undefined && initial.petsCount !== "") {
+      return initial.petsCount;
+    }
+    if (parsedInitialPets.hasPets === "no") return "0";
+    if (parsedInitialPets.count) return parsedInitialPets.count;
+    return "";
+  });
+  const [wizardPetsSpecies, setWizardPetsSpecies] = useState<PetSpeciesKey[]>(
+    () => {
+      if (initial.petsSpecies) {
+        return initial.petsSpecies
+          .split(",")
+          .filter(Boolean) as PetSpeciesKey[];
+      }
+      return parsedInitialPets.species;
+    },
+  );
+  const [wizardPetsVaccine, setWizardPetsVaccine] = useState<
+    "" | PetVaccineKey
+  >(() => (initial.petsVaccine as PetVaccineKey) || parsedInitialPets.vaccine);
+  const [wizardPetsNeuter, setWizardPetsNeuter] = useState<"" | PetNeuterKey>(
+    () => (initial.petsNeuter as PetNeuterKey) || parsedInitialPets.neuter,
+  );
+  const [wizardPetsCohabitation, setWizardPetsCohabitation] = useState<
+    "" | PetCohabitationKey
+  >(
+    () =>
+      (initial.petsCohabitation as PetCohabitationKey) ||
+      parsedInitialPets.cohabitation ||
+      "",
+  );
+  const [wizardPetsLegacy] = useState(parsedInitialPets.legacyNote);
+  const syncStructuredPets = (next: {
+    count: string;
+    species: PetSpeciesKey[];
+    vaccine: "" | PetVaccineKey;
+    neuter: "" | PetNeuterKey;
+    cohabitation: "" | PetCohabitationKey;
+  }) => {
+    const isZero = next.count === "0";
+    const cleared = isZero
+      ? {
+          count: "0",
+          species: [] as PetSpeciesKey[],
+          vaccine: "" as const,
+          neuter: "" as const,
+          cohabitation: "" as const,
+        }
+      : next;
+    setValue("petsCount", cleared.count);
+    setValue("petsSpecies", cleared.species.join(","));
+    setValue("petsVaccine", cleared.vaccine);
+    setValue("petsNeuter", cleared.neuter);
+    setValue("petsCohabitation", cleared.cohabitation);
+    if (isZero) {
+      setWizardPetsSpecies([]);
+      setWizardPetsVaccine("");
+      setWizardPetsNeuter("");
+      setWizardPetsCohabitation("");
+      setValue("pets", "無");
+    } else if (
+      /^[1-9]\d?$/.test(cleared.count) &&
+      cleared.species.length > 0 &&
+      cleared.vaccine &&
+      cleared.neuter &&
+      cleared.cohabitation
+    ) {
+      setValue(
+        "pets",
+        formatPetsSummary({
+          count: cleared.count,
+          species: cleared.species,
+          vaccine: cleared.vaccine,
+          neuter: cleared.neuter,
+          cohabitation: cleared.cohabitation,
+          legacyNote: wizardPetsLegacy,
+        }),
+      );
+    } else {
+      setValue("pets", "");
+    }
+    setDirty(true);
+  };
+  const crossHints = useMemo(
+    () =>
+      petId && dirty
+        ? evaluateCrossContradictions(values as Record<string, string | undefined>)
+        : [],
+    [petId, dirty, values],
+  );
   const form = useRef<HTMLFormElement>(null);
   const autosaves = useRef(Promise.resolve(true));
   const stopping = useRef(false);
@@ -328,6 +459,35 @@ export function Wizard({
       });
       return;
     }
+    if (petId && step === 5) {
+      if (wizardPetsCount === "") {
+        setNotice(
+          t(
+            "請先選擇現有寵物數量（0–99 隻）。",
+            "Please select the number of current pets (0–99).",
+          ),
+        );
+        form.current
+          ?.querySelector<HTMLSelectElement>('[name="petsCount"]')
+          ?.focus();
+        return;
+      }
+      if (
+        Number(wizardPetsCount) > 0 &&
+        (wizardPetsSpecies.length === 0 ||
+          !wizardPetsVaccine ||
+          !wizardPetsNeuter ||
+          !wizardPetsCohabitation)
+      ) {
+        setNotice(
+          t(
+            "現有寵物數量大於 0 時，請補選種類、疫苗、絕育與共處經驗。",
+            "When current pets > 0, select species, vaccination, neutering, and cohabitation experience.",
+          ),
+        );
+        return;
+      }
+    }
     if (step < groups.length - 1) {
       setStep(step + 1);
       setDirty(true);
@@ -369,14 +529,36 @@ export function Wizard({
           showInvalid(checked.error.issues.map((i) => i.path[0]));
           return;
         }
-        const response = await fetch(
-          ignore ? "/api/match?preferences=ignore" : "/api/match",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(checked.data),
-          },
+        setNotice(
+          matchMode === "llm"
+            ? t(
+                "AI 配對中…（評分與說明最長約 1–2 分鐘，請勿重複送出）",
+                "AI matching in progress… (scoring and notes may take up to 1–2 minutes; please do not submit again)",
+              )
+            : t(
+                "規則配對中…（正在整理結果，請勿重複送出）",
+                "Rules-based matching in progress… (please do not submit again)",
+              ),
         );
+        const controller = new AbortController();
+        const timer = setTimeout(
+          () => controller.abort(),
+          MATCH_CLIENT_TIMEOUT_MS,
+        );
+        let response: Response;
+        try {
+          response = await fetch(
+            ignore ? "/api/match?preferences=ignore" : "/api/match",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(checked.data),
+              signal: controller.signal,
+            },
+          );
+        } finally {
+          clearTimeout(timer);
+        }
         if (response.status === 401) {
           setNeedsLogin(true);
           setNotice(
@@ -410,14 +592,22 @@ export function Wizard({
         );
         router.push("/match/result/" + encodeURIComponent(id) + "?saved=1");
       }
-    } catch {
+    } catch (err) {
+      const timedOut =
+        err instanceof Error &&
+        (err.name === "AbortError" || err.name === "TimeoutError");
       setNotice(
         petId
           ? t("儲存失敗，請再試一次。", "Could not save. Please try again.")
-          : t(
-              "暫時無法取得配對結果。答案仍在此頁，請稍後再按「查看配對」。",
-              "Matching is temporarily unavailable. Your answers are still here. Please try again.",
-            ),
+          : timedOut
+            ? t(
+                "配對等待逾時，已保留你的答案，請再按一次「查看配對」重試。",
+                "Matching timed out. Your answers are preserved; select See matches to retry.",
+              )
+            : t(
+                "暫時無法取得配對結果。答案仍在此頁，請稍後再按「查看配對」。",
+                "Matching is temporarily unavailable. Your answers are still here. Please try again.",
+              ),
       );
     } finally {
       if (!navigating) {
@@ -586,9 +776,11 @@ export function Wizard({
   const skillFields = !petId
     ? current.fields.filter((f) => careSkillKeys.has(f.key))
     : [];
-  const regularFields = skillFields.length
-    ? current.fields.filter((f) => !careSkillKeys.has(f.key))
-    : current.fields;
+  const regularFields = (
+    skillFields.length
+      ? current.fields.filter((f) => !careSkillKeys.has(f.key))
+      : current.fields
+  ).filter((f) => !petId || !STRUCTURED_PET_HELPER_KEYS.has(f.key));
   return (
     <section className="flow-panel">
       <div className="flow-steps">
@@ -687,6 +879,7 @@ export function Wizard({
               {applicationGroups
                 .slice(0, 8)
                 .flatMap((g) => g.fields)
+                .filter((f) => !STRUCTURED_PET_HELPER_KEYS.has(f.key))
                 .map((f) => (
                   <div key={f.key}>
                     <dt>{tr(f.label, lang)}</dt>
@@ -703,7 +896,185 @@ export function Wizard({
           </p>
         )}
         <div className="flow-fields">
-          {regularFields.map((f) => (
+          {regularFields.map((f) => {
+            if (petId && f.key === "pets") {
+              const petCountNum = /^\d+$/.test(wizardPetsCount)
+                ? Number(wizardPetsCount)
+                : -1;
+              return (
+                <fieldset key={f.key} className="flow-skill-group">
+                  <legend>{t("現有寵物狀況", "Current pets")}</legend>
+                  <label>
+                    {t(
+                      "現有寵物數量（0–99 隻）",
+                      "Number of current pets (0–99)",
+                    )}
+                    <select
+                      name="petsCount"
+                      required
+                      value={wizardPetsCount}
+                      onChange={(e) => {
+                        const nextCount = e.target.value;
+                        setWizardPetsCount(nextCount);
+                        syncStructuredPets({
+                          count: nextCount,
+                          species: wizardPetsSpecies,
+                          vaccine: wizardPetsVaccine,
+                          neuter: wizardPetsNeuter,
+                          cohabitation: wizardPetsCohabitation,
+                        });
+                      }}
+                    >
+                      <option value="">
+                        {t("請選擇數量", "Select count")}
+                      </option>
+                      {PET_COUNT_OPTIONS.map((n) => (
+                        <option key={n} value={n}>
+                          {n === "0"
+                            ? t("0（無現有寵物）", "0 (No current pets)")
+                            : lang === "en"
+                              ? `${n}`
+                              : `${n} 隻`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {petCountNum > 0 && (
+                    <div className="flow-fields">
+                      <fieldset className="flow-skill-group">
+                        <legend>
+                          {t(
+                            "寵物種類（可複選）",
+                            "Pet species (select all that apply)",
+                          )}
+                        </legend>
+                        <div className="flow-skill-grid">
+                          {PET_SPECIES_OPTIONS.map((opt, index) => (
+                            <label key={opt.key} className="flow-skill-option">
+                              <input
+                                type="checkbox"
+                                checked={wizardPetsSpecies.includes(opt.key)}
+                                required={
+                                  index === 0 && wizardPetsSpecies.length === 0
+                                }
+                                onChange={() => {
+                                  const nextSpecies = wizardPetsSpecies.includes(
+                                    opt.key,
+                                  )
+                                    ? wizardPetsSpecies.filter(
+                                        (item) => item !== opt.key,
+                                      )
+                                    : [...wizardPetsSpecies, opt.key];
+                                  setWizardPetsSpecies(nextSpecies);
+                                  syncStructuredPets({
+                                    count: wizardPetsCount,
+                                    species: nextSpecies,
+                                    vaccine: wizardPetsVaccine,
+                                    neuter: wizardPetsNeuter,
+                                    cohabitation: wizardPetsCohabitation,
+                                  });
+                                }}
+                              />
+                              <span>{tr(opt.label, lang)}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </fieldset>
+                      <label>
+                        {t("疫苗施打狀態", "Vaccination status")}
+                        <select
+                          name="petsVaccine"
+                          required
+                          value={wizardPetsVaccine}
+                          onChange={(e) => {
+                            const nextVal = e.target.value as "" | PetVaccineKey;
+                            setWizardPetsVaccine(nextVal);
+                            syncStructuredPets({
+                              count: wizardPetsCount,
+                              species: wizardPetsSpecies,
+                              vaccine: nextVal,
+                              neuter: wizardPetsNeuter,
+                              cohabitation: wizardPetsCohabitation,
+                            });
+                          }}
+                        >
+                          <option value="">{t("請選擇", "Select")}</option>
+                          {PET_VACCINE_OPTIONS.map((opt) => (
+                            <option key={opt.key} value={opt.key}>
+                              {tr(opt.label, lang)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        {t("絕育狀態", "Neutering status")}
+                        <select
+                          name="petsNeuter"
+                          required
+                          value={wizardPetsNeuter}
+                          onChange={(e) => {
+                            const nextVal = e.target.value as "" | PetNeuterKey;
+                            setWizardPetsNeuter(nextVal);
+                            syncStructuredPets({
+                              count: wizardPetsCount,
+                              species: wizardPetsSpecies,
+                              vaccine: wizardPetsVaccine,
+                              neuter: nextVal,
+                              cohabitation: wizardPetsCohabitation,
+                            });
+                          }}
+                        >
+                          <option value="">{t("請選擇", "Select")}</option>
+                          {PET_NEUTER_OPTIONS.map((opt) => (
+                            <option key={opt.key} value={opt.key}>
+                              {tr(opt.label, lang)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        {t("共處經驗", "Cohabitation experience")}
+                        <select
+                          name="petsCohabitation"
+                          required
+                          value={wizardPetsCohabitation}
+                          onChange={(e) => {
+                            const nextVal = e.target
+                              .value as "" | PetCohabitationKey;
+                            setWizardPetsCohabitation(nextVal);
+                            syncStructuredPets({
+                              count: wizardPetsCount,
+                              species: wizardPetsSpecies,
+                              vaccine: wizardPetsVaccine,
+                              neuter: wizardPetsNeuter,
+                              cohabitation: nextVal,
+                            });
+                          }}
+                        >
+                          <option value="">{t("請選擇", "Select")}</option>
+                          {PET_COHABITATION_OPTIONS.map((opt) => (
+                            <option key={opt.key} value={opt.key}>
+                              {tr(opt.label, lang)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  )}
+                  <input type="hidden" {...register(f.key)} />
+                  {wizardPetsLegacy && (
+                    <p className="flow-skill-hint">
+                      {t(
+                        "既有寵物備註（唯讀保留）：",
+                        "Previous pet note (read-only): ",
+                      )}
+                      <span>{wizardPetsLegacy}</span>
+                    </p>
+                  )}
+                </fieldset>
+              );
+            }
+            return (
             <label key={f.key}>
               {f.input === "checkbox" ? (
                 <>
@@ -776,8 +1147,28 @@ export function Wizard({
                 </>
               )}
             </label>
-          ))}
+            );
+          })}
         </div>
+        {petId && crossHints.length > 0 && (
+          <aside
+            className="flow-notice flow-warning"
+            role="note"
+            aria-live="polite"
+          >
+            <strong>
+              {t(
+                "交叉矛盾與風險提醒（僅供參考，最終由人員裁定）：",
+                "Cross-field consistency & risk notes (guidance only; staff decide):",
+              )}
+            </strong>
+            <ul>
+              {crossHints.map((hint) => (
+                <li key={hint.code}>{crossHintText(hint, lang)}</li>
+              ))}
+            </ul>
+          </aside>
+        )}
         {skillFields.length > 0 && (
           <fieldset className="flow-skill-group">
             <legend>
@@ -952,12 +1343,21 @@ export function Wizard({
               {t("儲存草稿", "Save draft")}
             </button>
           )}
-          <button className="flow-primary" disabled={busy} type="submit">
-            {step < groups.length - 1
-              ? t("下一步", "Continue")
-              : petId
-                ? t("送出申請", "Submit application")
-                : t("查看配對", "See matches")}
+          <button
+            className="flow-primary"
+            disabled={busy}
+            aria-busy={busy}
+            type="submit"
+          >
+            {busy && !petId && step === groups.length - 1
+              ? matchMode === "llm"
+                ? t("AI 配對中…", "AI matching…")
+                : t("規則配對中…", "Rules matching…")
+              : step < groups.length - 1
+                ? t("下一步", "Continue")
+                : petId
+                  ? t("送出申請", "Submit application")
+                  : t("查看配對", "See matches")}
           </button>
         </div>
       </form>

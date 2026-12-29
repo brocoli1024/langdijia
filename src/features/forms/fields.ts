@@ -2,6 +2,7 @@ import {
   assessResponseQuality,
   isMeaningfulFuturePlan,
 } from "../../lib/adoption/quality";
+import { SCENARIO_FIELDS } from "../../lib/adoption/scenarios";
 export type Lang = "zh-TW" | "en";
 export type Pair = readonly [string, string];
 export interface Field {
@@ -193,6 +194,36 @@ export const applicationGroups: Group[] = [
       "Current pets, vaccination and neutering",
       "textarea",
     ),
+    {
+      key: "petsCount",
+      label: ["現有寵物數量（0–99 隻）", "Number of current pets (0–99)"],
+      input: "text",
+      optional: true,
+    },
+    {
+      key: "petsSpecies",
+      label: ["現有寵物種類（可複選）", "Current pet species"],
+      input: "text",
+      optional: true,
+    },
+    {
+      key: "petsVaccine",
+      label: ["現有寵物疫苗施打狀態", "Current pets vaccination status"],
+      input: "text",
+      optional: true,
+    },
+    {
+      key: "petsNeuter",
+      label: ["現有寵物絕育狀態", "Current pets neutering status"],
+      input: "text",
+      optional: true,
+    },
+    {
+      key: "petsCohabitation",
+      label: ["現有寵物共處經驗", "Current pets cohabitation experience"],
+      input: "text",
+      optional: true,
+    },
   ),
   group(
     "時間與準備",
@@ -223,6 +254,9 @@ export const applicationGroups: Group[] = [
       "Care continuity over 3–5 years",
       "textarea",
     ),
+    ...SCENARIO_FIELDS.map((s) =>
+      select(s.key, s.label[0], s.label[1], s.values, true),
+    ),
   ),
   group(
     "福祉承諾",
@@ -238,6 +272,13 @@ export const applicationGroups: Group[] = [
   ),
 ];
 export type Answers = Record<string, string>;
+export const STRUCTURED_PET_HELPER_KEYS = new Set([
+  "petsCount",
+  "petsSpecies",
+  "petsVaccine",
+  "petsNeuter",
+  "petsCohabitation",
+]);
 export function isMeaningfulContinuity(value: string | undefined): boolean {
   return isMeaningfulFuturePlan(value);
 }
@@ -245,6 +286,12 @@ export function evidence(a: Answers) {
   const on = (k: string) => a[k] === "1";
   const reserve = Number(a.reserve);
   const quality = assessResponseQuality(a);
+  const scenarioVal = (k: string) => {
+    const raw = a[k];
+    if (raw === undefined || raw === "") return undefined;
+    const num = Number(raw);
+    return Number.isInteger(num) && num >= 0 && num <= 2 ? num : undefined;
+  };
   return {
     adult: on("adult"),
     rental: on("rental"),
@@ -266,8 +313,27 @@ export function evidence(a: Answers) {
     qualityHardFlags: quality.hardFlags,
     qualityCap: quality.maxScore,
     qualityScore: quality.qualityScore,
+    qualityBreakdown: quality.qualityBreakdown,
+    qualityDeductions: quality.deductions,
     credibility: quality.level,
     budget: Number(a.budget) > 0,
     reserve: Number.isFinite(reserve) ? reserve : 0,
+    scenarioVet20k: scenarioVal("scenarioVet20k"),
+    scenarioMoveBan: scenarioVal("scenarioMoveBan"),
+    scenarioBehavior: scenarioVal("scenarioBehavior"),
+    scenarioLongAway: scenarioVal("scenarioLongAway"),
+    scenarioFamilyOppose: scenarioVal("scenarioFamilyOppose"),
+    scenarioPetConflict: scenarioVal("scenarioPetConflict"),
+    scenarioSeniorCare: scenarioVal("scenarioSeniorCare"),
+    hasExistingPets:
+      (a.petsCount !== undefined &&
+        /^\d+$/.test(a.petsCount.trim()) &&
+        Number(a.petsCount.trim()) > 0) ||
+      a.petsHas === "yes" ||
+      Boolean(
+        a.pets?.trim() &&
+          !/^(無|沒有|none|no|0)$/i.test(a.pets.trim()) &&
+          !/^目前無/i.test(a.pets.trim()),
+      ),
   };
 }

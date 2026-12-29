@@ -864,6 +864,18 @@ export interface SelectedMatchProvider {
 const IAI_PROD_RATE_MAX = 6;
 const IAI_PROD_RATE_WINDOW_MS = 60_000;
 
+export function detectMatchMode(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  userId?: string,
+): "llm" | "rules" {
+  if (isIaiMatchEnabled(env, userId)) return "llm";
+  const { AI_PROVIDER, AI_ENDPOINT, AI_API_KEY, AI_MODEL } = env;
+  if (AI_PROVIDER === "llm" && AI_ENDPOINT && AI_MODEL && AI_API_KEY) {
+    return "llm";
+  }
+  return "rules";
+}
+
 export function configuredMatchProvider(
   env: Readonly<Record<string, string | undefined>> = process.env,
   userId?: string,

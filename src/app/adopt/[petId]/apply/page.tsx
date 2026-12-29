@@ -1,6 +1,7 @@
 import { writableAttempt, latestAttempt } from "@/server/application-attempt";
 import { recordLabel } from "@/server/recordLabel";
 import { basicFor } from "@/server/member-basic";
+import { parsePetsSummary } from "@/lib/member-basic";
 import { pageTitle } from "@/server/pageTitle";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/server/session";
@@ -39,6 +40,22 @@ export default async function Apply({
   const hasHomePhoto = draftAttachments.some((a) => a.kind === "HOME_PHOTO");
   const startStep =
     (data.step ?? 0) > 4 && !hasHomePhoto ? 4 : (data.step ?? 0);
+  const basic = await basicFor(u.id);
+  const parsedPets = parsePetsSummary(basic.pets);
+  const prefillPets: Answers =
+    parsedPets.hasPets === "no"
+      ? { petsCount: "0" }
+      : parsedPets.hasPets === "yes" && parsedPets.count
+        ? {
+            petsCount: parsedPets.count,
+            petsSpecies: parsedPets.species.join(","),
+            petsVaccine: parsedPets.vaccine,
+            petsNeuter: parsedPets.neuter,
+            ...(parsedPets.cohabitation
+              ? { petsCohabitation: parsedPets.cohabitation }
+              : {}),
+          }
+        : {};
   const lang = await formLocale();
   const en = lang === "en";
   return (
@@ -78,7 +95,8 @@ export default async function Apply({
             initial={{
               name: u.name,
               email: u.email,
-              ...(await basicFor(u.id)),
+              ...basic,
+              ...prefillPets,
               ...data.answers,
             }}
             attachments={draftAttachments}

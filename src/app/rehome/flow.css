@@ -202,3 +202,134 @@
 .placement [role="alert"] {
   color: #a32621;
 }
+.rehome-shelter-entry {
+  margin: 1.5rem 0;
+  padding: 1.15rem 1.25rem;
+  border-radius: 1rem;
+  border: 1px solid #d7ad8d;
+  background: var(--peach, #f4dbc4);
+  color: var(--ink, #283e32);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem 1.25rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.rehome-shelter-entry h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.2rem;
+}
+.rehome-shelter-entry p {
+  margin: 0;
+  font-size: 0.92rem;
+  max-width: 38rem;
+}
+.rehome-shelter-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0.65rem 1.15rem;
+  border-radius: 999px;
+  background: var(--primary, #ba4f27);
+  color: #fff;
+  font-weight: 750;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.rehome-shelter-cta:hover {
+  background: var(--primary-hover, #953a1d);
+}
+.rehome-app-filter {
+  margin: 1rem 0;
+  padding: 1rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--line, #d9dccb);
+  background: var(--panel, #fffdf6);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+.rehome-app-filter label {
+  margin: 0;
+}
+.rehome-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}
+.rehome-apps-list {
+  display: grid;
+  gap: 0.85rem;
+  margin: 0.9rem 0;
+}
+.rehome-app-card {
+  padding: 0.95rem 1rem;
+  border-radius: 0.8rem;
+  border: 1px solid var(--line, #d9dccb);
+  background: var(--paper, #fbf8ef);
+  display: grid;
+  gap: 0.55rem;
+}
+.rehome-app-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+}
+.rehome-app-badge {
+  display: inline-flex;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--mint, #dce8d3);
+  color: var(--ink, #283e32);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.rehome-app-scores {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink, #283e32);
+}
+.rehome-app-details {
+  border: 1px solid var(--line, #d9dccb);
+  border-radius: 0.65rem;
+  padding: 0.5rem 0.8rem;
+  background: var(--panel, #fffdf6);
+}
+.rehome-app-details summary {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+}
+.rehome-risk-list {
+  margin: 0.4rem 0;
+  padding-left: 1.2rem;
+  color: #8c2a1e;
+  font-size: 0.9rem;
+}
+.rehome-answer-dl {
+  margin: 0.6rem 0 0;
+  display: grid;
+  gap: 0.45rem;
+  font-size: 0.9rem;
+}
+.rehome-answer-dl dt {
+  font-weight: 700;
+  color: var(--quiet, #576456);
+}
+.rehome-answer-dl dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rehome-app-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 0.9rem;
+  align-items: center;
+}

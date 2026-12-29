@@ -1,5 +1,33 @@
+import { evaluateCrossContradictions } from "./scenarios";
+
 export type CredibilityLevel = "high" | "medium" | "low";
 export type CredibilityStatus = CredibilityLevel | "unavailable";
+
+export type QualityDimension =
+  | "completeness"
+  | "consistency"
+  | "specificity"
+  | "reasonableness";
+
+export interface QualityBreakdown {
+  completeness: number;
+  consistency: number;
+  specificity: number;
+  reasonableness: number;
+}
+
+export interface QualityDeduction {
+  dimension: QualityDimension;
+  points: number;
+  reasonCode: QualityReasonCode;
+}
+
+export const QUALITY_MAXIMA: Readonly<QualityBreakdown> = {
+  completeness: 25,
+  consistency: 30,
+  specificity: 20,
+  reasonableness: 25,
+};
 
 export type QualityReasonCode =
   | "future_empty"
@@ -28,6 +56,18 @@ export type QualityReasonCode =
   | "interview_irrelevant"
   | "interview_negated"
   | "interview_stuffed"
+  | "scenario_vet20k_conflict"
+  | "scenario_move_conflict"
+  | "scenario_family_conflict"
+  | "scenario_long_away_conflict"
+  | "scenario_commitment_conflict"
+  | "scenario_pet_conflict_risk"
+  | "scenario_long_away_unattended"
+  | "scenario_move_return_risk"
+  | "scenario_vet20k_unprepared"
+  | "scenario_senior_unwilling"
+  | "scenario_behavior_giveup"
+  | "scenario_family_oppose_rehome"
   | "data_unavailable";
 
 export type FollowUpPromptCode =
@@ -76,6 +116,8 @@ export interface TextEvaluation {
 export interface ResponseQualityAssessment {
   level: CredibilityStatus;
   qualityScore: number | null;
+  qualityBreakdown: QualityBreakdown | null;
+  deductions: QualityDeduction[];
   futureValid: boolean;
   travelValid: boolean;
   duplicated: boolean;
@@ -108,6 +150,18 @@ export const QUALITY_ANSWER_KEYS = [
   "budget",
   "reserve",
   "budgetAffordable",
+  "family",
+  "pledge0",
+  "pets",
+  "petsHas",
+  "petsCount",
+  "scenarioVet20k",
+  "scenarioMoveBan",
+  "scenarioBehavior",
+  "scenarioLongAway",
+  "scenarioFamilyOppose",
+  "scenarioPetConflict",
+  "scenarioSeniorCare",
 ] as const;
 
 const ALL_TEXT_ANSWER_KEYS = [
@@ -119,6 +173,8 @@ const ALL_TEXT_ANSWER_KEYS = [
 export const UNAVAILABLE_QUALITY_ASSESSMENT: ResponseQualityAssessment = {
   level: "unavailable",
   qualityScore: null,
+  qualityBreakdown: null,
+  deductions: [],
   futureValid: false,
   travelValid: false,
   duplicated: false,
@@ -1155,33 +1211,182 @@ export function assessResponseQuality(
     crossCheckCount += 1;
   }
 
+  let qualityBreakdown: QualityBreakdown = {
+    completeness: QUALITY_MAXIMA.completeness,
+    consistency: QUALITY_MAXIMA.consistency,
+    specificity: QUALITY_MAXIMA.specificity,
+    reasonableness: QUALITY_MAXIMA.reasonableness,
+  };
+  const deductions: QualityDeduction[] = [];
+  const deduct = (
+    dimension: QualityDimension,
+    points: number,
+    reasonCode: QualityReasonCode,
+  ) => {
+    if (points <= 0) return;
+    qualityBreakdown[dimension] = Math.max(
+      0,
+      qualityBreakdown[dimension] - points,
+    );
+    deductions.push({ dimension, points, reasonCode });
+  };
+
+  // Evaluate scenario cross-checks from shared helper (avoiding duplicates with core checks)
+  const scenarioHints = evaluateCrossContradictions(answers);
+  const scenarioRiskCodes = new Set<string>([
+    "scenario_vet20k_conflict",
+    "scenario_move_conflict",
+    "scenario_family_conflict",
+    "scenario_long_away_conflict",
+    "scenario_commitment_conflict",
+    "scenario_pet_conflict_risk",
+  ]);
+  for (const hint of scenarioHints) {
+    if (!scenarioRiskCodes.has(hint.code)) continue;
+    pushUnique(reasons, hint.code as QualityReasonCode);
+    pushUnique(prompts, "clarify_interview_answers");
+    pushUnique(hardFlags, hint.code);
+    crossCheckCount += 1;
+    if (hint.code === "scenario_pet_conflict_risk") {
+      deduct("reasonableness", 10, "scenario_pet_conflict_risk");
+    } else {
+      deduct("consistency", 8, hint.code as QualityReasonCode);
+    }
+  }
+
+  // Direct scenario risk deductions (when explicitly selected as high risk)
+  if (answers.scenarioLongAway === "0") {
+    pushUnique(reasons, "scenario_long_away_unattended");
+    pushUnique(hardFlags, "scenario_long_away_unattended");
+    deduct("reasonableness", 10, "scenario_long_away_unattended");
+    crossCheckCount += 1;
+  }
+  if (answers.scenarioMoveBan === "0") {
+    pushUnique(reasons, "scenario_move_return_risk");
+    pushUnique(hardFlags, "scenario_move_return_risk");
+    deduct("reasonableness", 8, "scenario_move_return_risk");
+    crossCheckCount += 1;
+  }
+  if (answers.scenarioVet20k === "0") {
+    pushUnique(reasons, "scenario_vet20k_unprepared");
+    pushUnique(hardFlags, "scenario_vet20k_unprepared");
+    deduct("reasonableness", 5, "scenario_vet20k_unprepared");
+    crossCheckCount += 1;
+  }
+  if (answers.scenarioSeniorCare === "0") {
+    pushUnique(reasons, "scenario_senior_unwilling");
+    pushUnique(hardFlags, "scenario_senior_unwilling");
+    deduct("reasonableness", 5, "scenario_senior_unwilling");
+    crossCheckCount += 1;
+  }
+  if (answers.scenarioBehavior === "0") {
+    pushUnique(reasons, "scenario_behavior_giveup");
+    pushUnique(hardFlags, "scenario_behavior_giveup");
+    deduct("reasonableness", 5, "scenario_behavior_giveup");
+    crossCheckCount += 1;
+  }
+  if (answers.scenarioFamilyOppose === "0") {
+    pushUnique(reasons, "scenario_family_oppose_rehome");
+    pushUnique(hardFlags, "scenario_family_oppose_rehome");
+    deduct("reasonableness", 5, "scenario_family_oppose_rehome");
+    crossCheckCount += 1;
+  }
+
+  // Completeness deductions (max 25)
+  if (!futureEval.valid && futureEval.reason === "future_empty") {
+    deduct("completeness", 10, "future_empty");
+  }
+  if (!travelEval.valid && travelEval.reason === "travel_empty") {
+    deduct("completeness", 10, "travel_empty");
+  }
+  if (answers.budget === "0" && answers.reserve === "0") {
+    deduct("completeness", 5, "budget_reserve_unplanned");
+  }
+
+  // Consistency deductions (max 30)
+  if (duplicated) {
+    deduct("consistency", 12, "copied_answers");
+  }
+  if (hasRepeatedInterview) {
+    deduct("consistency", 12, "interview_repeated");
+  }
+  if (reasons.includes("hours_exceed_24")) {
+    deduct("consistency", 10, "hours_exceed_24");
+  } else if (reasons.includes("hours_zero_single")) {
+    deduct("consistency", 10, "hours_zero_single");
+  }
+  if (reasons.includes("housing_rental_conflict")) {
+    deduct("consistency", 10, "housing_rental_conflict");
+  }
+  if (reasons.includes("housing_community_conflict")) {
+    deduct("consistency", 10, "housing_community_conflict");
+  }
+
+  // Specificity deductions (max 20) — based on concrete signals, NOT raw char count
+  if (
+    !futureEval.valid &&
+    futureEval.reason &&
+    futureEval.reason !== "future_empty" &&
+    futureEval.reason !== "future_negated"
+  ) {
+    deduct("specificity", 10, futureEval.reason);
+  }
+  if (
+    !travelEval.valid &&
+    travelEval.reason &&
+    travelEval.reason !== "travel_empty" &&
+    travelEval.reason !== "travel_negated"
+  ) {
+    deduct("specificity", 10, travelEval.reason);
+  }
+  const nonNegatedInterviewIssues = interviewIssues.filter(
+    (item) => item.issue !== "negated",
+  );
+  if (nonNegatedInterviewIssues.length >= 2) {
+    deduct("specificity", 10, issueToReason[nonNegatedInterviewIssues[0].issue]);
+  } else if (
+    nonNegatedInterviewIssues.length === 1 &&
+    nonNegatedInterviewIssues[0].issue !== "irrelevant"
+  ) {
+    deduct("specificity", 5, issueToReason[nonNegatedInterviewIssues[0].issue]);
+  }
+
+  // Reasonableness deductions (max 25)
+  if (!futureEval.valid && futureEval.reason === "future_negated") {
+    deduct("reasonableness", 15, "future_negated");
+  }
+  if (!travelEval.valid && travelEval.reason === "travel_negated") {
+    deduct("reasonableness", 15, "travel_negated");
+  }
+  if (interviewIssues.some((item) => item.issue === "negated")) {
+    deduct("reasonableness", 15, "interview_negated");
+  }
+  if (reasons.includes("outdoor_safety_gap")) {
+    deduct("reasonableness", 8, "outdoor_safety_gap");
+  }
+  if (reasons.includes("budget_not_affordable")) {
+    deduct("reasonableness", 8, "budget_not_affordable");
+  }
+
+  qualityBreakdown = {
+    completeness: Math.max(0, Math.min(QUALITY_MAXIMA.completeness, qualityBreakdown.completeness)),
+    consistency: Math.max(0, Math.min(QUALITY_MAXIMA.consistency, qualityBreakdown.consistency)),
+    specificity: Math.max(0, Math.min(QUALITY_MAXIMA.specificity, qualityBreakdown.specificity)),
+    reasonableness: Math.max(0, Math.min(QUALITY_MAXIMA.reasonableness, qualityBreakdown.reasonableness)),
+  };
+
   const hasInterviewLowIssue = hasRepeatedInterview || badInterviewCount >= 2;
   const hasTextIssue =
     !futureEval.valid ||
     !travelEval.valid ||
     duplicated ||
     hasInterviewLowIssue;
-  const severeTextCategories =
-    Number(!futureEval.valid) +
-    Number(!travelEval.valid) +
-    Number(duplicated) +
-    Number(badInterviewCount >= 2) +
-    Number(hasRepeatedInterview);
-  const hasSingleMinorInterviewIssue =
-    badInterviewCount === 1 && severeInterviewIssues.length === 1;
 
-  let qualityScore: number;
-  if (severeTextCategories >= 3) {
-    qualityScore = 20;
-  } else if (severeTextCategories === 2) {
-    qualityScore = 30;
-  } else if (severeTextCategories === 1) {
-    qualityScore = 40;
-  } else if (hasSingleMinorInterviewIssue) {
-    qualityScore = 85;
-  } else {
-    qualityScore = 100;
-  }
+  const qualityScore =
+    qualityBreakdown.completeness +
+    qualityBreakdown.consistency +
+    qualityBreakdown.specificity +
+    qualityBreakdown.reasonableness;
 
   let level: CredibilityLevel;
   let maxScore: number | null = null;
@@ -1200,6 +1405,8 @@ export function assessResponseQuality(
   return {
     level,
     qualityScore,
+    qualityBreakdown,
+    deductions,
     futureValid: futureEval.valid && !duplicated,
     travelValid: travelEval.valid && !duplicated,
     duplicated,
@@ -1331,6 +1538,54 @@ const REASON_LABELS: Record<QualityReasonCode, Pair> = {
   interview_stuffed: [
     "領養問答疑似堆疊關鍵字，缺少自然具體說明。",
     "Adoption interview answers appear to be keyword stuffing rather than concrete explanations.",
+  ],
+  scenario_vet20k_conflict: [
+    "2 萬元醫療情境勾選已備妥急用金／保險，但緊急醫療預備金欄位仍為規劃中或負擔不足。",
+    "NT$20,000 emergency vet scenario says covered, conflicting with undecided reserve or unaffordable budget.",
+  ],
+  scenario_move_conflict: [
+    "搬家禁養情境選擇可能退回或另覓飼主，與長期穩定照護承諾存在差異。",
+    "Move-ban scenario indicates returning/rehoming, conflicting with long-term care continuity.",
+  ],
+  scenario_family_conflict: [
+    "家人反對情境選擇另覓飼主，但目前家庭共識欄位勾選皆同意。",
+    "Family opposition scenario indicates rehoming, conflicting with household agreement.",
+  ],
+  scenario_long_away_conflict: [
+    "長時間離家情境選擇留在家多放飼料水，與旅行照顧欄位填寫的代養安排矛盾。",
+    "Long-away scenario leaves the pet unattended, conflicting with travel caregiver plans.",
+  ],
+  scenario_commitment_conflict: [
+    "行為問題或高齡照護情境表達可能放棄，與終身照顧承諾勾選矛盾。",
+    "Behavior or senior care scenario conflicts with the lifelong care commitment pledge.",
+  ],
+  scenario_pet_conflict_risk: [
+    "家中有現有寵物，但衝突處置選擇直接混養並在失敗時分開送養，風險偏高。",
+    "With existing pets at home, mixing directly and rehoming on conflict poses high safety risk.",
+  ],
+  scenario_long_away_unattended: [
+    "長時間離家超過 2 天計畫只留飼料與水，缺少照護與安全確認。",
+    "Plans to leave the pet with extra food and water for trips over 2 days without a caregiver.",
+  ],
+  scenario_move_return_risk: [
+    "未來搬家若禁養寵物可能退回或另覓飼主，建議討論穩定住居計畫。",
+    "May return or rehome the pet if future housing bans pets.",
+  ],
+  scenario_vet20k_unprepared: [
+    "突發醫療費用 2 萬元尚無把握支付，建議面談確認醫療預備方式。",
+    "Not sure how to cover an unexpected NT$20,000 vet bill yet.",
+  ],
+  scenario_senior_unwilling: [
+    "毛孩高齡或長期用藥照護可能難以負荷，建議面談討論長期準備。",
+    "Concerned about handling long-term senior or medication care.",
+  ],
+  scenario_behavior_giveup: [
+    "面臨分離焦慮、亂尿或吠叫等行為問題時可能考慮放棄。",
+    "May consider giving up when facing separation anxiety, accidents, or barking.",
+  ],
+  scenario_family_oppose_rehome: [
+    "若家人日後反對飼養，預計另覓飼主。",
+    "Would rehome the pet if a household member later objects.",
   ],
   data_unavailable: [
     "無法讀取加密申請內容，無法進行完整回答品質與交叉檢核。",
