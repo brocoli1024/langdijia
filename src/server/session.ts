@@ -3,14 +3,12 @@ import { returnPath } from "@/lib/returnPath";
 import { auth } from "@/auth";
 import { db } from "./db";
 import { redirect } from "next/navigation";
+import { organizationFilter } from "./shelter-filter";
+
+export { organizationFilter };
 
 export const ACTIVE_SHELTER_COOKIE = "active_shelter";
 
-export const organizationFilter = {
-  name: { not: "會員送養" },
-  description: { not: "會員送養 / Member listing" },
-  pets: { none: { listing: { isNot: null } } },
-};
 export function managedShelters(userId: string) {
   return {
     ...organizationFilter,

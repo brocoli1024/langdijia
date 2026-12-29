@@ -3,6 +3,7 @@ import { pageTitle } from "@/server/pageTitle";
 import { shelterLabels } from "@/features/shelter/labels";
 import { FundChart } from "@/components/FundChart";
 import { db } from "@/server/db";
+import { publicShelterFilter } from "@/server/shelter-filter";
 import { notFound } from "next/navigation";
 export default async function Funds({
   params,
@@ -12,8 +13,8 @@ export default async function Funds({
   const localize = await recordLabel();
   const { m } = await shelterLabels();
   const id = (await params).id;
-  const s = await db.shelter.findUnique({
-    where: { id },
+  const s = await db.shelter.findFirst({
+    where: { id, ...publicShelterFilter },
     include: { fundUsages: true, allocations: true },
   });
   if (!s) notFound();

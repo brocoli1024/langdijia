@@ -2,6 +2,7 @@ import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
 import { db } from "@/server/db";
 import { requireUser } from "@/server/session";
+import { publicShelterFilter } from "@/server/shelter-filter";
 import { language } from "@/server/language";
 import { pledge } from "./submit";
 import "@/features/forms/forms.css";
@@ -13,7 +14,10 @@ export default async function Volunteer({
   const localize = await recordLabel();
   const u = await requireUser();
   const t = await language();
-  const shelters = await db.shelter.findMany({ orderBy: { name: "asc" } });
+  const shelters = await db.shelter.findMany({
+    where: publicShelterFilter,
+    orderBy: { name: "asc" },
+  });
   const sent =
     (await searchParams).sent === "1" &&
     (await db.volunteerPledge.findFirst({ where: { userId: u.id } }));
@@ -34,34 +38,43 @@ export default async function Volunteer({
           )}
         </p>
       )}
-      <form className="flow-panel flow-fields" action={pledge}>
-        <label>
-          {t("服務類型", "How you can help")}
-          <select name="kind">
-            <option value="VOLUNTEER">{t("志工服務", "Volunteer")}</option>
-            <option value="FOSTER">{t("中途寄養", "Foster")}</option>
-          </select>
-        </label>
-        <label>
-          {t("收容所", "Shelter")}
-          <select name="shelterId" required>
-            {shelters.map((s) => (
-              <option key={s.id} value={s.id}>
-                {localize(s.name)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t("可服務時段", "Availability")}
-          <input name="availability" maxLength={200} required />
-        </label>
-        <label>
-          {t("備註（選填）", "Optional note")}
-          <textarea name="note" maxLength={1000} />
-        </label>
-        <button>{t("送出意願", "Send pledge")}</button>
-      </form>
+      {shelters.length ? (
+        <form className="flow-panel flow-fields" action={pledge}>
+          <label>
+            {t("服務類型", "How you can help")}
+            <select name="kind">
+              <option value="VOLUNTEER">{t("志工服務", "Volunteer")}</option>
+              <option value="FOSTER">{t("中途寄養", "Foster")}</option>
+            </select>
+          </label>
+          <label>
+            {t("收容所", "Shelter")}
+            <select name="shelterId" required>
+              {shelters.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {localize(s.name)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t("可服務時段", "Availability")}
+            <input name="availability" maxLength={200} required />
+          </label>
+          <label>
+            {t("備註（選填）", "Optional note")}
+            <textarea name="note" maxLength={1000} />
+          </label>
+          <button>{t("送出意願", "Send pledge")}</button>
+        </form>
+      ) : (
+        <p className="flow-panel" role="status">
+          {t(
+            "目前沒有已驗證且開放中的合作收容所可供申請志工或中途寄養。",
+            "No verified, active partner shelters are currently available for volunteer or foster pledges.",
+          )}
+        </p>
+      )}
     </div>
   );
 }

@@ -25,7 +25,9 @@ vi.mock("@/server/adoption/mail", () => ({
   notify: vi.fn(async () => ({ id: "notice" })),
 }));
 import { revalidatePath } from "next/cache";
-import { notify } from "@/server/adoption/mail";
+import { mail, notify } from "@/server/adoption/mail";
+import { publicShelterFilter } from "@/server/shelter-filter";
+import { pledge } from "@/app/volunteer/submit";
 import {
   confirmHandoff,
   saveApplication,
@@ -985,4 +987,269 @@ it("appends encoded rehoming application path only for the listing owner on subm
   expect(revalidateMock).toHaveBeenCalledWith(
     "/rehome/applications/" + appId,
   );
+});
+
+it("filters public shelters and rejects invalid volunteer or foster pledges without writes or notifications", async () => {
+  const verifiedAt = new Date("2026-01-01T00:00:00.000Z");
+  const disabledAt = new Date("2026-01-02T00:00:00.000Z");
+  const baseShelter = {
+    city: "Taipei",
+    district: "Wenshan",
+    contactEmail: "pub@example.org",
+    phone: "0000000",
+  };
+  const basePet = {
+    species: "CAT",
+    breed: "Mix",
+    breedGroup: "Mix",
+    sex: "F",
+    ageMonths: 24,
+    size: "S",
+    coatColors: "[]",
+    coatPattern: "solid",
+    coatLength: "short",
+    energy: 2,
+    friendliness: 4,
+    trainability: 3,
+    grooming: 2,
+    independence: 4,
+    noise: 1,
+    neutered: true,
+    vaccinated: true,
+    microchipped: true,
+    description: "Public filter test pet",
+    photoUrls: "[]",
+  };
+
+  await client.shelter.createMany({
+    data: [
+      {
+        id: "pub-shelter-official",
+        ...baseShelter,
+        name: "公開合作收容所",
+        description: "Official verified shelter",
+        verifiedAt,
+        disabledAt: null,
+      },
+      {
+        id: "pub-shelter-unverified",
+        ...baseShelter,
+        name: "未驗證收容所",
+        description: "Unverified shelter",
+        verifiedAt: null,
+        disabledAt: null,
+      },
+      {
+        id: "pub-shelter-disabled",
+        ...baseShelter,
+        name: "已停用收容所",
+        description: "Disabled shelter",
+        verifiedAt,
+        disabledAt,
+      },
+      {
+        id: "pub-shelter-member-name",
+        ...baseShelter,
+        name: "會員送養",
+        description: "Renamed description only",
+        verifiedAt,
+        disabledAt: null,
+      },
+      {
+        id: "pub-shelter-member-desc",
+        ...baseShelter,
+        name: "一般名稱但描述標記",
+        description: "會員送養 / Member listing",
+        verifiedAt,
+        disabledAt: null,
+      },
+      {
+        id: "pub-shelter-rehome-public",
+        ...baseShelter,
+        name: "已改名民眾送養",
+        description: "Renamed verified public rehome",
+        verifiedAt,
+        disabledAt: null,
+      },
+      {
+        id: "pub-shelter-rehome-rescuer",
+        ...baseShelter,
+        name: "已改名愛爸愛媽",
+        description: "Renamed verified rescuer rehome",
+        verifiedAt,
+        disabledAt: null,
+      },
+      {
+        id: "pub-shelter-rehome-association",
+        ...baseShelter,
+        name: "已改名協會送養",
+        description: "Renamed verified association rehome",
+        verifiedAt,
+        disabledAt: null,
+      },
+    ],
+  });
+
+  await client.user.createMany({
+    data: [
+      {
+        id: "pub-shelter-volunteer",
+        role: "ADOPTER",
+        email: "pub-shelter-volunteer@example.org",
+        name: "Volunteer",
+        passwordHash: "demo",
+      },
+      {
+        id: "pub-shelter-rehome-owner",
+        role: "ADOPTER",
+        email: "pub-shelter-rehome-owner@example.org",
+        name: "Rehome Owner",
+        passwordHash: "demo",
+      },
+      {
+        id: "pub-shelter-official-staff",
+        role: "SHELTER_STAFF",
+        shelterId: "pub-shelter-official",
+        email: "pub-shelter-official-staff@example.org",
+        name: "Official Staff",
+        passwordHash: "demo",
+      },
+      {
+        id: "pub-shelter-unverified-staff",
+        role: "SHELTER_STAFF",
+        shelterId: "pub-shelter-unverified",
+        email: "pub-shelter-unverified-staff@example.org",
+        name: "Unverified Staff",
+        passwordHash: "demo",
+      },
+      {
+        id: "pub-shelter-disabled-staff",
+        role: "SHELTER_STAFF",
+        shelterId: "pub-shelter-disabled",
+        email: "pub-shelter-disabled-staff@example.org",
+        name: "Disabled Staff",
+        passwordHash: "demo",
+      },
+      {
+        id: "pub-shelter-rehome-staff",
+        role: "SHELTER_STAFF",
+        shelterId: "pub-shelter-rehome-public",
+        email: "pub-shelter-rehome-staff@example.org",
+        name: "Rehome Staff",
+        passwordHash: "demo",
+      },
+    ],
+  });
+
+  // Official shelter keeps showing even when it hosts a non-SHELTER providerType pet without a Rehome row.
+  await client.pet.create({
+    data: {
+      id: "pub-shelter-pet-official-assoc",
+      shelterId: "pub-shelter-official",
+      name: "OfficialNonRehomePet",
+      providerType: "ASSOCIATION",
+      ...basePet,
+    },
+  });
+
+  const rehomeCases = [
+    ["public", "PUBLIC", "PERSON", "pub-shelter-rehome-public"],
+    ["rescuer", "RESCUER", "RESCUER", "pub-shelter-rehome-rescuer"],
+    ["association", "ASSOCIATION", "ASSOCIATION", "pub-shelter-rehome-association"],
+  ] as const;
+
+  for (const [slug, rehomeIdentity, providerType, shelterId] of rehomeCases) {
+    const petId = "pub-shelter-pet-" + slug;
+    await client.pet.create({
+      data: {
+        id: petId,
+        shelterId,
+        name: "RehomePet-" + slug,
+        providerType,
+        ...basePet,
+      },
+    });
+    await client.rehome.create({
+      data: {
+        id: "pub-shelter-rehome-row-" + slug,
+        ownerId: "pub-shelter-rehome-owner",
+        petId,
+        status: "PUBLISHED",
+        encrypted: seal({ rehomeIdentity }),
+      },
+    });
+  }
+
+  const visible = await client.shelter.findMany({
+    where: { id: { startsWith: "pub-shelter-" }, ...publicShelterFilter },
+    select: { id: true },
+  });
+  expect(visible.map((s) => s.id)).toEqual(["pub-shelter-official"]);
+
+  const excludedIds = [
+    "pub-shelter-unverified",
+    "pub-shelter-disabled",
+    "pub-shelter-member-name",
+    "pub-shelter-member-desc",
+    "pub-shelter-rehome-public",
+    "pub-shelter-rehome-rescuer",
+    "pub-shelter-rehome-association",
+    "pub-shelter-missing",
+  ];
+
+  const notifyMock = vi.mocked(notify);
+  const deliverMock = vi.mocked(mail.deliver);
+  notifyMock.mockClear();
+  deliverMock.mockClear();
+
+  context.actor = {
+    id: "pub-shelter-volunteer",
+    role: "ADOPTER",
+    shelterId: null,
+  };
+
+  for (const shelterId of excludedIds) {
+    for (const kind of ["VOLUNTEER", "FOSTER"] as const) {
+      const fd = new FormData();
+      fd.set("shelterId", shelterId);
+      fd.set("kind", kind);
+      fd.set("availability", "Weekends");
+      fd.set("note", "Test");
+      await expect(pledge(fd)).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");
+    }
+  }
+
+  expect(
+    await client.volunteerPledge.count({
+      where: { userId: "pub-shelter-volunteer" },
+    }),
+  ).toBe(0);
+  expect(notifyMock).not.toHaveBeenCalled();
+  expect(deliverMock).not.toHaveBeenCalled();
+
+  for (const kind of ["VOLUNTEER", "FOSTER"] as const) {
+    const fd = new FormData();
+    fd.set("shelterId", "pub-shelter-official");
+    fd.set("kind", kind);
+    fd.set("availability", "Weekends");
+    fd.set("note", "Happy to help");
+    await expect(pledge(fd)).rejects.toThrow(/NEXT_REDIRECT/);
+  }
+
+  expect(
+    await client.volunteerPledge.count({
+      where: {
+        userId: "pub-shelter-volunteer",
+        shelterId: "pub-shelter-official",
+      },
+    }),
+  ).toBe(2);
+  expect(notifyMock).toHaveBeenCalledTimes(2);
+  expect(notifyMock).toHaveBeenCalledWith(
+    expect.anything(),
+    "pub-shelter-official-staff",
+    "志工意願 · Volunteer pledge",
+    "您有新的志工或中途意願。 A volunteer pledge has arrived.",
+  );
+  expect(deliverMock).toHaveBeenCalledTimes(2);
 });

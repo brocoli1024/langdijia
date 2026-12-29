@@ -2,6 +2,7 @@
 import { redirect, notFound } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/server/session";
+import { publicShelterFilter } from "@/server/shelter-filter";
 import { db } from "@/server/db";
 import { seal } from "@/server/adoption/private-data";
 import { notify, mail } from "@/server/adoption/mail";
@@ -15,12 +16,16 @@ export async function pledge(fd: FormData) {
       note: z.string().max(1000),
     })
     .parse(Object.fromEntries(fd));
-  const s = await db.shelter.findUnique({ where: { id: a.shelterId } });
-  if (!s) notFound();
   const messages = await db.$transaction(async (tx) => {
+    const s = await tx.shelter.findFirst({
+      where: { id: a.shelterId, ...publicShelterFilter },
+      select: { id: true },
+    });
+    if (!s) return null;
     await tx.volunteerPledge.create({
       data: {
         ...a,
+        shelterId: s.id,
         userId: u.id,
         availability: seal(a.availability),
         note: seal(a.note),
@@ -40,6 +45,7 @@ export async function pledge(fd: FormData) {
       ),
     );
   });
+  if (!messages) notFound();
   await Promise.all(messages.map((n) => mail.deliver(n.id)));
   redirect("/volunteer?sent=1");
 }

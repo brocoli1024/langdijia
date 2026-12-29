@@ -201,3 +201,6 @@ match-024 r1 2026-12-29T01:22:11+08:00 智慧配對跨裝置答案與偏好同�
 handoff-025 r1 2026-12-29T01:31:20+08:00 修正送養人收到新申請／補件／撤回通知的案件連結與 /me 末尾路徑解析及按鈕文案，補齊通知整合測試與暫存庫雙帳號會員交接 E2E 測試。實作中。
 match-022、adopt-023、match-024、handoff-025 本機驗收完成。型別檢查與 lint 通過（略過未追蹤的 cinema-hf 及產生的 .next-e2e-*），269 項測試與 3 個 Playwright 流程通過。測試使用獨立 SQLite，未呼叫外部 AI 或寄信。
 ui-026 r1 2026-12-29T11:57:33+08:00 智慧配對問卷載入完成前僅顯示雙語 role=status 提示並將 select 改為受控以確保首次可見值同步（含 0 與空值）；HandoffPanel readOnly 時將舊 confirmed、schedule_saved 對應至 completed 狀態；補齊 match-complete 與 member-handoff E2E 驗證。型別檢查與 lint 通過（略過 cinema-hf 及產生的 .next-e2e-*），269 項 Vitest 測試與 5 項 Playwright 測試通過，涵蓋智慧配對、雙方交接與領養申請。
+org-027 r1 2026-12-29T12:51:02+08:00 抽出共用 organizationFilter 與 publicShelterFilter，套用至志工／中途選單與投遞交易、歷年捐款資金流向名單及資金頁查詢，並補齊整合與 E2E 測試。已完成實作與靜態檢查，動態 lint/typecheck/test/e2e 交由 Codex 執行器補驗。
+org-027 r2 2026-12-29T12:55:05+08:00 新增 SQLite migration 20261229000200_association_provider，透過 RENAME/ADD/UPDATE/DROP 擴充 Pet.providerType CHECK 允許 ASSOCIATION 並保留既有值與 NOT NULL DEFAULT 限制；靜態核對 adoption-access.test.ts 保留三種身分與 ASSOCIATION fixture。動態測試與記憶體 SQLite 資料保留驗證交由 Codex 補驗。
+org-027 本機驗收通過。型別檢查、lint（略過 cinema-hf 與產生的 .next-e2e-*）、270 項 Vitest 及 3 項 Playwright 測試通過。已在記憶體 SQLite 驗證既有送養類型、案件關聯與資料完整性。
