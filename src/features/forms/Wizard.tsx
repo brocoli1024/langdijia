@@ -70,6 +70,7 @@ export function Wizard({
   const [storageUnavailable, setStorageUnavailable] = useState(false);
   const inFlight = useRef(false);
   const draftHydrated = useRef(!matchDraftEnabled);
+  const [draftReady, setDraftReady] = useState(!matchDraftEnabled);
   const router = useRouter();
   const safeInitial = petId ? initial : stripLegacyLifestyleKeys(initial);
   const defaultValues: Answers = petId
@@ -114,12 +115,14 @@ export function Wizard({
       } catch {
         draftHydrated.current = true;
         setStorageUnavailable(true);
+        setDraftReady(true);
         return;
       }
       const loaded = readMatchDraft(storage, matchUserId, matchSourceKey);
       draftHydrated.current = true;
       if (loaded.status === "unavailable") {
         setStorageUnavailable(true);
+        setDraftReady(true);
         return;
       }
       if (loaded.status === "invalid") {
@@ -128,6 +131,7 @@ export function Wizard({
             ? "An outdated or invalid local draft was cleared. Loaded saved answers instead."
             : "偵測到舊版或無效的本機草稿，已自動清除並改為載入已保存答案。",
         );
+        setDraftReady(true);
         return;
       }
       if (loaded.status === "ok") {
@@ -144,6 +148,7 @@ export function Wizard({
             : "已還原此瀏覽器中尚未送出的問卷草稿與偏好開關。",
         );
       }
+      setDraftReady(true);
     }, 0);
     return () => {
       active = false;
@@ -553,6 +558,14 @@ export function Wizard({
       setBusy(false);
     }
   }
+  if (!draftReady)
+    return (
+      <section className="flow-panel">
+        <p className="flow-match-hint" role="status" aria-live="polite">
+          {t("正在載入配對問卷…", "Loading matching questionnaire…")}
+        </p>
+      </section>
+    );
   if (screened)
     return (
       <section className="flow-panel">
@@ -718,16 +731,24 @@ export function Wizard({
                   )}
                   {f.values ? (
                     <select
-                      {...register(f.key)}
+                      name={f.key}
+                      value={values[f.key] ?? ""}
                       required={
                         petId ? !f.optional : requiredLifestyleKeys.has(f.key)
                       }
+                      onChange={(e) => {
+                        setValue(f.key, e.target.value, {
+                          shouldDirty: true,
+                          shouldTouch: true,
+                        });
+                        setDirty(true);
+                      }}
                     >
                       <option value="">
                         {t("請選擇", "Choose an option")}
                       </option>
                       {f.values.map((v, i) => (
-                        <option key={i} value={i}>
+                        <option key={i} value={String(i)}>
                           {tr(v, lang)}
                         </option>
                       ))}

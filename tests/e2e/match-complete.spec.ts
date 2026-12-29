@@ -290,10 +290,39 @@ test("complete lifestyle questionnaire persists all answers", async ({
       ),
     );
     expect(draftKeysBefore).toEqual([]);
+    // AC1: Before hydration (JS disabled), /match only renders the loading status and no blank fields.
+    const preHydrationState = await crossCtx.storageState();
+    const noJsCtx = await browser.newContext({
+      javaScriptEnabled: false,
+      storageState: preHydrationState,
+    });
+    try {
+      const noJsPage = await noJsCtx.newPage();
+      await noJsPage.goto("/match");
+      const loadingPanel = noJsPage.locator(".flow-panel");
+      await expect(loadingPanel).toHaveCount(1);
+      await expect(
+        loadingPanel.getByRole("status").filter({
+          hasText: /正在載入配對問卷…|Loading matching questionnaire…/,
+        }),
+      ).toBeVisible();
+      await expect(loadingPanel.locator("form")).toHaveCount(0);
+      await expect(loadingPanel.locator("select, input, textarea")).toHaveCount(
+        0,
+      );
+      await expect(loadingPanel.locator(".flow-match-summary")).toHaveCount(0);
+    } finally {
+      await noJsCtx.close();
+    }
     await crossPage.goto("/match");
     await expect(
       crossPage.locator(".flow-check-row input[type=checkbox]"),
     ).toBeChecked();
+    await expect(
+      crossPage.getByRole("status").filter({
+        hasText: /正在載入配對問卷…|Loading matching questionnaire…/,
+      }),
+    ).toHaveCount(0);
     await expect(crossPage.locator("[name=hours]")).toHaveValue("1");
     await expect(crossPage.locator("[name=trips]")).toHaveValue("");
     await crossPage.getByRole("button", { name: "下一步", exact: true }).click();

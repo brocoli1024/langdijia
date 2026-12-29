@@ -104,6 +104,12 @@ test("member rehoming handoff coordinates across two isolated accounts and start
     });
     await expect(adopterConfirmBtn).toBeEnabled();
     await adopterConfirmBtn.click();
+    await adopterPage.waitForURL(
+      (url) =>
+        url.pathname === "/me/applications" &&
+        url.searchParams.get("handoff") === "confirmed" &&
+        url.searchParams.get("case") === APPLICATION_ID,
+    );
     await expect(adopterPanel.getByRole("status")).toContainText(
       /已記錄你的確認|Your confirmation is saved/,
     );
@@ -136,9 +142,21 @@ test("member rehoming handoff coordinates across two isolated accounts and start
     await expect(followups.nth(1)).toContainText(/第 2 期回報|Check-in 2/);
     await expect(followups.nth(2)).toContainText(/第 3 期回報|Check-in 3/);
 
-    // Adopter reloads and sees the completed journey links and read-only handoff record.
+    // Adopter keeps the original confirmed URL, reloads, and sees completed status without waiting text.
     await adopterPage.reload();
+    await expect(adopterPage).toHaveURL(
+      (url) =>
+        url.pathname === "/me/applications" &&
+        url.searchParams.get("handoff") === "confirmed" &&
+        url.searchParams.get("case") === APPLICATION_ID,
+    );
     await expect(adopterPanel).toContainText(/交接紀錄|Handoff record/);
+    await expect(adopterPanel.getByRole("status")).toContainText(
+      /雙方已確認完成交接|Both sides confirmed the handoff/,
+    );
+    await expect(adopterPanel).not.toContainText(
+      /待對方確認|Waiting for the other party|已記錄你的確認|Your confirmation is saved|雙方需重新確認|Both sides must confirm again/,
+    );
     await expect(
       adopterPage.getByRole("link", {
         name: /前往領養旅程|Open adoption journey/,

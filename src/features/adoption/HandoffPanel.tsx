@@ -38,8 +38,12 @@ export function HandoffPanel({
   nowMs: number;
 }) {
   const t = (zh: string, english: string) => (en ? english : zh);
-  const feedbackMessage = handoffFeedbackText(feedback, en);
-  const isError = isHandoffErrorCode(feedback);
+  const effectiveFeedback =
+    readOnly && (feedback === "confirmed" || feedback === "schedule_saved")
+      ? "completed"
+      : feedback;
+  const feedbackMessage = handoffFeedbackText(effectiveFeedback, en);
+  const isError = isHandoffErrorCode(effectiveFeedback);
   const schedule = plan.schedule;
   const timeReached = canConfirmHandoffTime(schedule, new Date(nowMs));
   const mineConfirmedAt =
