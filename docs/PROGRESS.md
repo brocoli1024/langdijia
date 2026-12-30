@@ -236,3 +236,9 @@ org-027 本機驗收通過。型別檢查、lint（略過 cinema-hf 與產生的
 
 ## 2026-12-30 review-038 第 2 輪
 處理 AC3 共用 `transitionApplication` 依 `actor` 嚴格授權（禁止非申請人審核者／送養人於 `NEED_INFO` 代補件、stale 判斷限縮於 staff 操作）、`notices.ts` 改用 `Object.hasOwn` 檢查固定提示碼、AC4 `tests/e2e/review-038.spec.ts` alert/status 定位限定 `main p[role=...]` 並核對實際文字。已完成本機修正與離線驗證：`pnpm typecheck` 通過、`pnpm run lint --ignore-pattern "cinema-hf/**" --ignore-pattern ".local/verify032.cjs"` 通過、`pnpm test` 37/37 檔（295/295 測試）通過、`git diff --check` 通過。Playwright E2E 依分工交回 Codex 執行；未執行 git 寫入、發布或部署。
+
+## 2026-12-31 progress-041 第 1 輪
+領養審核五項狀態轉換（`IN_REVIEW`、`NEED_INFO`、`HOME_VISIT`、`APPROVED`、`REJECTED`，限 `actor === "staff"`）寄送申請人真實 Email（重用既有 Google Apps Script 簽章、節流、轉址與受眾檢查），新增 DB 原子認領防重、補齊 `/rehome` 與 `/rehome/applications/[id]` 隱藏版本欄位、更新 README 與新增單元／隔離 DB 端對端整合測試。已完成本機實作與離線驗證：相關測試 5/5 檔（45/45）、`pnpm typecheck`、`pnpm run lint --ignore-pattern "cinema-hf/**" --ignore-pattern ".local/verify032.cjs"`、`pnpm test` 39/39 檔（306/306 測試）均通過。僅使用隔離暫存 SQLite、假環境變數與 mock fetch，未真實寄信、未執行 git 寫入、發布或部署。
+
+## 2026-12-31 progress-041 第 2 輪
+修訂 AC2（共用 HTML/文字渲染、移除重複標籤與冒號/分號、改主旨分隔符為 `浪抵家｜` / `LangDiJia | `、修正英文 `your pet` fallback 句型、精簡自然文案與對應單元/整合測試）與 AC4（於 `tests/unit/gas-bridge.test.ts` 透過 `node:vm` 驗證新版 `application_status` 真實簽章請求經 `Code.gs` 去重與新 ID 正常寄送）。已完成本機修訂與離線驗證：相關測試 3/3 檔（17/17）、`pnpm typecheck`、`pnpm run lint --ignore-pattern "cinema-hf/**" --ignore-pattern ".local/verify032.cjs"`、`pnpm test` 39/39 檔（307/307 測試）均通過。僅使用隔離暫存庫、假環境變數與 mock fetch/MailApp，未真實寄信、未連正式站或非本機服務、未執行 git 寫入、發布或部署。

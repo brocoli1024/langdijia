@@ -572,8 +572,48 @@ export function buildSignedGasRequest(
   };
 }
 
-export function emitFollowupEmailWarning(warning: FollowupEmailWarning): void {
-  const safe: FollowupEmailWarning = {
+export type GasEmailWarningEvent =
+  | "followup_email_skipped"
+  | "followup_email_failed"
+  | "application_email_skipped"
+  | "application_email_failed";
+
+export type GasEmailWarningReason =
+  | FollowupEmailWarningReason
+  | "already_claimed"
+  | "claim_unavailable"
+  | "delivery_error";
+
+export interface GasEmailWarning {
+  event: GasEmailWarningEvent;
+  reason: GasEmailWarningReason;
+  status?: number;
+  attempts?: number;
+}
+
+export interface SendGasEmailOptions {
+  eventPrefix: "followup_email" | "application_email";
+  config: Extract<FollowupEmailConfigResult, { status: "ready" }>;
+  notificationId: string;
+  user: FollowupEmailRecipient;
+  render: () => { subject: string; text: string; html: string };
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+  limiter?: FollowupEmailLimiter;
+  onWarn?: (warning: GasEmailWarning) => void;
+}
+
+export function isValidGasNotificationId(notificationId: unknown): boolean {
+  return (
+    typeof notificationId === "string" &&
+    NOTIFICATION_ID_PATTERN.test(notificationId)
+  );
+}
+
+export function emitGasEmailWarning(warning: GasEmailWarning): void {
+  const safe: GasEmailWarning = {
     event: warning.event,
     reason: warning.reason,
     ...(typeof warning.status === "number" ? { status: warning.status } : {}),
@@ -582,6 +622,10 @@ export function emitFollowupEmailWarning(warning: FollowupEmailWarning): void {
       : {}),
   };
   console.warn(JSON.stringify(safe));
+}
+
+export function emitFollowupEmailWarning(warning: FollowupEmailWarning): void {
+  emitGasEmailWarning(warning);
 }
 
 function parse429RetryDelayMs(retryAfterHeader: string | null): number | null {
@@ -680,7 +724,7 @@ interface GlobalWithFollowupLimiter {
   __langdijiaFollowupEmailLimiter?: FollowupEmailLimiter;
 }
 
-function getDefaultFollowupEmailLimiter(): FollowupEmailLimiter {
+export function getDefaultFollowupEmailLimiter(): FollowupEmailLimiter {
   const holder = globalThis as typeof globalThis & GlobalWithFollowupLimiter;
   const existing = holder.__langdijiaFollowupEmailLimiter;
   if (existing) return existing;
@@ -709,50 +753,41 @@ function classifyFetchError(error: unknown): {
   return { reason: "network", retryable: true };
 }
 
-export async function sendFollowupReminderEmail(
-  options: SendFollowupEmailOptions,
+export async function sendGasEmail(
+  options: SendGasEmailOptions,
 ): Promise<FollowupEmailSendResult> {
   const {
+    eventPrefix,
     config,
     notificationId,
     user,
-    context,
+    render,
     fetchImpl = fetch,
     timeoutMs = GAS_TIMEOUT_MS,
     now = Date.now,
     sleep = waitMs,
     limiter = getDefaultFollowupEmailLimiter(),
-    onWarn = emitFollowupEmailWarning,
+    onWarn = emitGasEmailWarning,
   } = options;
+  const skippedEvent: GasEmailWarningEvent = `${eventPrefix}_skipped`;
+  const failedEvent: GasEmailWarningEvent = `${eventPrefix}_failed`;
 
-  if (
-    typeof notificationId !== "string" ||
-    !NOTIFICATION_ID_PATTERN.test(notificationId)
-  ) {
+  if (!isValidGasNotificationId(notificationId)) {
     onWarn({
-      event: "followup_email_skipped",
+      event: skippedEvent,
       reason: "invalid_notification_id",
     });
     return { ok: false, skipped: true, reason: "invalid_notification_id" };
   }
 
-  if (!isValidFollowupContext(context)) {
-    onWarn({ event: "followup_email_skipped", reason: "invalid_context" });
-    return { ok: false, skipped: true, reason: "invalid_context" };
-  }
-
   const recipient = isEligibleFollowupRecipient(user);
   if (!recipient.ok) {
-    onWarn({ event: "followup_email_skipped", reason: recipient.reason });
+    onWarn({ event: skippedEvent, reason: recipient.reason });
     return { ok: false, skipped: true, reason: recipient.reason };
   }
 
   return limiter.run(notificationId, async () => {
-    const rendered = renderFollowupReminderEmail({
-      siteOrigin: config.siteOrigin,
-      locale: user.locale,
-      context,
-    });
+    const rendered = render();
 
     const signed = buildSignedGasRequest(
       {
@@ -789,7 +824,7 @@ export async function sendFollowupReminderEmail(
             lastReason = "redirect";
             lastStatus = response.status;
             onWarn({
-              event: "followup_email_failed",
+              event: failedEvent,
               reason: lastReason,
               status: lastStatus,
               attempts: attempt,
@@ -811,7 +846,7 @@ export async function sendFollowupReminderEmail(
           lastReason = "redirect";
           lastStatus = response.status;
           onWarn({
-            event: "followup_email_failed",
+            event: failedEvent,
             reason: lastReason,
             status: lastStatus,
             attempts: attempt,
@@ -832,7 +867,7 @@ export async function sendFollowupReminderEmail(
           continue;
         }
         onWarn({
-          event: "followup_email_failed",
+          event: failedEvent,
           reason: lastReason,
           attempts: attempt,
         });
@@ -846,7 +881,7 @@ export async function sendFollowupReminderEmail(
 
       if (response.status >= 300 && response.status < 400) {
         onWarn({
-          event: "followup_email_failed",
+          event: failedEvent,
           reason: "redirect",
           status: response.status,
           attempts: attempt,
@@ -880,7 +915,7 @@ export async function sendFollowupReminderEmail(
           lastReason = "http_4xx";
         }
         onWarn({
-          event: "followup_email_failed",
+          event: failedEvent,
           reason: lastReason,
           status: lastStatus,
           attempts: attempt,
@@ -899,7 +934,7 @@ export async function sendFollowupReminderEmail(
         body = await response.json();
       } catch {
         onWarn({
-          event: "followup_email_failed",
+          event: failedEvent,
           reason: "invalid_json",
           status: response.status,
           attempts: attempt,
@@ -919,7 +954,7 @@ export async function sendFollowupReminderEmail(
           : null;
       if (!record || record.ok !== true) {
         onWarn({
-          event: "followup_email_failed",
+          event: failedEvent,
           reason: "bridge_rejected",
           status: response.status,
           attempts: attempt,
@@ -941,7 +976,7 @@ export async function sendFollowupReminderEmail(
     }
 
     onWarn({
-      event: "followup_email_failed",
+      event: failedEvent,
       reason: lastReason,
       ...(lastStatus !== undefined ? { status: lastStatus } : {}),
       attempts: FOLLOWUP_EMAIL_MAX_ATTEMPTS,
@@ -953,5 +988,67 @@ export async function sendFollowupReminderEmail(
       ...(lastStatus !== undefined ? { status: lastStatus } : {}),
       attempts: FOLLOWUP_EMAIL_MAX_ATTEMPTS,
     };
+  });
+}
+
+export async function sendFollowupReminderEmail(
+  options: SendFollowupEmailOptions,
+): Promise<FollowupEmailSendResult> {
+  const {
+    config,
+    notificationId,
+    user,
+    context,
+    fetchImpl,
+    timeoutMs,
+    now,
+    sleep,
+    limiter,
+    onWarn = emitFollowupEmailWarning,
+  } = options;
+
+  if (!isValidGasNotificationId(notificationId)) {
+    onWarn({
+      event: "followup_email_skipped",
+      reason: "invalid_notification_id",
+    });
+    return { ok: false, skipped: true, reason: "invalid_notification_id" };
+  }
+
+  if (!isValidFollowupContext(context)) {
+    onWarn({ event: "followup_email_skipped", reason: "invalid_context" });
+    return { ok: false, skipped: true, reason: "invalid_context" };
+  }
+
+  return sendGasEmail({
+    eventPrefix: "followup_email",
+    config,
+    notificationId,
+    user,
+    render: () =>
+      renderFollowupReminderEmail({
+        siteOrigin: config.siteOrigin,
+        locale: user.locale,
+        context,
+      }),
+    fetchImpl,
+    timeoutMs,
+    now,
+    sleep,
+    limiter,
+    onWarn: (warning) =>
+      onWarn({
+        event:
+          warning.event === "followup_email_skipped"
+            ? "followup_email_skipped"
+            : "followup_email_failed",
+        reason: warning.reason as FollowupEmailWarningReason,
+        ...(typeof warning.status === "number"
+          ? { status: warning.status }
+          : {}),
+        ...(typeof warning.attempts === "number"
+          ? { attempts: warning.attempts }
+          : {}),
+      }),
   });
 }

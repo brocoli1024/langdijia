@@ -3,12 +3,35 @@ import path from "node:path";
 import type { Prisma } from "@prisma/client";
 import {
   emitFollowupEmailWarning,
+  emitGasEmailWarning,
+  isEligibleFollowupRecipient,
+  isValidGasNotificationId,
   readFollowupEmailConfig,
   sendFollowupReminderEmail,
   type FollowupReminderEmailContext,
 } from "./followup-email";
+import {
+  isValidApplicationStatusContext,
+  sendApplicationStatusEmail,
+  type ApplicationStatusEmailContext,
+} from "./application-email";
 
-export type { FollowupReminderEmailContext };
+export type { FollowupReminderEmailContext, ApplicationStatusEmailContext };
+export type NotificationEmailContext =
+  | FollowupReminderEmailContext
+  | ApplicationStatusEmailContext;
+
+const EMAIL_CLAIM_ENTITY = "EmailDelivery";
+const APPLICATION_EMAIL_CLAIM_PREFIX = "email_claim:application_status:";
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "P2002"
+  );
+}
 
 export async function notify(
   tx: Prisma.TransactionClient,
@@ -20,7 +43,7 @@ export async function notify(
 }
 
 export interface MailProvider {
-  deliver(id: string, context?: FollowupReminderEmailContext): Promise<void>;
+  deliver(id: string, context?: NotificationEmailContext): Promise<void>;
 }
 
 async function writeOutboxCopy(notification: {
@@ -76,6 +99,90 @@ export const mail: MailProvider = {
       if (config.status !== "unconfigured") {
         emitFollowupEmailWarning({
           event: "followup_email_skipped",
+          reason: config.status,
+        });
+        return;
+      }
+    } else if (context?.kind === "application_status") {
+      const config = readFollowupEmailConfig(process.env);
+      if (config.status === "ready") {
+        if (!isValidGasNotificationId(n.id)) {
+          emitGasEmailWarning({
+            event: "application_email_skipped",
+            reason: "invalid_notification_id",
+          });
+          return;
+        }
+        if (!isValidApplicationStatusContext(context)) {
+          emitGasEmailWarning({
+            event: "application_email_skipped",
+            reason: "invalid_context",
+          });
+          return;
+        }
+        const recipient = isEligibleFollowupRecipient(n.user);
+        if (!recipient.ok) {
+          emitGasEmailWarning({
+            event: "application_email_skipped",
+            reason: recipient.reason,
+          });
+          return;
+        }
+
+        const claimId = `${APPLICATION_EMAIL_CLAIM_PREFIX}${n.id}`;
+        try {
+          await db.auditLog.create({
+            data: {
+              id: claimId,
+              actorId: null,
+              entity: EMAIL_CLAIM_ENTITY,
+              entityId: n.id,
+              action: "CLAIMED",
+              meta: "{}",
+            },
+          });
+        } catch (error) {
+          if (isUniqueConstraintError(error)) {
+            emitGasEmailWarning({
+              event: "application_email_skipped",
+              reason: "already_claimed",
+            });
+            return;
+          }
+          emitGasEmailWarning({
+            event: "application_email_failed",
+            reason: "claim_unavailable",
+          });
+          return;
+        }
+
+        let delivered = false;
+        try {
+          const result = await sendApplicationStatusEmail({
+            config,
+            notificationId: n.id,
+            user: n.user,
+            context,
+          });
+          delivered = result.ok;
+        } catch {
+          emitGasEmailWarning({
+            event: "application_email_failed",
+            reason: "delivery_error",
+          });
+        }
+
+        await db.auditLog
+          .updateMany({
+            where: { id: claimId, entity: EMAIL_CLAIM_ENTITY },
+            data: { action: delivered ? "SENT" : "UNCONFIRMED" },
+          })
+          .catch(() => {});
+        return;
+      }
+      if (config.status !== "unconfigured") {
+        emitGasEmailWarning({
+          event: "application_email_skipped",
           reason: config.status,
         });
         return;

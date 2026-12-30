@@ -131,6 +131,7 @@ export default async function Rehome({
                 id: true,
                 userId: true,
                 status: true,
+                updatedAt: true,
                 suitabilityScore: true,
                 scoreBreakdown: true,
                 flags: true,
@@ -381,6 +382,16 @@ export default async function Rehome({
                             <form action={transitionApplication}>
                               <input type="hidden" name="id" value={a.id} />
                               <input type="hidden" name="to" value="IN_REVIEW" />
+                              <input
+                                type="hidden"
+                                name="expectedStatus"
+                                value={a.status}
+                              />
+                              <input
+                                type="hidden"
+                                name="expectedUpdatedAt"
+                                value={a.updatedAt.toISOString()}
+                              />
                               <button type="submit">
                                 {t("開始審核", "Start review")}
                               </button>

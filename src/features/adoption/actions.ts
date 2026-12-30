@@ -11,6 +11,11 @@ import { seal, open } from "@/server/adoption/private-data";
 import { clearPrivateFiles } from "@/server/cleanup";
 import { storage, isInvalidImageError } from "@/server/adoption/attachments";
 import { mail, notify } from "@/server/adoption/mail";
+import {
+  isApplicationEmailStatus,
+  type ApplicationStatusEmailContext,
+} from "@/server/adoption/application-email";
+import { emitGasEmailWarning } from "@/server/adoption/followup-email";
 import { scoreApplication } from "@/lib/adoption/scoring";
 import { canReview, allowedTransition } from "@/lib/adoption/state";
 import { evidence, type Answers } from "@/features/forms/fields";
@@ -211,7 +216,8 @@ async function runApplicationTransition(
     expectedUpdatedAt !== undefined && Number.isNaN(expectedUpdatedAt.getTime());
 
   let outcome: TransitionOutcome = "ok";
-  let notifications: { id: string }[] = [];
+  let notifications: { id: string; context?: ApplicationStatusEmailContext }[] =
+    [];
   try {
     const txResult = await db.$transaction(async (tx) => {
       const a = await tx.adoptionApplication.findUnique({
@@ -334,21 +340,35 @@ async function runApplicationTransition(
         staffList.forEach((s) => ids.add(s.id));
       }
       const rehomePath = `/rehome/applications/${encodeURIComponent(id)}`;
-      const sent = await Promise.all(
-        [...ids].map((userId) =>
-          notify(
-            tx,
-            userId,
-            "領養進度 · Application update",
-            actor === "owner" &&
-              listing &&
-              userId === listing.ownerId &&
-              userId !== a.userId
-              ? `${a.pet.name} · ${to} ${rehomePath}`
-              : a.pet.name + " · " + to,
-          ),
-        ),
-      );
+      const applicantEmailContext: ApplicationStatusEmailContext | undefined =
+        actor === "staff" &&
+        isApplicationEmailStatus(to) &&
+        (to !== "IN_REVIEW" || a.status === "SUBMITTED")
+          ? {
+              kind: "application_status",
+              status: to,
+              petName: a.pet.name,
+            }
+          : undefined;
+      const sent: { id: string; context?: ApplicationStatusEmailContext }[] =
+        await Promise.all(
+          [...ids].map(async (userId) => {
+            const notice = await notify(
+              tx,
+              userId,
+              "領養進度 · Application update",
+              actor === "owner" &&
+                listing &&
+                userId === listing.ownerId &&
+                userId !== a.userId
+                ? `${a.pet.name} · ${to} ${rehomePath}`
+                : a.pet.name + " · " + to,
+            );
+            return userId === a.userId && applicantEmailContext
+              ? { id: notice.id, context: applicantEmailContext }
+              : { id: notice.id };
+          }),
+        );
       if (to === "APPROVED") {
         const others = await tx.adoptionApplication.findMany({
           where: {
@@ -361,14 +381,16 @@ async function runApplicationTransition(
         });
         for (const other of others)
           if (other.userId)
-            sent.push(
-              await notify(
-                tx,
-                other.userId,
-                "毛孩正在準備回家 · Pending adoption",
-                "歡迎從配對頁認識其他毛孩。 Meet other companions at /match.",
-              ),
-            );
+            sent.push({
+              id: (
+                await notify(
+                  tx,
+                  other.userId,
+                  "毛孩正在準備回家 · Pending adoption",
+                  "歡迎從配對頁認識其他毛孩。 Meet other companions at /match.",
+                )
+              ).id,
+            });
       }
       return { outcome: "ok" as const, notifications: sent };
     });
@@ -381,7 +403,19 @@ async function runApplicationTransition(
     throw err;
   }
   if (notifications.length) {
-    await Promise.all(notifications.map((n) => mail.deliver(n.id)));
+    const settled = await Promise.allSettled(
+      notifications.map((n) =>
+        n.context ? mail.deliver(n.id, n.context) : mail.deliver(n.id),
+      ),
+    );
+    for (let i = 0; i < settled.length; i++) {
+      if (settled[i].status === "rejected" && notifications[i].context) {
+        emitGasEmailWarning({
+          event: "application_email_failed",
+          reason: "delivery_error",
+        });
+      }
+    }
   }
   revalidatePath("/me");
   revalidatePath("/me/applications");

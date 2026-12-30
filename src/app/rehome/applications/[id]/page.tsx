@@ -151,6 +151,12 @@ export default async function Review({
               <form key={to} action={transitionApplication}>
                 <input type="hidden" name="id" value={id} />
                 <input type="hidden" name="to" value={to} />
+                <input type="hidden" name="expectedStatus" value={a.status} />
+                <input
+                  type="hidden"
+                  name="expectedUpdatedAt"
+                  value={a.updatedAt.toISOString()}
+                />
                 {to === "REJECTED" && (
                   <select name="reason" aria-label={t("原因", "Reason")}>
                     {["ENVIRONMENT", "CARE", "OTHER"].map((k) => (

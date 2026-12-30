@@ -1,0 +1,652 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { PrismaClient } from "@prisma/client";
+import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import path from "node:path";
+
+const context = vi.hoisted(() => ({
+  actor: null as { id: string; role: string; shelterId: string | null } | null,
+}));
+
+let client: PrismaClient;
+let dir: string;
+let prevLimiter: unknown;
+
+vi.mock("@/server/db", () => ({
+  get db() {
+    return client;
+  },
+}));
+vi.mock("@/server/session", () => ({
+  currentUser: async () => context.actor,
+  requireUser: async () => {
+    if (!context.actor) throw Error("Unauthorized");
+    return context.actor;
+  },
+}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn((url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`);
+  }),
+  notFound: vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND");
+  }),
+}));
+
+import { mail } from "../../src/server/adoption/mail";
+import { createFollowupEmailLimiter } from "../../src/server/adoption/followup-email";
+import { seal } from "../../src/server/adoption/private-data";
+import {
+  shelterTransitionApplication,
+  transitionApplication,
+} from "../../src/features/adoption/actions";
+
+const FAKE_GAS_URL =
+  "https://script.google.com/macros/s/AKfycb_intAppEmail_041/exec";
+const FAKE_SECRET =
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const GOOGLE_ECHO_URL =
+  "https://script.googleusercontent.com/macros/echo?user_content_key=int-token&lib=int-lib";
+const SITE_URL = "https://adopt-shelter.tw";
+
+interface SentGasRecord {
+  notificationId: string;
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}
+
+function makeGasFetch(
+  sent: SentGasRecord[],
+  options?: { failStatus?: number; bridgeError?: string },
+) {
+  return vi.fn<typeof fetch>(async (input, init) => {
+    const url = String(input);
+    if (url === FAKE_GAS_URL) {
+      if (options?.failStatus) {
+        return new Response("err", { status: options.failStatus });
+      }
+      const parsedBody = JSON.parse(String(init?.body)) as {
+        payload: string;
+        signature: string;
+      };
+      const payload = JSON.parse(parsedBody.payload) as SentGasRecord;
+      sent.push(payload);
+      return new Response(null, {
+        status: 302,
+        headers: { Location: GOOGLE_ECHO_URL },
+      });
+    }
+    if (url === GOOGLE_ECHO_URL) {
+      if (options?.bridgeError) {
+        return new Response(
+          JSON.stringify({ ok: false, error: options.bridgeError }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      const latest = sent[sent.length - 1];
+      return new Response(
+        JSON.stringify({ ok: true, id: latest?.notificationId ?? "ok" }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    throw new Error(`Unexpected fetch URL: ${url}`);
+  });
+}
+
+async function createPet(id: string, shelterId: string, name: string) {
+  await client.pet.create({
+    data: {
+      id,
+      shelterId,
+      name,
+      species: "CAT",
+      breed: "Mix",
+      breedGroup: "Mix",
+      sex: "F",
+      ageMonths: 24,
+      size: "S",
+      coatColors: "[]",
+      coatPattern: "solid",
+      coatLength: "short",
+      energy: 2,
+      friendliness: 4,
+      trainability: 3,
+      grooming: 2,
+      independence: 4,
+      noise: 1,
+      neutered: true,
+      vaccinated: true,
+      microchipped: true,
+      description: "Demo",
+      photoUrls: "[]",
+      status: "AVAILABLE",
+    },
+  });
+}
+
+beforeAll(async () => {
+  const holder = globalThis as typeof globalThis & {
+    __langdijiaFollowupEmailLimiter?: unknown;
+  };
+  prevLimiter = holder.__langdijiaFollowupEmailLimiter;
+  holder.__langdijiaFollowupEmailLimiter = createFollowupEmailLimiter({
+    minIntervalMs: 0,
+  });
+
+  const parent = path.resolve(".data");
+  await mkdir(parent, { recursive: true });
+  dir = await mkdtemp(path.join(parent, "test-app-email-"));
+  client = new PrismaClient({
+    datasourceUrl:
+      "file:" + path.join(dir, "isolated.db").replaceAll("\\", "/"),
+  });
+  const migrations = await readdir("prisma/migrations", {
+    withFileTypes: true,
+  });
+  for (const entry of migrations
+    .filter((e) => e.isDirectory())
+    .sort((a, b) => a.name.localeCompare(b.name))) {
+    const sql = await readFile(
+      path.join("prisma/migrations", entry.name, "migration.sql"),
+      "utf8",
+    );
+    for (const statement of sql
+      .split(";")
+      .map((x) => x.trim())
+      .filter(Boolean)) {
+      await client.$executeRawUnsafe(statement);
+    }
+  }
+
+  for (const id of ["sh-a", "sh-b"]) {
+    await client.shelter.create({
+      data: {
+        id,
+        name: id,
+        city: "Demo",
+        district: "Demo",
+        contactEmail: "s@care-home.tw",
+        phone: "0000000",
+        description: "demo",
+      },
+    });
+  }
+
+  await client.user.createMany({
+    data: [
+      {
+        id: "staff-a",
+        role: "SHELTER_STAFF",
+        shelterId: "sh-a",
+        email: "staff-a@care-home.tw",
+        name: "Staff A",
+        passwordHash: "demo",
+      },
+      {
+        id: "staff-b",
+        role: "SHELTER_STAFF",
+        shelterId: "sh-b",
+        email: "staff-b@care-home.tw",
+        name: "Staff B",
+        passwordHash: "demo",
+      },
+      {
+        id: "adopter-zh",
+        role: "ADOPTER",
+        email: "adopter-zh@care-home.tw",
+        locale: "zh-TW",
+        name: "Adopter ZH",
+        passwordHash: "demo",
+      },
+      {
+        id: "adopter-en",
+        role: "ADOPTER",
+        email: "adopter-en@care-home.tw",
+        locale: "en",
+        name: "Adopter EN",
+        passwordHash: "demo",
+      },
+      {
+        id: "other-adopter",
+        role: "ADOPTER",
+        email: "other@care-home.tw",
+        locale: "zh-TW",
+        name: "Other",
+        passwordHash: "demo",
+      },
+      {
+        id: "rehomer",
+        role: "ADOPTER",
+        email: "rehomer@care-home.tw",
+        locale: "zh-TW",
+        name: "Rehomer",
+        passwordHash: "demo",
+      },
+      {
+        id: "demo-adopter",
+        role: "ADOPTER",
+        email: "demo-real@care-home.tw",
+        isDemo: true,
+        locale: "zh-TW",
+        name: "Demo",
+        passwordHash: "demo",
+      },
+      {
+        id: "suspended-adopter",
+        role: "ADOPTER",
+        email: "suspended@care-home.tw",
+        suspendedAt: new Date("2026-01-01T00:00:00Z"),
+        locale: "zh-TW",
+        name: "Suspended",
+        passwordHash: "demo",
+      },
+      {
+        id: "example-adopter",
+        role: "ADOPTER",
+        email: "user@example.com",
+        locale: "zh-TW",
+        name: "Example",
+        passwordHash: "demo",
+      },
+    ],
+  });
+});
+
+beforeEach(() => {
+  vi.stubEnv("PAW_DATA_DIR", path.join(dir, "data"));
+  vi.stubEnv("GAS_WEB_APP_URL", FAKE_GAS_URL);
+  vi.stubEnv("GAS_SHARED_SECRET", FAKE_SECRET);
+  vi.stubEnv("NEXT_PUBLIC_SITE_URL", SITE_URL);
+});
+
+afterEach(() => {
+  context.actor = null;
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+afterAll(async () => {
+  const holder = globalThis as typeof globalThis & {
+    __langdijiaFollowupEmailLimiter?: unknown;
+  };
+  holder.__langdijiaFollowupEmailLimiter = prevLimiter;
+  await client.$disconnect();
+  await rm(dir, { recursive: true, force: true });
+});
+
+function transitionForm(fields: Record<string, string>) {
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(fields)) fd.set(k, v);
+  return fd;
+}
+
+describe("application status email end-to-end integration", () => {
+  it("delivers all five shelter review transitions to the applicant only, preserves privacy, and ignores owner supplement/other applicants", async () => {
+    await createPet("pet-1", "sh-a", "橘子");
+    await client.adoptionApplication.create({
+      data: {
+        id: "app-1",
+        userId: "adopter-zh",
+        petId: "pet-1",
+        status: "SUBMITTED",
+        answers: seal({ answers: { name: "私密姓名", phone: "0912345678" } }),
+      },
+    });
+    await client.adoptionApplication.create({
+      data: {
+        id: "app-other",
+        userId: "other-adopter",
+        petId: "pet-1",
+        status: "IN_REVIEW",
+        answers: seal({ answers: { name: "其他人" } }),
+      },
+    });
+
+    const sent: SentGasRecord[] = [];
+    const fetchMock = makeGasFetch(sent);
+    vi.stubGlobal("fetch", fetchMock);
+
+    // 1. SUBMITTED -> IN_REVIEW (staff)
+    context.actor = { id: "staff-a", role: "SHELTER_STAFF", shelterId: "sh-a" };
+    await shelterTransitionApplication(
+      transitionForm({ id: "app-1", to: "IN_REVIEW", note: "內部備註不可外洩" }),
+    );
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toBe("adopter-zh@care-home.tw");
+    expect(sent[0].subject).toContain("已開始審核");
+    expect(sent[0].text).not.toContain("內部備註不可外洩");
+    expect(sent[0].text).not.toContain("0912345678");
+    expect(sent[0].text).toContain(`${SITE_URL}/me/applications`);
+
+    // 2. IN_REVIEW -> NEED_INFO (staff)
+    await shelterTransitionApplication(
+      transitionForm({ id: "app-1", to: "NEED_INFO", note: "私密補件說明ABC" }),
+    );
+    expect(sent).toHaveLength(2);
+    expect(sent[1].subject).toContain("需要補充資料");
+    expect(sent[1].text).not.toContain("私密補件說明ABC");
+
+    // 3. Owner supplement NEED_INFO -> IN_REVIEW (MUST NOT email via GAS)
+    context.actor = { id: "adopter-zh", role: "ADOPTER", shelterId: null };
+    await transitionApplication(
+      transitionForm({ id: "app-1", to: "IN_REVIEW", note: "補件內容XYZ" }),
+    );
+    expect(sent).toHaveLength(2);
+
+    // 4. IN_REVIEW -> HOME_VISIT (staff)
+    context.actor = { id: "staff-a", role: "SHELTER_STAFF", shelterId: "sh-a" };
+    await shelterTransitionApplication(
+      transitionForm({ id: "app-1", to: "HOME_VISIT", note: "私密家訪備註" }),
+    );
+    expect(sent).toHaveLength(3);
+    expect(sent[2].subject).toContain("家訪階段");
+    expect(sent[2].text).toContain("家訪日期仍待雙方確認");
+    expect(sent[2].text).not.toContain("私密家訪備註");
+
+    // 5. HOME_VISIT -> APPROVED (staff); other-adopter gets in-app notification only, NO real email
+    await shelterTransitionApplication(
+      transitionForm({ id: "app-1", to: "APPROVED", note: "私密核准備註" }),
+    );
+    expect(sent).toHaveLength(4);
+    expect(sent[3].to).toBe("adopter-zh@care-home.tw");
+    expect(sent[3].subject).toContain("已核准");
+    expect(sent[3].text).toContain("後續交接時間與方式仍待安排");
+    expect(sent[3].text).not.toContain("私密核准備註");
+
+    const otherNotices = await client.notification.count({
+      where: { userId: "other-adopter" },
+    });
+    expect(otherNotices).toBe(1);
+    expect(sent.some((m) => m.to === "other@care-home.tw")).toBe(false);
+
+    // AuditLog email claim rows stay in EmailDelivery namespace and do not pollute application history
+    const appHistoryCount = await client.auditLog.count({
+      where: { entity: "application", entityId: "app-1" },
+    });
+    expect(appHistoryCount).toBe(5);
+    const claimRows = await client.auditLog.findMany({
+      where: { entity: "EmailDelivery" },
+    });
+    expect(claimRows).toHaveLength(4);
+    for (const row of claimRows) {
+      expect(row.action).toBe("SENT");
+      expect(row.actorId).toBeNull();
+      expect(row.meta).toBe("{}");
+    }
+
+    // 6. Separate English application rejected
+    await createPet("pet-rej", "sh-a", "Mochi");
+    await client.adoptionApplication.create({
+      data: {
+        id: "app-rej",
+        userId: "adopter-en",
+        petId: "pet-rej",
+        status: "HOME_VISIT",
+        answers: seal({ answers: { name: "En User" } }),
+      },
+    });
+    await shelterTransitionApplication(
+      transitionForm({
+        id: "app-rej",
+        to: "REJECTED",
+        reason: "ENVIRONMENT",
+        note: "Secret rejection reason",
+      }),
+    );
+    expect(sent).toHaveLength(5);
+    expect(sent[4].to).toBe("adopter-en@care-home.tw");
+    expect(sent[4].subject).toContain("Update on the adoption application for Mochi");
+    expect(sent[4].text).not.toContain("Secret rejection reason");
+    expect(sent[4].text).not.toContain("ENVIRONMENT");
+
+    // Real GAS path writes no outbox files for the applicant's sent notifications
+    const outboxFiles = await readdir(path.join(dir, "data", "outbox")).catch(
+      () => [] as string[],
+    );
+    for (const n of sent) {
+      expect(outboxFiles).not.toContain(`${n.notificationId}.json`);
+    }
+  });
+
+  it("supports member rehomer review, blocks stale re-request after supplement, and sends a new round on fresh version", async () => {
+    await createPet("pet-rehome", "sh-a", "布丁");
+    await client.rehome.create({
+      data: {
+        id: "rh-1",
+        ownerId: "rehomer",
+        petId: "pet-rehome",
+        status: "PUBLISHED",
+        encrypted: seal({}),
+      },
+    });
+    const app = await client.adoptionApplication.create({
+      data: {
+        id: "app-rh",
+        userId: "adopter-zh",
+        petId: "pet-rehome",
+        status: "IN_REVIEW",
+        answers: seal({ answers: { name: "申請人" } }),
+      },
+    });
+
+    const sent: SentGasRecord[] = [];
+    vi.stubGlobal("fetch", makeGasFetch(sent));
+
+    // Round 1 NEED_INFO by rehomer
+    context.actor = { id: "rehomer", role: "ADOPTER", shelterId: null };
+    await transitionApplication(
+      transitionForm({
+        id: "app-rh",
+        to: "NEED_INFO",
+        note: "First request",
+        expectedStatus: app.status,
+        expectedUpdatedAt: app.updatedAt.toISOString(),
+      }),
+    );
+    expect(sent).toHaveLength(1);
+    const firstId = sent[0].notificationId;
+
+    // Adopter supplements back to IN_REVIEW (no email)
+    context.actor = { id: "adopter-zh", role: "ADOPTER", shelterId: null };
+    await transitionApplication(
+      transitionForm({ id: "app-rh", to: "IN_REVIEW", note: "Supplement 1" }),
+    );
+    expect(sent).toHaveLength(1);
+
+    // Stale tab submits NEED_INFO again with OLD updatedAt -> blocked
+    context.actor = { id: "rehomer", role: "ADOPTER", shelterId: null };
+    await transitionApplication(
+      transitionForm({
+        id: "app-rh",
+        to: "NEED_INFO",
+        note: "Stale request",
+        expectedStatus: "IN_REVIEW",
+        expectedUpdatedAt: app.updatedAt.toISOString(),
+      }),
+    );
+    expect(sent).toHaveLength(1);
+
+    // Fresh reload gets latest updatedAt -> legitimate round 2 sends new email with new notificationId
+    const fresh = await client.adoptionApplication.findUniqueOrThrow({
+      where: { id: "app-rh" },
+    });
+    await transitionApplication(
+      transitionForm({
+        id: "app-rh",
+        to: "NEED_INFO",
+        note: "Second real request",
+        expectedStatus: fresh.status,
+        expectedUpdatedAt: fresh.updatedAt.toISOString(),
+      }),
+    );
+    expect(sent).toHaveLength(2);
+    expect(sent[1].notificationId).not.toBe(firstId);
+  });
+
+  it("deduplicates concurrent and sequential mail.deliver calls for the same notificationId via DB claim", async () => {
+    const notice = await client.notification.create({
+      data: {
+        userId: "adopter-zh",
+        title: "領養進度 · Application update",
+        message: "測試 · IN_REVIEW",
+      },
+    });
+    const sent: SentGasRecord[] = [];
+    const fetchMock = makeGasFetch(sent);
+    vi.stubGlobal("fetch", fetchMock);
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const ctx = {
+      kind: "application_status" as const,
+      status: "IN_REVIEW" as const,
+      petName: "米苔目",
+    };
+
+    await Promise.all([
+      mail.deliver(notice.id, ctx),
+      mail.deliver(notice.id, ctx),
+    ]);
+    await mail.deliver(notice.id, ctx);
+
+    expect(sent).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2); // 1 POST + 1 redirect GET
+    const claim = await client.auditLog.findUniqueOrThrow({
+      where: { id: `email_claim:application_status:${notice.id}` },
+    });
+    expect(claim.action).toBe("SENT");
+    expect(warnSpy.mock.calls.some((c) => String(c[0]).includes("already_claimed"))).toBe(true);
+  });
+
+  it("keeps transition and in-app notification on GAS failure, marks claim UNCONFIRMED, and does not blindly resend", async () => {
+    await createPet("pet-fail", "sh-a", "奶酪");
+    await client.adoptionApplication.create({
+      data: {
+        id: "app-fail",
+        userId: "adopter-zh",
+        petId: "pet-fail",
+        status: "SUBMITTED",
+        answers: seal({ answers: { name: "申請人" } }),
+      },
+    });
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchMock = makeGasFetch([], { failStatus: 502 });
+    vi.stubGlobal("fetch", fetchMock);
+
+    context.actor = { id: "staff-a", role: "SHELTER_STAFF", shelterId: "sh-a" };
+    await shelterTransitionApplication(
+      transitionForm({ id: "app-fail", to: "IN_REVIEW" }),
+    );
+
+    const updated = await client.adoptionApplication.findUniqueOrThrow({
+      where: { id: "app-fail" },
+    });
+    expect(updated.status).toBe("IN_REVIEW");
+    const notice = await client.notification.findFirstOrThrow({
+      where: { userId: "adopter-zh", message: { contains: "奶酪" } },
+    });
+    const claim = await client.auditLog.findUniqueOrThrow({
+      where: { id: `email_claim:application_status:${notice.id}` },
+    });
+    expect(claim.action).toBe("UNCONFIRMED");
+
+    // Repeated call must NOT blindly resend
+    fetchMock.mockClear();
+    await mail.deliver(notice.id, {
+      kind: "application_status",
+      status: "IN_REVIEW",
+      petName: "奶酪",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const warningsText = warnSpy.mock.calls.map((c) => String(c[0])).join("\n");
+    expect(warningsText).not.toContain(FAKE_SECRET);
+    expect(warningsText).not.toContain("adopter-zh@care-home.tw");
+  });
+
+  it("handles unauthorized transitions, withdraw, unconfigured outbox, and ineligible recipients", async () => {
+    const fetchMock = makeGasFetch([]);
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await createPet("pet-auth", "sh-a", "茶碗蒸");
+    await client.adoptionApplication.create({
+      data: {
+        id: "app-auth",
+        userId: "adopter-zh",
+        petId: "pet-auth",
+        status: "SUBMITTED",
+        answers: seal({ answers: { name: "User" } }),
+      },
+    });
+
+    // Cross-shelter unauthorized attempt
+    context.actor = { id: "staff-b", role: "SHELTER_STAFF", shelterId: "sh-b" };
+    await expect(
+      shelterTransitionApplication(
+        transitionForm({ id: "app-auth", to: "IN_REVIEW" }),
+      ),
+    ).rejects.toThrow("NEXT_REDIRECT:/shelter/applications?notice=application-forbidden");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Owner withdraw must NOT trigger real email
+    context.actor = { id: "adopter-zh", role: "ADOPTER", shelterId: null };
+    await transitionApplication(
+      transitionForm({ id: "app-auth", to: "WITHDRAWN" }),
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Ineligible recipients (demo, suspended, example.com) keep in-app notice and skip GAS without claiming
+    for (const userId of [
+      "demo-adopter",
+      "suspended-adopter",
+      "example-adopter",
+    ]) {
+      const n = await client.notification.create({
+        data: { userId, title: "t", message: "m" },
+      });
+      await mail.deliver(n.id, {
+        kind: "application_status",
+        status: "IN_REVIEW",
+        petName: "測試",
+      });
+      expect(
+        await client.auditLog.findUnique({
+          where: { id: `email_claim:application_status:${n.id}` },
+        }),
+      ).toBeNull();
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Unconfigured GAS falls back to outbox
+    vi.stubEnv("GAS_WEB_APP_URL", "");
+    vi.stubEnv("GAS_SHARED_SECRET", "");
+    const outboxNotice = await client.notification.create({
+      data: { userId: "adopter-zh", title: "領養進度", message: "outbox check" },
+    });
+    await mail.deliver(outboxNotice.id, {
+      kind: "application_status",
+      status: "IN_REVIEW",
+      petName: "測試",
+    });
+    const outboxCopy = JSON.parse(
+      await readFile(
+        path.join(dir, "data", "outbox", `${outboxNotice.id}.json`),
+        "utf8",
+      ),
+    ) as { to: string };
+    expect(outboxCopy.to).toBe("adopter-zh@care-home.tw");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

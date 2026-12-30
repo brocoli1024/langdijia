@@ -69,7 +69,7 @@ flowchart LR
 | DAILY_POINT_CAP | 每日應援積分上限，預設 200。只計虛擬互動，不兌換實物。 |
 | NEXT_PUBLIC_SITE_URL | 分享頁、影片與回報提醒信的可信 HTTPS 網站網址（origin，不可含帳密、路徑、query 或 hash） |
 | RENDER_EXTERNAL_URL | Render 自動提供的 HTTPS 網址；未設定 NEXT_PUBLIC_SITE_URL 時作為回報提醒信連結來源 |
-| GAS_WEB_APP_URL / GAS_SHARED_SECRET | 同時設定 Google Apps Script 網頁應用程式網址（`https://script.google.com/macros/s/<部署ID>/exec`）與 64 位十六進位共享密鑰時，啟用第 1–3 期領養後近況回報提醒經 Gmail 寄信；未同時設定時維持本機模擬 outbox |
+| GAS_WEB_APP_URL / GAS_SHARED_SECRET | 同時設定 Google Apps Script 網頁應用程式網址（`https://script.google.com/macros/s/<部署ID>/exec`）與 64 位十六進位共享密鑰時，啟用第 1–3 期領養後近況回報提醒與五項領養審核狀態轉換（開始審核、要求補件、進入家訪安排、核准、未通過）經 Gmail 寄信；未同時設定時維持本機模擬 outbox |
 | APPLICATION_RETENTION_DAYS | 婉拒／撤回後的資料保留天數，預設 180 |
 
 ## 更換示範服務
@@ -125,7 +125,7 @@ node --env-file=.env.local --import tsx scripts/test-iai-match.ts --live
 
 相簿在滿 1、2、3、6、9、12 個月時提醒，每期最多兩次。每次可上傳 5 張，每張最多 8 MB，每月上限 20 張。伺服器移除 EXIF 並產生縮圖。預設與原收容所分享，公開前須由飼主提出申請並完成人工審核。宣傳適用標記仍需搭配另行取得的飼主授權。
 
-長時間運行的 Next.js 伺服器啟動時會掃描到期回報，之後每小時再掃描一次，排程只送出每期首次站內提醒。原收容所職員可在統計表提醒已到期、尚未回報且已連結帳號的領養人。每期距離上次提醒須滿 24 小時。領養人可從「我的」近期通知開啟該期回報。服務休眠期間可能延遲提醒。未同時設定 `GAS_WEB_APP_URL` 與 64 位十六進位 `GAS_SHARED_SECRET` 時，信件僅寫入本機模擬信箱（`.data/outbox`）；同時設定且具備合法 HTTPS `NEXT_PUBLIC_SITE_URL` 或 `RENDER_EXTERNAL_URL` 時，第 1–3 期到期／手動提醒改經 Google Apps Script（Gmail）寄出（真實寄送不另留 outbox）。寄送失敗仍保留站內通知。若部署在無常駐程序的環境，請設定 FOLLOWUP_SCHEDULER_ENABLED=false，使用主機排程定期執行 pnpm job:followup-reminders。
+長時間運行的 Next.js 伺服器啟動時會掃描到期回報，之後每小時再掃描一次，排程只送出每期首次站內提醒。原收容所職員可在統計表提醒已到期、尚未回報且已連結帳號的領養人。每期距離上次提醒須滿 24 小時。領養人可從「我的」近期通知開啟該期回報。服務休眠期間可能延遲提醒。未同時設定 `GAS_WEB_APP_URL` 與 64 位十六進位 `GAS_SHARED_SECRET` 時，信件僅寫入本機模擬信箱（`.data/outbox`）；同時設定且具備合法 HTTPS `NEXT_PUBLIC_SITE_URL` 或 `RENDER_EXTERNAL_URL` 時，第 1–3 期到期／手動提醒與五項領養審核狀態通知（收容所人員或會員送養人操作）改經 Google Apps Script（Gmail）寄出（真實寄送不另留 outbox）。寄送失敗仍保留站內通知。若部署在無常駐程序的環境，請設定 FOLLOWUP_SCHEDULER_ENABLED=false，使用主機排程定期執行 pnpm job:followup-reminders。
 
 ### 從先前版本升級
 在原資料庫和 .local 金鑰仍可用的專案內執行 pnpm ci --legacy-peer-deps 與 pnpm exec prisma migrate deploy，再執行 pnpm job:aftercare-bootstrap 以載入 FAQ 並補建照護待辦，接著重建並重啟。此 migration 保留舊資料，從已記錄的成功交接補建追蹤。DB 檔名、Cookie 與儲存位置沿用舊設定。db:reset 僅供重建示範環境時使用。
@@ -147,7 +147,7 @@ node --env-file=.env.local --import tsx scripts/test-iai-match.ts --live
 
 公開儲存庫的 reminders.yml 每小時第 17 分嘗試喚醒網站並掃描到期提醒，也可手動執行。GitHub Actions 使用短效 OIDC 身分，站端核對簽章、有效期、受眾、專案、分支、工作流程及事件。保留站內每小時掃描作為備援。可在 Actions 查看執行紀錄。排程可能延遲，公開專案長期無活動時須檢查是否停用。提醒依賴資料仍存在，免費主機重啟可能重置資料，見 docs/HOSTING.md。
 
-### 領養後回報提醒寄信（Google Apps Script / Gmail / Render）
+### 領養提醒與審核進度寄信（Google Apps Script / Gmail / Render）
 
 1. **建立 Apps Script 專案**：前往 [Google Apps Script](https://script.google.com/) 建立新專案，將本專案 `scripts/google-apps-script/Code.gs` 完整貼入 `Code.gs`（使用 V8 執行環境）。
 2. **執行 `setup()` 產生密鑰並完成授權**：在編輯器選擇函式 `setup` 並執行一次。首次執行會以兩個 `Utilities.getUuid()`（移除橫線）產生 64 位十六進位密鑰並存入指令碼屬性 `GAS_SHARED_SECRET`（之後重跑不會覆寫、也不會寫入日誌），同時呼叫 `MailApp.getRemainingDailyQuota()` 觸發 Gmail 寄信授權確認。
@@ -159,9 +159,9 @@ node --env-file=.env.local --import tsx scripts/test-iai-match.ts --live
 5. **Render 環境設定**：在 Render Environment（秘密變數）設定 `GAS_WEB_APP_URL`（上一步 `/exec` 網址）與 `GAS_SHARED_SECRET`（64 位十六進位密鑰），並確認已有合法 HTTPS origin 的 `NEXT_PUBLIC_SITE_URL` 或 Render 提供的 `RENDER_EXTERNAL_URL`（不可含帳密、路徑、query 或 hash；缺合法網址會跳過寄送並記錄脫敏警告）。
 6. **安全測試與限制**：
    - **本機測試**：可透過 `tests/unit/followup-email.test.ts` 與 `tests/unit/gas-bridge.test.ts`（使用 `node:vm` 載入真正的 `Code.gs` 並模擬 Google APIs）驗證簽章、UTF-8 中英文、302 轉址、錯密鑰、過期、重送、額度不足與失敗降級，不連網也不寄出真實信件。
-   - **適用範圍**：僅針對第 1–3 期到期排程／收容所手動提醒觸發 Google Apps Script（Gmail），寄件顯示名稱固定為 `浪抵家｜領養關懷中心`，不影響密碼重設或其他站內通知；未同時配置 `GAS_WEB_APP_URL` 與 `GAS_SHARED_SECRET` 時維持本機模擬 outbox。
-   - **收件過濾與內容**：排除示範帳號（`isDemo`）、停權帳號、非法地址及 `example.com`／`example.net`／`example.org`（含子網域）。信件依 `user.locale` 提供中英文主旨、純文字與簡潔 HTML：使用短且安全的寵物名（拒絕換行、控制／雙向／零寬字元、網址、網域、電子郵件、HTML／腳本與標頭注入字樣，必要時回退為「毛孩」／`your pet`，最多保留 24 個字碼點並保留 HTML escaping）、依第 1–3 期提供關懷問句、台北應回報日期、明確收信原因、手動操作路徑（「我的」→「領養後近況」／`Me → Follow-ups`）與「已回報可忽略」說明；純文字與 HTML 各僅包含一次原有可信回報網址（`/me/followups#report-<編碼ID>`，HTML 僅位於單一按鈕 `href`），不含任何會員個資或已填寫的私密回報內容。
-   - **傳輸安全、節流與重試**：伺服器以 HMAC-SHA256 簽章 UTF-8 JSON payload（含 `ts`、`notificationId`、`to`、`subject`、`text`、`html`），POST 僅送 `{ payload, signature }`（不傳密鑰），逾時 10 秒、`redirect: "manual"`，僅接受 `302`／`303` 轉址至無帳密的 `https://script.googleusercontent.com/` 並以不帶原內容且禁止後續轉址的 GET 取得 JSON 結果；網路或短暫 `429`／`5xx` 故障最多同鍵重試一次。真實 GAS 發送在同程序跨呼叫套用最小 1 秒啟動間隔（併發安全、不阻塞非寄信或略過寄送流程、無閒置計時器），並依 `notificationId` 合併併發請求、於完成或失敗後自動清理（不影響其他收件者），保留既有 GAS 去重、重試、24 小時業務規則與既有 API／GAS 協議；單元測試可注入隔離的 limiter、時鐘與 `sleep` 以避免真實等待。
-   - **防重與額度限制**：Apps Script 驗證簽章（固定時間比較）、限制 5 分鐘時間窗，並以 `LockService.getScriptLock()` 搭配 `ScriptProperties` 僅存 `notificationId` 與時間戳防止重複寄信（以絕對值計算 15 分鐘有效窗並自動清理過期鍵）；寄送前先寫入負數時間戳代表嘗試中／尚未確認，寄送成功後改寫為正數時間戳。若寄送失敗或寄出後狀態更新失敗，保留負數時間戳且不誤報成功，15 分鐘內重播同 ID 會回傳 `ok: false`、`error: "delivery_unconfirmed"` 而不重寄；只有已確認成功（正數）的重播才會回傳 `duplicate: true` 成功。Gmail 每日寄信額度受 Google 帳號限制，額度不足或任何失敗皆安全降級、僅記錄脫敏警告（不含密鑰、網址、收件地址或信件內容）並保留站內通知。真實寄送不寫入 `.data/outbox`。
+   - **適用範圍**：涵蓋第 1–3 期到期排程／收容所手動提醒，以及領養審核人員／會員送養人執行的五項狀態轉換（`SUBMITTED → IN_REVIEW` 開始審核、`NEED_INFO` 要求補件、`HOME_VISIT` 進入家訪安排、`APPROVED` 核准、`REJECTED` 未通過）。領養審核信件只寄給該筆申請的申請人，不寄給其他待領養人、會員自行補件回 `IN_REVIEW`、撤回或其他舊通知。寄件顯示名稱固定為 `浪抵家｜領養關懷中心`，不影響密碼重設或其他站內通知；未同時配置 `GAS_WEB_APP_URL` 與 `GAS_SHARED_SECRET` 時維持本機模擬 outbox。
+   - **收件過濾與內容**：排除示範帳號（`isDemo`）、停權帳號、非法地址及 `example.com`／`example.net`／`example.org`（含子網域）。信件依 `user.locale` 提供中英文主旨、純文字與簡潔 HTML：使用短且安全的寵物名（拒絕換行、控制／雙向／零寬字元、網址、網域、電子郵件、HTML／腳本與標頭注入字樣，必要時回退為「毛孩」／`your pet`，最多保留 24 個字碼點並保留 HTML escaping）。回報提醒含期別、台北應回報日期與單一 `/me/followups#report-<編碼ID>` 連結；領養審核信含五種清晰狀態與下一步、單一 `/me/applications` 連結（家訪不假稱預約已確定、核准不假稱已完成交接），不含審核備註、拒絕理由、聯絡資料或問卷內容。
+   - **傳輸安全、節流與重試**：伺服器以 HMAC-SHA256 簽章 UTF-8 JSON payload（含 `ts`、`notificationId`、`to`、`subject`、`text`、`html`），POST 僅送 `{ payload, signature }`（不傳密鑰），逾時 10 秒、`redirect: "manual"`，僅接受 `302`／`303` 轉址至無帳密的 `https://script.googleusercontent.com/` 並以不帶原內容且禁止後續轉址的 GET 取得 JSON 結果；網路或短暫 `429`／`5xx` 故障最多同鍵重試一次。真實 GAS 發送在同程序跨呼叫共用最小 1 秒啟動間隔（併發安全、不阻塞非寄信或略過寄送流程、無閒置計時器），並依 `notificationId` 合併併發請求、於完成或失敗後自動清理（不影響其他收件者），保留既有 GAS 去重、重試、24 小時業務規則與既有 API／GAS 協議；單元測試可注入隔離的 limiter、時鐘與 `sleep` 以避免真實等待。
+   - **防重、取捨與失敗降級**：領養審核寄信在應用程式層與資料庫層雙重防護——`mail.deliver` 先於交易外確認設定、context 與收件資格，再以 `AuditLog` 獨立命名空間（`id = email_claim:application_status:<notificationId>`、`entity = "EmailDelivery"`、`actorId = null`、`meta = "{}"`，不儲存個資、不影響審核統計與歷史）執行唯一原子認領。同 `notificationId` 併發或分開重複呼叫會遇到 `P2002` 而跳過寄送；成功後更新為 `SENT`，逾時／失敗／狀態不明則標記為 `UNCONFIRMED` 且不冒險盲目重寄。取捨上，採「最多一次嘗試（寧可少寄一封信、保留站內通知，也不重複打擾申請人）」，若要讓新一輪補件重寄，須經實際新一輪狀態轉換產生新的通知 ID（`rehome` 舊頁表單已補 `expectedStatus`／`expectedUpdatedAt` 防止過期送出）。Apps Script 端亦驗證簽章（固定時間比較）、限制 5 分鐘時間窗，並以 `LockService.getScriptLock()` 搭配 `ScriptProperties` 僅存 `notificationId` 與時間戳防止重複寄信（15 分鐘有效窗並自動清理過期鍵）；寄送前先寫入負數時間戳代表嘗試中／尚未確認，成功後改寫為正數時間戳。Gmail 每日寄信額度受 Google 帳號限制，額度不足或任何失敗皆安全降級、僅記錄脫敏警告（不含密鑰、網址、收件地址或信件內容）並保留站內通知與原審核結果。真實寄送不寫入 `.data/outbox`。
 
 貓咪小劇場收錄 30 支原創示範動畫，附中英文字幕。台灣時間每日及每週一午夜輪替，完整片庫位於 /promo。會員匯出保留 basic 原值，basicDetails 提供中英文欄名及選項。

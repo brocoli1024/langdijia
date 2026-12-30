@@ -5,9 +5,11 @@ import path from "node:path";
 import vm from "node:vm";
 import {
   buildSignedGasRequest,
+  createFollowupEmailLimiter,
   sendFollowupReminderEmail,
   type FollowupReminderEmailContext,
 } from "../../src/server/adoption/followup-email";
+import { sendApplicationStatusEmail } from "../../src/server/adoption/application-email";
 
 const GAS_WEB_APP_URL =
   "https://script.google.com/macros/s/AKfycb_vmBridge_020/exec";
@@ -641,5 +643,123 @@ describe("Code.gs GAS V8 bridge via node:vm", () => {
     );
     expect(gas.sentEmails).toHaveLength(2);
     expect(gas.logs).toEqual([]);
+  });
+
+  it("bridges signed application_status requests to Code.gs, deduplicates replayed notificationId, and still sends a new ID", async () => {
+    const gas = createGasHarness({ now: BASE_NOW });
+    gas.runSetup();
+    const sharedSecret = gas.propsStore.get("GAS_SHARED_SECRET")!;
+    const bridgeFetch = gas.createBridgeFetch();
+    const limiter = createFollowupEmailLimiter({ minIntervalMs: 0 });
+    const config = {
+      status: "ready" as const,
+      webAppUrl: GAS_WEB_APP_URL,
+      sharedSecret,
+      siteOrigin: SITE_URL,
+    };
+
+    const first = await sendApplicationStatusEmail({
+      config,
+      notificationId: "app-status-041-1",
+      user: {
+        email: RECIPIENT,
+        locale: "zh-TW",
+        isDemo: false,
+        suspendedAt: null,
+      },
+      context: {
+        kind: "application_status",
+        status: "HOME_VISIT",
+        petName: "豆漿",
+      },
+      fetchImpl: bridgeFetch,
+      now: () => BASE_NOW,
+      limiter,
+      onWarn: () => {},
+    });
+
+    expect(first).toEqual({ ok: true, id: "app-status-041-1", attempts: 1 });
+    expect(gas.sentEmails).toHaveLength(1);
+    expect(gas.sentEmails[0].to).toBe(RECIPIENT);
+    expect(gas.sentEmails[0].subject.startsWith("浪抵家｜")).toBe(true);
+    expect(gas.sentEmails[0].body).toContain("豆漿");
+    expect(gas.sentEmails[0].body).toContain(`${SITE_URL}/me/applications`);
+    expect(gas.sentEmails[0].htmlBody).toContain(
+      `href="${SITE_URL}/me/applications"`,
+    );
+
+    // Capture the real signed POST body and replay it directly against Code.gs doPost
+    const firstPostBody = String(bridgeFetch.mock.calls[0]?.[1]?.body ?? "");
+    const replayRaw = gas.invokeDoPost(firstPostBody);
+    expect(replayRaw).toEqual({
+      ok: true,
+      id: "app-status-041-1",
+      duplicate: true,
+    });
+    expect(gas.sentEmails).toHaveLength(1);
+
+    // Also replay sequentially through sendApplicationStatusEmail + bridgeFetch
+    const replayViaBridge = await sendApplicationStatusEmail({
+      config,
+      notificationId: "app-status-041-1",
+      user: {
+        email: RECIPIENT,
+        locale: "zh-TW",
+        isDemo: false,
+        suspendedAt: null,
+      },
+      context: {
+        kind: "application_status",
+        status: "HOME_VISIT",
+        petName: "豆漿",
+      },
+      fetchImpl: bridgeFetch,
+      now: () => BASE_NOW,
+      limiter,
+      onWarn: () => {},
+    });
+    expect(replayViaBridge).toEqual({
+      ok: true,
+      id: "app-status-041-1",
+      attempts: 1,
+    });
+    expect(bridgeFetch).toHaveBeenCalledTimes(4);
+    expect(gas.sentEmails).toHaveLength(1);
+
+    // A distinct notificationId still triggers MailApp.sendEmail
+    const second = await sendApplicationStatusEmail({
+      config,
+      notificationId: "app-status-041-2",
+      user: {
+        email: RECIPIENT,
+        locale: "en",
+        isDemo: false,
+        suspendedAt: null,
+      },
+      context: {
+        kind: "application_status",
+        status: "APPROVED",
+        petName: "Mochi",
+      },
+      fetchImpl: bridgeFetch,
+      now: () => BASE_NOW,
+      limiter,
+      onWarn: () => {},
+    });
+    expect(second).toEqual({ ok: true, id: "app-status-041-2", attempts: 1 });
+    expect(bridgeFetch).toHaveBeenCalledTimes(6);
+    expect(gas.sentEmails).toHaveLength(2);
+    expect(gas.sentEmails[1].subject.startsWith("LangDiJia | ")).toBe(true);
+    expect(gas.sentEmails[1].subject).toContain("Application for Mochi has been approved");
+    expect(gas.sentEmails[1].body).toContain(
+      "Handoff details still need to be arranged",
+    );
+    expect(gas.logs).toEqual([]);
+    for (const [key, value] of gas.propsStore.entries()) {
+      if (key === "GAS_SHARED_SECRET") continue;
+      expect(key.startsWith("sent_nid_")).toBe(true);
+      expect(value).toMatch(/^-?\d+$/);
+      expect(key + value).not.toContain(RECIPIENT);
+    }
   });
 });
