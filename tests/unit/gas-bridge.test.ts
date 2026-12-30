@@ -681,12 +681,22 @@ describe("Code.gs GAS V8 bridge via node:vm", () => {
     expect(first).toEqual({ ok: true, id: "app-status-041-1", attempts: 1 });
     expect(gas.sentEmails).toHaveLength(1);
     expect(gas.sentEmails[0].to).toBe(RECIPIENT);
-    expect(gas.sentEmails[0].subject.startsWith("浪抵家｜")).toBe(true);
+    expect(gas.sentEmails[0].name).toBe("浪抵家｜領養關懷中心");
+    expect(gas.sentEmails[0].subject).toBe("浪抵家｜領養申請進入家訪階段");
+    expect(gas.sentEmails[0].subject).not.toContain("豆漿");
     expect(gas.sentEmails[0].body).toContain("豆漿");
-    expect(gas.sentEmails[0].body).toContain(`${SITE_URL}/me/applications`);
-    expect(gas.sentEmails[0].htmlBody).toContain(
-      `href="${SITE_URL}/me/applications"`,
-    );
+    expect(gas.sentEmails[0].body).toContain("家訪時間仍待雙方確認");
+    expect(gas.sentEmails[0].body).toContain("「我的帳戶」→「領養進度」");
+    expect(gas.sentEmails[0].body).not.toContain(SITE_URL);
+    expect(gas.sentEmails[0].body).not.toMatch(/https?:\/\//i);
+    expect(gas.sentEmails[0].htmlBody).toContain('lang="zh-Hant"');
+    expect(gas.sentEmails[0].htmlBody).not.toContain("href=");
+    expect(gas.sentEmails[0].htmlBody).not.toContain(SITE_URL);
+    expect(gas.sentEmails[0].htmlBody).not.toMatch(/<(?:a|button|img|style|script)\b/i);
+    const zhHtmlParagraphs = Array.from(
+      gas.sentEmails[0].htmlBody.matchAll(/<p>([\s\S]*?)<\/p>/g),
+    ).map((m) => m[1] ?? "");
+    expect(zhHtmlParagraphs).toEqual(gas.sentEmails[0].body.split("\n\n"));
 
     // Capture the real signed POST body and replay it directly against Code.gs doPost
     const firstPostBody = String(bridgeFetch.mock.calls[0]?.[1]?.body ?? "");
@@ -749,11 +759,25 @@ describe("Code.gs GAS V8 bridge via node:vm", () => {
     expect(second).toEqual({ ok: true, id: "app-status-041-2", attempts: 1 });
     expect(bridgeFetch).toHaveBeenCalledTimes(6);
     expect(gas.sentEmails).toHaveLength(2);
-    expect(gas.sentEmails[1].subject.startsWith("LangDiJia | ")).toBe(true);
-    expect(gas.sentEmails[1].subject).toContain("Application for Mochi has been approved");
+    expect(gas.sentEmails[1].name).toBe("浪抵家｜領養關懷中心");
+    expect(gas.sentEmails[1].subject).toBe(
+      "LangDiJia | Adoption application approved",
+    );
+    expect(gas.sentEmails[1].subject).not.toContain("Mochi");
+    expect(gas.sentEmails[1].body).toContain("Mochi");
     expect(gas.sentEmails[1].body).toContain(
       "Handoff details still need to be arranged",
     );
+    expect(gas.sentEmails[1].body).toContain("My account → Applications");
+    expect(gas.sentEmails[1].body).not.toContain(SITE_URL);
+    expect(gas.sentEmails[1].body).not.toMatch(/https?:\/\//i);
+    expect(gas.sentEmails[1].htmlBody).toContain('lang="en"');
+    expect(gas.sentEmails[1].htmlBody).not.toContain("href=");
+    expect(gas.sentEmails[1].htmlBody).not.toMatch(/<(?:a|button|img|style|script)\b/i);
+    const enHtmlParagraphs = Array.from(
+      gas.sentEmails[1].htmlBody.matchAll(/<p>([\s\S]*?)<\/p>/g),
+    ).map((m) => m[1] ?? "");
+    expect(enHtmlParagraphs).toEqual(gas.sentEmails[1].body.split("\n\n"));
     expect(gas.logs).toEqual([]);
     for (const [key, value] of gas.propsStore.entries()) {
       if (key === "GAS_SHARED_SECRET") continue;

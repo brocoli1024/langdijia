@@ -42,52 +42,36 @@ export interface SendApplicationStatusEmailOptions {
 }
 
 interface StatusCopy {
-  subject: (petName: string) => string;
-  heading: string;
+  subject: string;
   summary: (petName: string) => string;
-  action: string;
-  cta: string;
 }
 
 interface LocaleChrome {
   lang: "zh-Hant" | "en";
-  fontFamily: string;
-  brand: string;
   greetingLine: string;
-  linkLead: string;
   manualGuide: string;
-  reasonLine: string;
-  privacyLine: string;
   signOff: string;
 }
+
+const UNSAFE_APPLICATION_CONTROL_PATTERN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const UNSAFE_APPLICATION_UNICODE_DOMAIN_PATTERN =
+  /[\p{L}\p{N}-]+(?:[.。｡][\p{L}\p{N}-]+)+|(?:^|\s)[.。｡][\p{L}\p{N}-]+|\bxn--/iu;
+const UNSAFE_APPLICATION_PHONE_PATTERN = /(?:\d[\s\-_–—−()+./·・]*){6,}/;
+const UNSAFE_APPLICATION_PUNCTUATION_PATTERN = /[:;]/;
 
 const LOCALE_CHROME: Readonly<Record<"zh" | "en", LocaleChrome>> = {
   zh: {
     lang: "zh-Hant",
-    fontFamily:
-      "-apple-system,BlinkMacSystemFont,Segoe UI,PingFang TC,Microsoft JhengHei,sans-serif",
-    brand: "浪抵家 · 領養進度通知",
     greetingLine: "您好，",
-    linkLead: "登入後查看",
-    manualGuide:
-      "若無法開啟連結，請登入浪抵家後進入「我的」，再開啟「我的領養申請」。",
-    reasonLine: "您會收到這封信，是因為您的領養申請有新進度。",
-    privacyLine: "信件不會附上審核備註、拒絕理由、聯絡資料或問卷內容。",
-    signOff: "浪抵家",
+    manualGuide: "您可以在浪抵家的「我的帳戶」→「領養進度」查看申請。",
+    signOff: "浪抵家 領養關懷中心",
   },
   en: {
     lang: "en",
-    fontFamily: "-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif",
-    brand: "LangDiJia · Adoption updates",
     greetingLine: "Hello,",
-    linkLead: "Sign in to view it at",
     manualGuide:
-      "If the link does not open, sign in to LangDiJia, go to My account, and open My applications.",
-    reasonLine:
-      "You received this email because your adoption application has an update.",
-    privacyLine:
-      "Reviewer notes, rejection reasons, contact details, and questionnaire answers stay inside your account.",
-    signOff: "LangDiJia",
+      "You can view your application in LangDiJia under My account → Applications.",
+    signOff: "LangDiJia Adoption Care",
   },
 };
 
@@ -96,102 +80,85 @@ const STATUS_COPY: Readonly<
 > = {
   IN_REVIEW: {
     zh: {
-      subject: (petName) => `浪抵家｜${petName} 領養申請已開始審核`,
-      heading: "領養申請已開始審核",
+      subject: "浪抵家｜領養申請已開始審核",
       summary: (petName) =>
-        `送養方已開始審核您對 ${petName} 的領養申請，目前不需要額外操作。`,
-      action: "您可以隨時登入「我的領養申請」查看最新審核進度。",
-      cta: "查看我的領養申請",
+        `送養方已開始審核您領養 ${petName} 的申請。您目前不需要補充資料。`,
     },
     en: {
-      subject: (petName) =>
-        `LangDiJia | Adoption application for ${petName} is in review`,
-      heading: "Application review started",
+      subject: "LangDiJia | Adoption application in review",
       summary: (petName) =>
-        `The rehoming party has started reviewing the adoption application for ${petName}. Nothing is needed from you right now.`,
-      action: "Sign in to My applications anytime to check progress.",
-      cta: "View my applications",
+        `The rehoming party has started reviewing your application to adopt ${petName}. No extra information is needed right now.`,
     },
   },
   NEED_INFO: {
     zh: {
-      subject: (petName) => `浪抵家｜${petName} 領養申請需要補充資料`,
-      heading: "領養申請需要補充資料",
+      subject: "浪抵家｜領養申請需要補充資料",
       summary: (petName) =>
-        `送養方希望您為 ${petName} 的領養申請補充一些資料，具體說明可登入站內查看。`,
-      action: "請至「我的領養申請」查看補件內容並提交回覆。",
-      cta: "前往補充資料",
+        `送養方需要更多資料才能繼續審核您領養 ${petName} 的申請。請在申請頁查看補件說明並送出回覆。`,
     },
     en: {
-      subject: (petName) =>
-        `LangDiJia | Application for ${petName} needs more details`,
-      heading: "Additional details requested",
+      subject: "LangDiJia | Adoption application needs details",
       summary: (petName) =>
-        `The rehoming party would like a few more details on the adoption application for ${petName}. You can read the exact request inside your account.`,
-      action: "Sign in to My applications to view the note and send your reply.",
-      cta: "Open my applications",
+        `The rehoming party needs more details to continue reviewing your application to adopt ${petName}. Please check the application page and send your reply.`,
     },
   },
   HOME_VISIT: {
     zh: {
-      subject: (petName) => `浪抵家｜${petName} 領養申請進入家訪階段`,
-      heading: "進入家訪安排階段",
+      subject: "浪抵家｜領養申請進入家訪階段",
       summary: (petName) =>
-        `您對 ${petName} 的領養申請已進入家訪階段，家訪日期仍待雙方確認。`,
-      action: "請登入「我的領養申請」查看最新狀態，實際時間會以站內確認為準。",
-      cta: "查看家訪進度",
+        `您領養 ${petName} 的申請已進入家訪階段，家訪時間仍待雙方確認。請與送養方確認方便的時段。`,
     },
     en: {
-      subject: (petName) =>
-        `LangDiJia | Application for ${petName} moved to the home visit stage`,
-      heading: "Moved to the home visit stage",
+      subject: "LangDiJia | Adoption application moved to home visit",
       summary: (petName) =>
-        `The adoption application for ${petName} has moved to the home visit stage. The visit date still needs to be confirmed.`,
-      action:
-        "Sign in to My applications to follow scheduling updates inside the platform.",
-      cta: "View my applications",
+        `Your application to adopt ${petName} has moved to the home visit stage. The time still needs to be confirmed with the rehoming party.`,
     },
   },
   APPROVED: {
     zh: {
-      subject: (petName) => `浪抵家｜${petName} 領養申請已核准`,
-      heading: "領養申請已核准",
+      subject: "浪抵家｜領養申請已核准",
       summary: (petName) =>
-        `您對 ${petName} 的領養申請已獲核准，後續交接時間與方式仍待安排。`,
-      action: "請登入「我的領養申請」確認接下來的交接說明與進度。",
-      cta: "查看交接安排",
+        `您領養 ${petName} 的申請已獲核准，後續交接時間與方式仍待安排。請與送養方確認交接細節。`,
     },
     en: {
-      subject: (petName) =>
-        `LangDiJia | Application for ${petName} has been approved`,
-      heading: "Adoption application approved",
+      subject: "LangDiJia | Adoption application approved",
       summary: (petName) =>
-        `The adoption application for ${petName} has been approved. Handoff details still need to be arranged before completion.`,
-      action: "Sign in to My applications to review the upcoming handoff steps.",
-      cta: "View my applications",
+        `Your application to adopt ${petName} has been approved. Handoff details still need to be arranged with the rehoming party.`,
     },
   },
   REJECTED: {
     zh: {
-      subject: (petName) => `浪抵家｜${petName} 領養申請未通過`,
-      heading: "領養申請未通過",
+      subject: "浪抵家｜領養申請未通過",
       summary: (petName) =>
-        `您對 ${petName} 的領養申請這次未通過審核，狀態與後續紀錄可至站內查看。`,
-      action: "您可以登入「我的領養申請」查看結果，也歡迎看看其他合適的毛孩。",
-      cta: "查看我的領養申請",
+        `謝謝您願意給 ${petName} 一個家。很遺憾，這次申請未通過審核。您可以在申請頁查看審核結果。`,
     },
     en: {
-      subject: (petName) =>
-        `LangDiJia | Update on the adoption application for ${petName}`,
-      heading: "Application not approved",
+      subject: "LangDiJia | Adoption application not approved",
       summary: (petName) =>
-        `The adoption application for ${petName} was not approved this time. You can view the updated status inside your account.`,
-      action:
-        "Sign in to My applications to check your record or explore other companions.",
-      cta: "View my applications",
+        `Thank you for offering ${petName} a home. Unfortunately, this application was not approved. You can view the review result on the application page.`,
     },
   },
 };
+
+function sanitizeApplicationPetName(rawPetName: unknown, isEn: boolean): string {
+  const fallback = isEn ? "the pet" : "毛孩";
+  if (typeof rawPetName !== "string") return fallback;
+  if (UNSAFE_APPLICATION_CONTROL_PATTERN.test(rawPetName)) return fallback;
+  const normalized = rawPetName.normalize("NFKC");
+  if (UNSAFE_APPLICATION_CONTROL_PATTERN.test(normalized)) return fallback;
+  const normalizedCleaned = normalized.replace(/\s+/g, " ").trim();
+  if (!normalizedCleaned) return fallback;
+  if (
+    UNSAFE_APPLICATION_PUNCTUATION_PATTERN.test(normalizedCleaned) ||
+    UNSAFE_APPLICATION_UNICODE_DOMAIN_PATTERN.test(normalizedCleaned) ||
+    UNSAFE_APPLICATION_PHONE_PATTERN.test(normalizedCleaned)
+  ) {
+    return fallback;
+  }
+  const sanitized = sanitizePetNameForEmail(rawPetName, isEn);
+  if (isEn && sanitized === "your pet") return fallback;
+  return sanitized;
+}
 
 export function isApplicationEmailStatus(
   value: unknown,
@@ -212,11 +179,10 @@ export function isValidApplicationStatusContext(
 }
 
 export function renderApplicationStatusEmail(params: {
-  siteOrigin: string;
   locale: string;
   context: ApplicationStatusEmailContext;
-}): { subject: string; text: string; html: string; applicationsUrl: string } {
-  const { siteOrigin, locale, context } = params;
+}): { subject: string; text: string; html: string } {
+  const { locale, context } = params;
   if (!isValidApplicationStatusContext(context)) {
     throw new RangeError("Invalid application email status");
   }
@@ -225,43 +191,23 @@ export function renderApplicationStatusEmail(params: {
   const langKey = isEn ? "en" : "zh";
   const chrome = LOCALE_CHROME[langKey];
   const copy = STATUS_COPY[context.status][langKey];
-  const safePetName = sanitizePetNameForEmail(context.petName, isEn);
-  const applicationsUrl = `${siteOrigin}/me/applications`;
-  const escapedUrl = escapeHtml(applicationsUrl);
-  const subject = copy.subject(safePetName);
-  const summary = copy.summary(safePetName);
+  const safePetName = sanitizeApplicationPetName(context.petName, isEn);
 
-  const text = [
+  const paragraphs: readonly string[] = [
     chrome.greetingLine,
-    "",
-    summary,
-    copy.action,
-    "",
-    `${chrome.linkLead} ${applicationsUrl}`,
+    copy.summary(safePetName),
     chrome.manualGuide,
-    "",
-    chrome.reasonLine,
-    chrome.privacyLine,
     chrome.signOff,
-  ].join("\n");
+  ];
 
+  const text = paragraphs.join("\n\n");
   const html = [
-    `<!doctype html><html lang="${chrome.lang}"><body style="margin:0;padding:24px;background:#f7f5f0;color:#1f2933;font-family:${chrome.fontFamily};">`,
-    '<div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e5e0d8;border-radius:12px;padding:24px;">',
-    `<p style="margin:0 0 8px;font-size:12px;letter-spacing:0.04em;color:#52606d;font-weight:600;">${escapeHtml(chrome.brand)}</p>`,
-    `<h1 style="margin:0 0 12px;font-size:20px;line-height:1.4;">${escapeHtml(copy.heading)}</h1>`,
-    `<p style="margin:0 0 8px;font-size:15px;line-height:1.6;">${escapeHtml(chrome.greetingLine)}</p>`,
-    `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;">${escapeHtml(summary)}</p>`,
-    `<p style="margin:0 0 20px;padding:12px 14px;background:#f7f5f0;border-radius:8px;font-size:14px;line-height:1.6;">${escapeHtml(copy.action)}</p>`,
-    `<p style="margin:0 0 16px;"><a href="${escapedUrl}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#1f5f4f;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;">${escapeHtml(copy.cta)}</a></p>`,
-    `<p style="margin:0 0 14px;font-size:13px;line-height:1.6;color:#52606d;">${escapeHtml(chrome.manualGuide)}</p>`,
-    '<hr style="border:none;border-top:1px solid #e5e0d8;margin:16px 0;" />',
-    `<p style="margin:0 0 6px;font-size:12px;line-height:1.6;color:#68737d;">${escapeHtml(chrome.reasonLine)}</p>`,
-    `<p style="margin:0;font-size:12px;line-height:1.6;color:#68737d;">${escapeHtml(chrome.privacyLine)}</p>`,
-    "</div></body></html>",
+    `<!doctype html><html lang="${chrome.lang}"><head><meta charset="utf-8" /></head><body>`,
+    ...paragraphs.map((line) => `<p>${escapeHtml(line)}</p>`),
+    "</body></html>",
   ].join("");
 
-  return { subject, text, html, applicationsUrl };
+  return { subject: copy.subject, text, html };
 }
 
 export async function sendApplicationStatusEmail(
@@ -300,7 +246,6 @@ export async function sendApplicationStatusEmail(
     user,
     render: () =>
       renderApplicationStatusEmail({
-        siteOrigin: config.siteOrigin,
         locale: user.locale,
         context,
       }),

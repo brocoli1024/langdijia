@@ -242,3 +242,9 @@ org-027 本機驗收通過。型別檢查、lint（略過 cinema-hf 與產生的
 
 ## 2026-12-31 progress-041 第 2 輪
 修訂 AC2（共用 HTML/文字渲染、移除重複標籤與冒號/分號、改主旨分隔符為 `浪抵家｜` / `LangDiJia | `、修正英文 `your pet` fallback 句型、精簡自然文案與對應單元/整合測試）與 AC4（於 `tests/unit/gas-bridge.test.ts` 透過 `node:vm` 驗證新版 `application_status` 真實簽章請求經 `Code.gs` 去重與新 ID 正常寄送）。已完成本機修訂與離線驗證：相關測試 3/3 檔（17/17）、`pnpm typecheck`、`pnpm run lint --ignore-pattern "cinema-hf/**" --ignore-pattern ".local/verify032.cjs"`、`pnpm test` 39/39 檔（307/307 測試）均通過。僅使用隔離暫存庫、假環境變數與 mock fetch/MailApp，未真實寄信、未連正式站或非本機服務、未執行 git 寫入、發布或部署。
+
+## 2026-12-31 mail-043 第 1 輪
+改善五種 `application_status` 領養審核交易通知郵件的可辨識性與投遞品質（僅調整這五種郵件，保留既有 GAS 環境設定、驗證、節流、防重、回報提醒信與站內通知不變）。移除所有連結（含純文字網址）、按鈕、卡片與樣式，改採固定雙語主旨（不含毛孩名）、安全毛孩名回退（含中文域名／電話／格式控制字元防護）、文字與最小標準 HTML 同源渲染及手動路徑 `「我的帳戶」→「領養進度」` / `My account → Applications`，同步更新 `README.md` 再測建議與單元／GAS 模擬／整合測試。已完成本機實作與離線驗證：相關測試 4/4 檔（34/34）、`pnpm typecheck`、`pnpm run lint --ignore-pattern "cinema-hf/**" --ignore-pattern ".local/verify032.cjs"`、`pnpm test` 39/39 檔（307/307）及 `git diff --check` 均通過。僅使用隔離資料庫與模擬 fetch／MailApp，未真實寄信、未連外部服務、未執行 git 寫入、發布或部署；不承諾進收件匣效果。
+
+## 2026-12-31 mail-043 第 2 輪
+只修 AC2 五種 `application_status` 郵件中英文內文文案與相關測試（保留第一輪主旨、無連結、安全、站內路徑與其他機制；README 不再變動）。移除中英共用 `privacyLine` 與 `StatusCopy.action`，消除重複登入／查進度提示與機械句式，每封改為問候、專屬摘要與下一步、一次中性選單指引及署名；英文安全回退改採 `the pet` 避免假設已是對方寵物。已完成本機修訂與離線驗證：目標測試 4/4 檔（34/34）、`pnpm typecheck`、`pnpm run lint --ignore-pattern "cinema-hf/**" --ignore-pattern ".local/verify032.cjs"`、`pnpm test` 39/39 檔（307/307）及 `git diff --check` 均通過。僅使用隔離資料庫與模擬 fetch／MailApp，未真實寄信、未連外部服務、未執行 git 寫入、發布或部署。

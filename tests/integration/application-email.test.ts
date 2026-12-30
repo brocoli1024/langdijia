@@ -325,18 +325,25 @@ describe("application status email end-to-end integration", () => {
     );
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe("adopter-zh@care-home.tw");
-    expect(sent[0].subject).toContain("已開始審核");
+    expect(sent[0].subject).toBe("浪抵家｜領養申請已開始審核");
+    expect(sent[0].subject).not.toContain("橘子");
+    expect(sent[0].text).toContain("橘子");
+    expect(sent[0].text).toContain("「我的帳戶」→「領養進度」");
     expect(sent[0].text).not.toContain("內部備註不可外洩");
     expect(sent[0].text).not.toContain("0912345678");
-    expect(sent[0].text).toContain(`${SITE_URL}/me/applications`);
+    expect(sent[0].text).not.toContain(SITE_URL);
+    expect(sent[0].text).not.toMatch(/https?:\/\//i);
+    expect(sent[0].html).not.toContain("href=");
 
     // 2. IN_REVIEW -> NEED_INFO (staff)
     await shelterTransitionApplication(
       transitionForm({ id: "app-1", to: "NEED_INFO", note: "私密補件說明ABC" }),
     );
     expect(sent).toHaveLength(2);
-    expect(sent[1].subject).toContain("需要補充資料");
+    expect(sent[1].subject).toBe("浪抵家｜領養申請需要補充資料");
     expect(sent[1].text).not.toContain("私密補件說明ABC");
+    expect(sent[1].text).not.toContain(SITE_URL);
+    expect(sent[1].html).not.toContain("href=");
 
     // 3. Owner supplement NEED_INFO -> IN_REVIEW (MUST NOT email via GAS)
     context.actor = { id: "adopter-zh", role: "ADOPTER", shelterId: null };
@@ -351,9 +358,11 @@ describe("application status email end-to-end integration", () => {
       transitionForm({ id: "app-1", to: "HOME_VISIT", note: "私密家訪備註" }),
     );
     expect(sent).toHaveLength(3);
-    expect(sent[2].subject).toContain("家訪階段");
-    expect(sent[2].text).toContain("家訪日期仍待雙方確認");
+    expect(sent[2].subject).toBe("浪抵家｜領養申請進入家訪階段");
+    expect(sent[2].text).toContain("家訪時間仍待雙方確認");
     expect(sent[2].text).not.toContain("私密家訪備註");
+    expect(sent[2].text).not.toContain(SITE_URL);
+    expect(sent[2].html).not.toContain("href=");
 
     // 5. HOME_VISIT -> APPROVED (staff); other-adopter gets in-app notification only, NO real email
     await shelterTransitionApplication(
@@ -361,9 +370,11 @@ describe("application status email end-to-end integration", () => {
     );
     expect(sent).toHaveLength(4);
     expect(sent[3].to).toBe("adopter-zh@care-home.tw");
-    expect(sent[3].subject).toContain("已核准");
+    expect(sent[3].subject).toBe("浪抵家｜領養申請已核准");
     expect(sent[3].text).toContain("後續交接時間與方式仍待安排");
     expect(sent[3].text).not.toContain("私密核准備註");
+    expect(sent[3].text).not.toContain(SITE_URL);
+    expect(sent[3].html).not.toContain("href=");
 
     const otherNotices = await client.notification.count({
       where: { userId: "other-adopter" },
@@ -407,9 +418,14 @@ describe("application status email end-to-end integration", () => {
     );
     expect(sent).toHaveLength(5);
     expect(sent[4].to).toBe("adopter-en@care-home.tw");
-    expect(sent[4].subject).toContain("Update on the adoption application for Mochi");
+    expect(sent[4].subject).toBe("LangDiJia | Adoption application not approved");
+    expect(sent[4].subject).not.toContain("Mochi");
+    expect(sent[4].text).toContain("Mochi");
+    expect(sent[4].text).toContain("My account → Applications");
     expect(sent[4].text).not.toContain("Secret rejection reason");
     expect(sent[4].text).not.toContain("ENVIRONMENT");
+    expect(sent[4].text).not.toContain(SITE_URL);
+    expect(sent[4].html).not.toContain("href=");
 
     // Real GAS path writes no outbox files for the applicant's sent notifications
     const outboxFiles = await readdir(path.join(dir, "data", "outbox")).catch(
