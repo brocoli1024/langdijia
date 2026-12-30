@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import {
@@ -57,6 +57,9 @@ import {
 } from "./validation";
 import { Alternatives } from "./Alternatives";
 import "./forms.css";
+const noopSubscribe = () => () => {};
+const getClientHydrated = () => true;
+const getServerHydrated = () => false;
 export function Wizard({
   lang,
   petId,
@@ -98,6 +101,12 @@ export function Wizard({
   const inFlight = useRef(false);
   const draftHydrated = useRef(!matchDraftEnabled);
   const [draftReady, setDraftReady] = useState(!matchDraftEnabled);
+  const hydrated = useSyncExternalStore(
+    noopSubscribe,
+    getClientHydrated,
+    getServerHydrated,
+  );
+  const adoptionReady = !petId || hydrated;
   const router = useRouter();
   const safeInitial = petId ? initial : stripLegacyLifestyleKeys(initial);
   const parsedInitPets = parsePetsSummary(safeInitial.pets);
@@ -748,12 +757,25 @@ export function Wizard({
       setBusy(false);
     }
   }
-  if (!draftReady)
+  if (!adoptionReady || !draftReady)
     return (
       <section className="flow-panel">
         <p className="flow-match-hint" role="status" aria-live="polite">
-          {t("正在載入配對問卷…", "Loading matching questionnaire…")}
+          {petId
+            ? t(
+                "正在載入領養申請表單…",
+                "Loading adoption application form…",
+              )
+            : t("正在載入配對問卷…", "Loading matching questionnaire…")}
         </p>
+        {petId && (
+          <noscript className="flow-match-hint">
+            {t(
+              "此領養申請表單需要啟用 JavaScript 才能填寫與儲存草稿。",
+              "JavaScript is required to complete this adoption application and save drafts.",
+            )}
+          </noscript>
+        )}
       </section>
     );
   if (screened)

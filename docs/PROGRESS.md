@@ -227,3 +227,6 @@ org-027 本機驗收通過。型別檢查、lint（略過 cinema-hf 與產生的
 
 ## 2026-12-29 counts-031 第 2 輪
 修正 AC2 `classifyTravelCarePlan` 與旅行照護品質檢查一致性：以小型可讀規則區分自行照顧／攜帶同行／否定獨處、家人同行無照顧與明確代養安排，補齊中英文單測與 warnings E2E。已完成本機實作與離線驗證：`pnpm typecheck`、`pnpm run lint --ignore-pattern "cinema-hf/**"`、`pnpm test`（37/37 檔，293/293 測試）、`git diff --check` 均通過。未執行 live 與 Playwright E2E，交由 Codex 補驗；未執行 git 寫入、發布或部署。
+
+## 2026-12-30 hydration-033 第 1 輪
+領養申請 Wizard 首次 hydration 前暫不渲染表單，避免 JS 尚未載入時觸發原生 GET 送出並洩漏答案至網址。保留配對問卷、草稿、附件、雙向判斷、驗證與送出流程。已完成本機修復與驗證：修前 `hydration` E2E 確認失敗（`E2E_PORT=4331`）；修後 `pnpm typecheck` 通過、變更檔 ESLint 與 `git diff --check` 通過、`pnpm test` 單獨重跑 37/37 檔（293/293 測試）通過、隔離 `E2E_PORT=4332` 執行 `adoption-match.spec.ts` 5/5 通過。`pnpm run lint --ignore-pattern "cinema-hf/**"` 僅回報範圍外 `.local/verify032.cjs` 1 項 `@typescript-eslint/no-require-imports` 錯誤。未執行 git 寫入、發布或部署。

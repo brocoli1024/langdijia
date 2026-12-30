@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Route } from "@playwright/test";
 
 import { applicationGroups } from "../../src/features/forms/fields";
 async function signIn(page: Page, role: "adopter" | "staff") {
@@ -488,4 +488,110 @@ test("applicant sees forward and reverse contradiction warnings that clear after
   // Fixing clears all warnings
   await page.locator("[name=scenarioLongAway]").selectOption("2");
   await expect(warningNote).toHaveCount(0);
+});
+
+test("adoption wizard waits for hydration before rendering interactive form", async ({
+  page,
+}) => {
+  await signIn(page, "adopter");
+  const origin = new URL(page.url()).origin;
+  let targetPath = "";
+  for (const id of ["pet-194", "pet-189", "pet-184", "pet-179", "pet-174"]) {
+    const res = await page.request.get(`/adopt/${id}/apply`);
+    if (res.ok() && (await res.text()).includes('class="flow-panel"')) {
+      targetPath = `/adopt/${id}/apply`;
+      break;
+    }
+  }
+  expect(targetPath).not.toBe("");
+
+  const scriptPattern = (url: URL) =>
+    url.pathname.startsWith("/_next/static/") && url.pathname.endsWith(".js");
+  const heldRoutes: Route[] = [];
+  let blockScripts = true;
+  const hydrationErrors: string[] = [];
+  page.on("console", (msg) => {
+    if (
+      msg.type() === "error" &&
+      /hydration|did not match|mismatch/i.test(msg.text())
+    ) {
+      hydrationErrors.push(msg.text());
+    }
+  });
+  const scriptHandler = async (route: Route) => {
+    if (blockScripts) {
+      heldRoutes.push(route);
+      return;
+    }
+    await route.continue();
+  };
+  const releaseScripts = async () => {
+    blockScripts = false;
+    while (heldRoutes.length) {
+      const route = heldRoutes.shift()!;
+      await route.continue().catch(() => {});
+    }
+  };
+
+  await page.route(scriptPattern, scriptHandler);
+  try {
+    await page.goto(targetPath, { waitUntil: "commit" });
+
+    const loadingHint = page
+      .locator('.flow-panel [role="status"]')
+      .filter({
+        hasText: /正在載入領養申請表單|Loading adoption application form/,
+      });
+    const formEl = page.locator(".flow-panel form");
+    await expect(loadingHint.or(formEl)).toBeVisible();
+    expect(heldRoutes.length).toBeGreaterThan(0);
+
+    // Before hydration finishes: no form, no inputs/selects/textareas, no submit button.
+    await expect(formEl).toHaveCount(0);
+    await expect(
+      page.locator(
+        '.flow-panel input:not([type="hidden"]), .flow-panel select, .flow-panel textarea, .flow-panel button[type="submit"]',
+      ),
+    ).toHaveCount(0);
+    await expect(loadingHint).toBeVisible();
+
+    await releaseScripts();
+
+    await expect(page.locator('select[name="adult"]')).toBeVisible();
+    await page.evaluate(() => {
+      (window as unknown as Record<string, boolean>).__hydrationNoReload = true;
+    });
+
+    await page.locator('select[name="adult"]').selectOption("1");
+    await page.locator('select[name="housing"]').selectOption("1");
+    await page.locator('select[name="updates"]').selectOption("1");
+
+    const nextBtn = page.getByRole("button", { name: "下一步", exact: true });
+    await nextBtn.focus();
+    await page.keyboard.press("Enter");
+
+    await expect(page.getByText("步驟 2 / 9")).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => (window as unknown as Record<string, boolean>).__hydrationNoReload,
+      ),
+    ).toBe(true);
+    expect(page.url()).toBe(origin + targetPath);
+    expect(new URL(page.url()).search).toBe("");
+
+    await page.getByRole("button", { name: "上一步", exact: true }).click();
+    await expect(page.getByText("步驟 1 / 9")).toBeVisible();
+    await expect(page.locator('select[name="adult"]')).toHaveValue("1");
+    await expect(page.locator('select[name="housing"]')).toHaveValue("1");
+    await expect(page.locator('select[name="updates"]')).toHaveValue("1");
+
+    await page.getByRole("button", { name: "下一步", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("步驟 2 / 9")).toBeVisible();
+    expect(new URL(page.url()).search).toBe("");
+    expect(hydrationErrors).toEqual([]);
+  } finally {
+    await releaseScripts();
+    await page.unroute(scriptPattern, scriptHandler).catch(() => {});
+  }
 });
