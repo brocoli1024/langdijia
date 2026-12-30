@@ -31,8 +31,10 @@ import { pledge } from "@/app/volunteer/submit";
 import {
   confirmHandoff,
   saveApplication,
+  shelterTransitionApplication,
   transitionApplication,
 } from "../../src/features/adoption/actions";
+import { updatePet } from "../../src/app/shelter/actions";
 import {
   acknowledgeFollowup,
   listFollowups,
@@ -1253,4 +1255,551 @@ it("filters public shelters and rejects invalid volunteer or foster pledges with
     "您有新的志工或中途意願。 A volunteer pledge has arrived.",
   );
   expect(deliverMock).toHaveBeenCalledTimes(2);
+});
+
+it("handles review-038 cross-shelter redirects, same-status denial, stale post-supplement guard, and duplicate staff review", async () => {
+  const expectRedirect = async (
+    run: () => Promise<unknown>,
+    target: string,
+  ) => {
+    let caught: unknown;
+    try {
+      await run();
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeTruthy();
+    const e = caught as { message?: string; digest?: string };
+    expect(e.message).toMatch(/NEXT_REDIRECT/);
+    expect(e.digest).toContain(`;${target};`);
+  };
+
+  for (const [shelterId, petId, appId] of [
+    ["a", "r038-pet-a", "r038-app-a"],
+    ["b", "r038-pet-b", "r038-app-b"],
+  ] as const) {
+    await client.pet.create({
+      data: {
+        id: petId,
+        shelterId,
+        name: "Original-" + shelterId,
+        species: "CAT",
+        breed: "Mix",
+        breedGroup: "Mix",
+        sex: "F",
+        ageMonths: 24,
+        size: "S",
+        coatColors: "[]",
+        coatPattern: "solid",
+        coatLength: "short",
+        energy: 2,
+        friendliness: 3,
+        trainability: 3,
+        grooming: 2,
+        independence: 3,
+        noise: 2,
+        neutered: true,
+        vaccinated: true,
+        microchipped: true,
+        description: "r038",
+        photoUrls: "[]",
+        status: "AVAILABLE",
+      },
+    });
+    await client.adoptionApplication.create({
+      data: {
+        id: appId,
+        userId: "owner",
+        petId,
+        status: "SUBMITTED",
+      },
+    });
+  }
+
+  const staffA = { id: "staff", role: "SHELTER_STAFF", shelterId: "a" };
+  const staffB = { id: "outsider", role: "SHELTER_STAFF", shelterId: "b" };
+  const notifyMock = vi.mocked(notify);
+  const deliverMock = vi.mocked(mail.deliver);
+
+  // AC1: cross-shelter updatePet redirects (303) in both directions without mutation or UPDATE audit
+  const editA = new FormData();
+  editA.set("id", "r038-pet-a");
+  editA.set("name", "HijackedA");
+  editA.set("status", "HOLD");
+  const editB = new FormData();
+  editB.set("id", "r038-pet-b");
+  editB.set("name", "HijackedB");
+  editB.set("status", "HOLD");
+
+  context.actor = staffB;
+  await expectRedirect(() => updatePet(editA), "/shelter?notice=pet-forbidden");
+  context.actor = staffA;
+  await expectRedirect(() => updatePet(editB), "/shelter?notice=pet-forbidden");
+  expect(
+    (await client.pet.findUniqueOrThrow({ where: { id: "r038-pet-a" } })).name,
+  ).toBe("Original-a");
+  expect(
+    (await client.pet.findUniqueOrThrow({ where: { id: "r038-pet-b" } })).name,
+  ).toBe("Original-b");
+  expect(
+    await client.auditLog.count({
+      where: { entity: "Pet", entityId: { in: ["r038-pet-a", "r038-pet-b"] } },
+    }),
+  ).toBe(0);
+
+  // Same-shelter updatePet succeeds
+  editA.set("name", "Updated-a");
+  editA.set("status", "AVAILABLE");
+  await updatePet(editA);
+  expect(
+    (await client.pet.findUniqueOrThrow({ where: { id: "r038-pet-a" } })).name,
+  ).toBe("Updated-a");
+  expect(
+    await client.auditLog.count({
+      where: { entity: "Pet", entityId: "r038-pet-a", action: "UPDATE" },
+    }),
+  ).toBe(1);
+
+  // Disabled shelter updatePet redirects without modifying data
+  await client.shelter.create({
+    data: {
+      id: "r038-disabled-shelter",
+      name: "Disabled",
+      city: "Demo",
+      district: "Demo",
+      contactEmail: "d@example.org",
+      phone: "0000000",
+      description: "disabled",
+      disabledAt: new Date(),
+    },
+  });
+  await client.pet.create({
+    data: {
+      id: "r038-pet-disabled",
+      shelterId: "r038-disabled-shelter",
+      name: "LockedPet",
+      species: "CAT",
+      breed: "Mix",
+      breedGroup: "Mix",
+      sex: "F",
+      ageMonths: 24,
+      size: "S",
+      coatColors: "[]",
+      coatPattern: "solid",
+      coatLength: "short",
+      energy: 2,
+      friendliness: 3,
+      trainability: 3,
+      grooming: 2,
+      independence: 3,
+      noise: 2,
+      neutered: true,
+      vaccinated: true,
+      microchipped: true,
+      description: "disabled",
+      photoUrls: "[]",
+      status: "AVAILABLE",
+    },
+  });
+  context.actor = {
+    id: "r038-disabled-staff",
+    role: "SHELTER_STAFF",
+    shelterId: "r038-disabled-shelter",
+  };
+  const editDisabled = new FormData();
+  editDisabled.set("id", "r038-pet-disabled");
+  editDisabled.set("name", "Unlocked");
+  editDisabled.set("status", "HOLD");
+  await expectRedirect(
+    () => updatePet(editDisabled),
+    "/shelter?notice=pet-forbidden",
+  );
+  expect(
+    (
+      await client.pet.findUniqueOrThrow({
+        where: { id: "r038-pet-disabled" },
+      })
+    ).name,
+  ).toBe("LockedPet");
+
+  // AC2: bidirectional cross-shelter shelterTransitionApplication redirects 303 & logs DENIED_TRANSITION
+  notifyMock.mockClear();
+  deliverMock.mockClear();
+  const moveA = new FormData();
+  moveA.set("id", "r038-app-a");
+  moveA.set("to", "IN_REVIEW");
+  moveA.set("returnTo", "detail");
+  const moveB = new FormData();
+  moveB.set("id", "r038-app-b");
+  moveB.set("to", "IN_REVIEW");
+  moveB.set("returnTo", "list");
+
+  context.actor = staffB;
+  await expectRedirect(
+    () => shelterTransitionApplication(moveA),
+    "/shelter/applications?notice=application-forbidden",
+  );
+  context.actor = staffA;
+  await expectRedirect(
+    () => shelterTransitionApplication(moveB),
+    "/shelter/applications?notice=application-forbidden",
+  );
+  // Missing ID does not leak existence
+  const missing = new FormData();
+  missing.set("id", "r038-does-not-exist");
+  missing.set("to", "IN_REVIEW");
+  missing.set("returnTo", "detail");
+  await expectRedirect(
+    () => shelterTransitionApplication(missing),
+    "/shelter/applications?notice=application-forbidden",
+  );
+  expect(notifyMock).not.toHaveBeenCalled();
+  expect(
+    await client.auditLog.count({
+      where: { entityId: "r038-app-a", actorId: "outsider", action: "DENIED_TRANSITION" },
+    }),
+  ).toBe(1);
+  expect(
+    await client.auditLog.count({
+      where: { entityId: "r038-app-b", actorId: "staff", action: "DENIED_TRANSITION" },
+    }),
+  ).toBe(1);
+
+  // AC3: same staff moving SUBMITTED -> IN_REVIEW succeeds once, duplicate/stale redirects without DENIED_TRANSITION or extra notify
+  notifyMock.mockClear();
+  deliverMock.mockClear();
+  context.actor = staffA;
+  const appABefore = await client.adoptionApplication.findUniqueOrThrow({
+    where: { id: "r038-app-a" },
+  });
+  const startA = new FormData();
+  startA.set("id", "r038-app-a");
+  startA.set("to", "IN_REVIEW");
+  startA.set("note", "Initial review note");
+  startA.set("expectedStatus", appABefore.status);
+  startA.set("expectedUpdatedAt", appABefore.updatedAt.toISOString());
+  startA.set("returnTo", "detail");
+  await shelterTransitionApplication(startA);
+
+  // Resubmit exact stale form with different note -> stale notice, no overwrite, no DENIED_TRANSITION, no extra notify
+  startA.set("note", "Overwrite attempt");
+  await expectRedirect(
+    () => shelterTransitionApplication(startA),
+    "/shelter/applications/r038-app-a?notice=application-stale",
+  );
+  // Resubmit via transitionApplication without expectedStatus -> also no false DENIED_TRANSITION
+  const plainDup = new FormData();
+  plainDup.set("id", "r038-app-a");
+  plainDup.set("to", "IN_REVIEW");
+  await transitionApplication(plainDup);
+
+  // Same-status cross-shelter attempt MUST still be denied and audited!
+  context.actor = staffB;
+  await expectRedirect(
+    () => shelterTransitionApplication(plainDup),
+    "/shelter/applications?notice=application-forbidden",
+  );
+  expect(
+    await client.auditLog.count({
+      where: { entityId: "r038-app-a", actorId: "outsider", action: "DENIED_TRANSITION" },
+    }),
+  ).toBe(2);
+  expect(
+    await client.auditLog.count({
+      where: { entityId: "r038-app-a", actorId: "staff", action: "DENIED_TRANSITION" },
+    }),
+  ).toBe(0);
+  expect(
+    await client.auditLog.count({
+      where: { entityId: "r038-app-a", action: "IN_REVIEW" },
+    }),
+  ).toBe(1);
+  expect(notifyMock).toHaveBeenCalledTimes(1);
+  expect(deliverMock).toHaveBeenCalledTimes(1);
+  const appAAfterStart = await client.adoptionApplication.findUniqueOrThrow({
+    where: { id: "r038-app-a" },
+  });
+  expect(open<string>(appAAfterStart.reviewerNote!)).toBe(
+    "Initial review note",
+  );
+
+  // Stale IN_REVIEW -> HOME_VISIT button after NEED_INFO -> applicant supplement returns status to IN_REVIEW
+  const staleHomeVisit = new FormData();
+  staleHomeVisit.set("id", "r038-app-a");
+  staleHomeVisit.set("to", "HOME_VISIT");
+  staleHomeVisit.set("expectedStatus", appAAfterStart.status);
+  staleHomeVisit.set("expectedUpdatedAt", appAAfterStart.updatedAt.toISOString());
+  staleHomeVisit.set("returnTo", "detail");
+
+  context.actor = staffA;
+  const askInfo = new FormData();
+  askInfo.set("id", "r038-app-a");
+  askInfo.set("to", "NEED_INFO");
+  askInfo.set("note", "Please share window mesh photo");
+  askInfo.set("expectedStatus", appAAfterStart.status);
+  askInfo.set("expectedUpdatedAt", appAAfterStart.updatedAt.toISOString());
+  askInfo.set("returnTo", "detail");
+  await shelterTransitionApplication(askInfo);
+
+  context.actor = { id: "owner", role: "ADOPTER", shelterId: null };
+  const supplement = new FormData();
+  supplement.set("id", "r038-app-a");
+  supplement.set("to", "IN_REVIEW");
+  supplement.set("note", "Window mesh photo added");
+  await transitionApplication(supplement);
+
+  // Ensure updatedAt changed (SQLite ms clock can be identical within same tick)
+  const postSupp = await client.adoptionApplication.findUniqueOrThrow({
+    where: { id: "r038-app-a" },
+  });
+  if (postSupp.updatedAt.getTime() === appAAfterStart.updatedAt.getTime()) {
+    await client.adoptionApplication.update({
+      where: { id: "r038-app-a" },
+      data: { updatedAt: new Date(appAAfterStart.updatedAt.getTime() + 1000) },
+    });
+  }
+
+  notifyMock.mockClear();
+  deliverMock.mockClear();
+  context.actor = staffA;
+  await expectRedirect(
+    () => shelterTransitionApplication(staleHomeVisit),
+    "/shelter/applications/r038-app-a?notice=application-stale",
+  );
+  expect(
+    (
+      await client.adoptionApplication.findUniqueOrThrow({
+        where: { id: "r038-app-a" },
+      })
+    ).status,
+  ).toBe("IN_REVIEW");
+  expect(
+    await client.auditLog.count({
+      where: { entityId: "r038-app-a", actorId: "staff", action: "DENIED_TRANSITION" },
+    }),
+  ).toBe(0);
+  expect(notifyMock).not.toHaveBeenCalled();
+  expect(deliverMock).not.toHaveBeenCalled();
+
+  // Illegal jump by authorized staff still records DENIED_TRANSITION
+  const appBNow = await client.adoptionApplication.findUniqueOrThrow({
+    where: { id: "r038-app-b" },
+  });
+  context.actor = staffB;
+  const illegalB = new FormData();
+  illegalB.set("id", "r038-app-b");
+  illegalB.set("to", "APPROVED");
+  illegalB.set("expectedStatus", appBNow.status);
+  illegalB.set("expectedUpdatedAt", appBNow.updatedAt.toISOString());
+  illegalB.set("returnTo", "detail");
+  await expectRedirect(
+    () => shelterTransitionApplication(illegalB),
+    "/shelter/applications/r038-app-b?notice=application-forbidden",
+  );
+  expect(
+    (
+      await client.adoptionApplication.findUniqueOrThrow({
+        where: { id: "r038-app-b" },
+      })
+    ).status,
+  ).toBe("SUBMITTED");
+  expect(
+    await client.auditLog.count({
+      where: { entityId: "r038-app-b", actorId: "outsider", action: "DENIED_TRANSITION" },
+    }),
+  ).toBe(1);
+
+  // Same-shelter positive transition for shelter B works
+  context.actor = staffB;
+  await shelterTransitionApplication(moveB);
+  expect(
+    (
+      await client.adoptionApplication.findUniqueOrThrow({
+        where: { id: "r038-app-b" },
+      })
+    ).status,
+  ).toBe("IN_REVIEW");
+
+  // Concurrent APPROVED failure rolls back pet hold cleanly (status stays AVAILABLE)
+  await client.adoptionApplication.create({
+    data: {
+      id: "r038-app-b-2",
+      userId: "owner",
+      petId: "r038-pet-b",
+      status: "HOME_VISIT",
+    },
+  });
+  await client.adoptionApplication.create({
+    data: {
+      id: "r038-app-b-approved",
+      userId: "owner",
+      petId: "r038-pet-b",
+      status: "APPROVED",
+    },
+  });
+  const approveConflict = new FormData();
+  approveConflict.set("id", "r038-app-b-2");
+  approveConflict.set("to", "APPROVED");
+  approveConflict.set("returnTo", "detail");
+  await expectRedirect(
+    () => shelterTransitionApplication(approveConflict),
+    "/shelter/applications/r038-app-b-2?notice=application-conflict",
+  );
+  expect(
+    (await client.pet.findUniqueOrThrow({ where: { id: "r038-pet-b" } }))
+      .status,
+  ).toBe("AVAILABLE");
+  expect(
+    (
+      await client.adoptionApplication.findUniqueOrThrow({
+        where: { id: "r038-app-b-2" },
+      })
+    ).status,
+  ).toBe("HOME_VISIT");
+});
+
+it("blocks non-applicant reviewers from supplementing NEED_INFO in shared transitionApplication while allowing the applicant, and restricts shelter notices to own keys", async () => {
+  const { parseShelterNotice, SHELTER_NOTICE_CODES } =
+    await import("../../src/features/shelter/notices");
+  for (const protoKey of ["toString", "constructor", "__proto__", "valueOf"]) {
+    expect(parseShelterNotice(protoKey)).toBeNull();
+  }
+  expect(parseShelterNotice("pet-forbidden")).toBe(
+    SHELTER_NOTICE_CODES["pet-forbidden"],
+  );
+  expect(parseShelterNotice("application-stale")).toBe(
+    SHELTER_NOTICE_CODES["application-stale"],
+  );
+
+  await client.user.createMany({
+    data: [
+      {
+        id: "r038-r2-rehomer",
+        role: "ADOPTER",
+        email: "r038-r2-rehomer@example.org",
+        name: "Rehomer",
+        passwordHash: "demo",
+      },
+      {
+        id: "r038-r2-applicant",
+        role: "ADOPTER",
+        email: "r038-r2-applicant@example.org",
+        name: "Applicant",
+        passwordHash: "demo",
+      },
+    ],
+  });
+  await client.pet.create({
+    data: {
+      id: "r038-r2-pet",
+      shelterId: "a",
+      name: "NeedInfoCat",
+      species: "CAT",
+      breed: "Mix",
+      breedGroup: "Mix",
+      sex: "F",
+      ageMonths: 18,
+      size: "S",
+      coatColors: "[]",
+      coatPattern: "solid",
+      coatLength: "short",
+      energy: 2,
+      friendliness: 4,
+      trainability: 3,
+      grooming: 2,
+      independence: 3,
+      noise: 1,
+      neutered: true,
+      vaccinated: true,
+      microchipped: true,
+      description: "r038-r2",
+      photoUrls: "[]",
+      status: "AVAILABLE",
+    },
+  });
+  await client.rehome.create({
+    data: {
+      id: "r038-r2-rehome",
+      ownerId: "r038-r2-rehomer",
+      petId: "r038-r2-pet",
+      status: "PUBLISHED",
+      encrypted: seal({}),
+    },
+  });
+  await client.adoptionApplication.create({
+    data: {
+      id: "r038-r2-app",
+      userId: "r038-r2-applicant",
+      petId: "r038-r2-pet",
+      status: "NEED_INFO",
+      answers: seal({ answers: { name: "Applicant" } }),
+    },
+  });
+
+  const notifyMock = vi.mocked(notify);
+  const deliverMock = vi.mocked(mail.deliver);
+  notifyMock.mockClear();
+  deliverMock.mockClear();
+
+  const supplement = new FormData();
+  supplement.set("id", "r038-r2-app");
+  supplement.set("to", "IN_REVIEW");
+  supplement.set("note", "Forged supplement");
+
+  for (const actor of [
+    { id: "staff", role: "SHELTER_STAFF", shelterId: "a" },
+    { id: "outsider", role: "SHELTER_STAFF", shelterId: "b" },
+    { id: "r038-r2-rehomer", role: "ADOPTER", shelterId: null },
+  ] as const) {
+    context.actor = actor;
+    await transitionApplication(supplement);
+  }
+
+  const unchanged = await client.adoptionApplication.findUniqueOrThrow({
+    where: { id: "r038-r2-app" },
+  });
+  expect(unchanged.status).toBe("NEED_INFO");
+  expect(open<{ supplement?: string }>(unchanged.answers).supplement).toBeUndefined();
+  expect(notifyMock).not.toHaveBeenCalled();
+  expect(deliverMock).not.toHaveBeenCalled();
+  for (const actorId of ["staff", "outsider", "r038-r2-rehomer"]) {
+    expect(
+      await client.auditLog.count({
+        where: {
+          entityId: "r038-r2-app",
+          actorId,
+          action: "DENIED_TRANSITION",
+        },
+      }),
+    ).toBe(1);
+  }
+
+  // Real applicant can supplement via shared transitionApplication even with stale hints
+  context.actor = {
+    id: "r038-r2-applicant",
+    role: "ADOPTER",
+    shelterId: null,
+  };
+  supplement.set("note", "Real applicant supplement");
+  supplement.set("expectedStatus", "SUBMITTED");
+  supplement.set("expectedUpdatedAt", "2020-01-01T00:00:00.000Z");
+  await transitionApplication(supplement);
+
+  const updated = await client.adoptionApplication.findUniqueOrThrow({
+    where: { id: "r038-r2-app" },
+  });
+  expect(updated.status).toBe("IN_REVIEW");
+  expect(open<{ supplement?: string }>(updated.answers).supplement).toBe(
+    "Real applicant supplement",
+  );
+  expect(
+    await client.auditLog.count({
+      where: {
+        entityId: "r038-r2-app",
+        actorId: "r038-r2-applicant",
+        action: "IN_REVIEW",
+      },
+    }),
+  ).toBe(1);
+  expect(notifyMock).toHaveBeenCalled();
 });

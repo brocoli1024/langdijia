@@ -27,20 +27,30 @@ import {
   openApplicationPayload,
 } from "@/server/adoption/assessment";
 import { label } from "@/features/adoption/labels";
+import { SubmitButton } from "@/features/shelter/SubmitButton";
+import { parseShelterNotice } from "@/features/shelter/notices";
 import {
-  transitionApplication,
+  firstSearchParam,
+  type SearchParamValue,
+} from "@/lib/pet-search";
+import {
+  shelterTransitionApplication,
   confirmHandoff,
 } from "@/features/adoption/actions";
 import { RadarPlot } from "@/features/adoption/Radar";
 import "@/features/forms/forms.css";
 export default async function Review({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ notice?: SearchParamValue }>;
 }) {
   const localize = await recordLabel();
   const u = await requireUser();
   const { id } = await params;
+  const q = await searchParams;
+  const notice = parseShelterNotice(firstSearchParam(q.notice));
   const a = await db.adoptionApplication.findUnique({
     where: { id },
     include: { pet: true, attachments: true },
@@ -72,6 +82,14 @@ export default async function Review({
       <h1>
         {localize(a.pet.name)} · {label(a.status, lang)}
       </h1>
+      {notice && (
+        <p
+          role={notice.tone}
+          className={`flow-notice${notice.tone === "alert" ? " flow-warning" : ""}`}
+        >
+          {lang === "en" ? notice.en : notice.zh}
+        </p>
+      )}
       <section className="flow-panel">
         <h2>
           {t("綜合評分", "Composite score")} · {assessment.total}/100
@@ -278,9 +296,20 @@ export default async function Review({
       {transitions[a.status]
         ?.filter((to) => allowedTransition(a.status, to, "staff"))
         .map((to) => (
-          <form key={to} className="flow-panel" action={transitionApplication}>
+          <form
+            key={to}
+            className="flow-panel"
+            action={shelterTransitionApplication}
+          >
             <input type="hidden" name="id" value={id} />
             <input type="hidden" name="to" value={to} />
+            <input type="hidden" name="expectedStatus" value={a.status} />
+            <input
+              type="hidden"
+              name="expectedUpdatedAt"
+              value={a.updatedAt.toISOString()}
+            />
+            <input type="hidden" name="returnTo" value="detail" />
             <h2>{label(to, lang)}</h2>
             {to === "REJECTED" && (
               <label>
@@ -303,7 +332,10 @@ export default async function Review({
                 name="note"
               />
             </label>
-            <button>{label(to, lang)}</button>
+            <SubmitButton
+              label={label(to, lang)}
+              pendingLabel={t("處理中…", "Processing…")}
+            />
           </form>
         ))}
       {a.status === "APPROVED" && a.pet.status === "PENDING" && (

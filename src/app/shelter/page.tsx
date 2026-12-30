@@ -1,3 +1,5 @@
+import { SubmitButton } from "@/features/shelter/SubmitButton";
+import { parseShelterNotice } from "@/features/shelter/notices";
 import { managedShelters } from "@/server/session";
 import { recordLabel } from "@/server/recordLabel";
 import { ProviderSelect } from "@/features/shelter/ProviderSelect";
@@ -39,6 +41,7 @@ export default async function Shelter({
     created?: SearchParamValue;
     pet?: SearchParamValue;
     pets?: SearchParamValue;
+    notice?: SearchParamValue;
   }>;
 }) {
   const localize = await recordLabel();
@@ -50,7 +53,8 @@ export default async function Shelter({
     page = Math.max(0, Math.min(100, Number(firstSearchParam(q.page)) || 0)),
     createdId = firstSearchParam(q.created),
     petQuery = normalizePetQuery(q.pet),
-    petsFilter = parseShelterPetFilter(firstSearchParam(q.pets));
+    petsFilter = parseShelterPetFilter(firstSearchParam(q.pets)),
+    notice = parseShelterNotice(firstSearchParam(q.notice));
   const now = new Date();
 
   const [
@@ -362,6 +366,15 @@ export default async function Shelter({
         </form>
       )}
 
+      {notice && (
+        <p
+          role={notice.tone}
+          className={`${styles.statusBanner} ${notice.tone === "alert" ? styles.statusUrgent : ""}`}
+        >
+          {en ? notice.en : notice.zh}
+        </p>
+      )}
+
       {created && (
         <p role="status" className={styles.statusBanner}>
           {m.published}{" "}
@@ -599,7 +612,10 @@ export default async function Shelter({
                       "Assessed as suitable with other pets",
                     )}
                   </label>
-                  <button type="submit">{m.save}</button>
+                  <SubmitButton
+                    label={m.save}
+                    pendingLabel={t("處理中…", "Processing…")}
+                  />
                 </form>
               );
             })}

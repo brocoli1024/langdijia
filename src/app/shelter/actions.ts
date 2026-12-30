@@ -30,7 +30,7 @@ export async function updatePet(f: FormData) {
       ]),
     })
     .parse(Object.fromEntries(f));
-  await db.$transaction(async (tx) => {
+  const updated = await db.$transaction(async (tx) => {
     const row = await tx.pet.updateMany({
       where: {
         id: p.id,
@@ -45,7 +45,7 @@ export async function updatePet(f: FormData) {
         petFit: f.get("petFit") === "on" ? true : null,
       },
     });
-    if (!row.count) throw Error("找不到毛孩");
+    if (!row.count) return false;
     await tx.auditLog.create({
       data: {
         actorId: u.id,
@@ -55,6 +55,8 @@ export async function updatePet(f: FormData) {
         meta: JSON.stringify({ status: p.status }),
       },
     });
+    return true;
   });
+  if (!updated) redirect("/shelter?notice=pet-forbidden");
   revalidatePath("/shelter");
 }

@@ -282,6 +282,13 @@ async function setup() {
       status: "AVAILABLE",
       moderationStatus: "TAKEDOWN",
     },
+    {
+      id: "z-e2e-s1-review038-pet",
+      shelterId: primaryStaff.shelterId!,
+      name: "核對測試貓（R038）",
+      status: "AVAILABLE",
+      moderationStatus: "VISIBLE",
+    },
   ] as const;
 
   for (const fx of countFixtures) {
@@ -323,6 +330,44 @@ async function setup() {
         status: fx.status,
         moderationStatus: fx.moderationStatus,
         isDemo: true,
+      },
+    });
+  }
+
+  // Synthetic review-038 application fixtures for cross-shelter stale-tab and duplicate-submit E2E tests.
+  const reviewAnswers = seal({
+    answers: {
+      name: "核對申請人（R038）",
+      email: "demo-adopter@example.test",
+      phone: "0900000038",
+      motivation: "合成 E2E 審核核對申請。",
+    },
+  });
+  for (const appId of [
+    "e2e-review038-app-list",
+    "e2e-review038-app-detail",
+    "e2e-review038-app-dup",
+  ]) {
+    await db.adoptionApplication.upsert({
+      where: { id: appId },
+      update: {
+        userId: "demo-adopter",
+        petId: "z-e2e-s1-review038-pet",
+        status: "SUBMITTED",
+        answers: reviewAnswers,
+        reviewerId: null,
+        reviewerNote: null,
+        decisionReason: null,
+        submittedAt: now,
+        decidedAt: null,
+      },
+      create: {
+        id: appId,
+        userId: "demo-adopter",
+        petId: "z-e2e-s1-review038-pet",
+        status: "SUBMITTED",
+        answers: reviewAnswers,
+        submittedAt: now,
       },
     });
   }

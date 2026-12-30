@@ -243,12 +243,36 @@ test("applicant resumes a draft and supplies information before staff approval",
     }
     await expect(page).toHaveURL(/\/me\/applications/);
     await signIn(staffPage, "staff");
-    await staffPage.goto("/shelter/applications");
+    const escapeRegExp = (value: string) =>
+      value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const applicationsLink = staffPage
+      .locator('main a[href="/shelter/applications"]')
+      .first();
+    await expect(applicationsLink).toBeVisible();
+    await applicationsLink.click();
+    await expect(staffPage).toHaveURL(/\/shelter\/applications(?:\?|$)/);
+    await expect(
+      staffPage.getByRole("heading", {
+        level: 1,
+        name: /領養申請審核|Application review/,
+      }),
+    ).toBeVisible();
     const applicationLink = staffPage
       .getByRole("link", { name, exact: true })
       .first();
+    await expect(applicationLink).toBeVisible();
     const applicationPage = await applicationLink.getAttribute("href");
-    await staffPage.goto(applicationPage!);
+    expect(applicationPage).toMatch(/^\/shelter\/applications\/[^/?#]+$/);
+    await applicationLink.click();
+    await expect(staffPage).toHaveURL(
+      new RegExp(`${escapeRegExp(applicationPage!)}(?:\\?|$)`),
+    );
+    await expect(
+      staffPage.getByRole("heading", {
+        level: 1,
+        name: new RegExp(`^${escapeRegExp(name)} · `),
+      }),
+    ).toBeVisible();
     await expect(
       staffPage
         .locator("dl.flow-summary")

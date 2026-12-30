@@ -17,7 +17,9 @@ import {
   openApplicationPayload,
 } from "@/server/adoption/assessment";
 import { allowedTransition, transitions } from "@/lib/adoption/state";
-import { transitionApplication } from "@/features/adoption/actions";
+import { SubmitButton } from "@/features/shelter/SubmitButton";
+import { parseShelterNotice } from "@/features/shelter/notices";
+import { shelterTransitionApplication } from "@/features/adoption/actions";
 import {
   firstSearchParam,
   matchesPetName,
@@ -45,6 +47,7 @@ export default async function Applications({
   const en = lang === "en";
   const t = (z: string, e: string) => (en ? e : z);
   const q = await searchParams;
+  const notice = parseShelterNotice(firstSearchParam(q.notice));
   const petQuery = normalizePetQuery(q.pet);
   const statusParam = firstSearchParam(q.status);
   const minParam = firstSearchParam(q.min);
@@ -81,6 +84,7 @@ export default async function Applications({
       flags: true,
       answers: true,
       submittedAt: true,
+      updatedAt: true,
       user: { select: { name: true } },
       pet: {
         select: {
@@ -132,6 +136,7 @@ export default async function Applications({
         id: a.id,
         status: a.status,
         submittedAt: a.submittedAt,
+        updatedAt: a.updatedAt,
         pet: a.pet,
         applicantName,
         answers,
@@ -164,6 +169,14 @@ export default async function Applications({
         ← {t("返回收容所工作台", "Back to shelter dashboard")}
       </Link>
       <h1>{t("領養申請審核", "Application review")}</h1>
+      {notice && (
+        <p
+          role={notice.tone}
+          className={`flow-notice${notice.tone === "alert" ? " flow-warning" : ""}`}
+        >
+          {en ? notice.en : notice.zh}
+        </p>
+      )}
       {shelter && (
         <p>
           <strong>{localize(shelter.name)}</strong> ·{" "}
@@ -387,12 +400,20 @@ export default async function Applications({
                 {t("開啟完整審核", "Open full review")}
               </Link>
               {canQuickStart && (
-                <form action={transitionApplication}>
+                <form action={shelterTransitionApplication}>
                   <input type="hidden" name="id" value={a.id} />
                   <input type="hidden" name="to" value="IN_REVIEW" />
-                  <button type="submit">
-                    {t("開始審核", "Start review")}
-                  </button>
+                  <input type="hidden" name="expectedStatus" value={a.status} />
+                  <input
+                    type="hidden"
+                    name="expectedUpdatedAt"
+                    value={a.updatedAt.toISOString()}
+                  />
+                  <input type="hidden" name="returnTo" value="list" />
+                  <SubmitButton
+                    label={t("開始審核", "Start review")}
+                    pendingLabel={t("處理中…", "Processing…")}
+                  />
                 </form>
               )}
             </div>

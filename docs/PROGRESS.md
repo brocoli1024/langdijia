@@ -230,3 +230,9 @@ org-027 本機驗收通過。型別檢查、lint（略過 cinema-hf 與產生的
 
 ## 2026-12-30 hydration-033 第 1 輪
 領養申請 Wizard 首次 hydration 前暫不渲染表單，避免 JS 尚未載入時觸發原生 GET 送出並洩漏答案至網址。保留配對問卷、草稿、附件、雙向判斷、驗證與送出流程。已完成本機修復與驗證：修前 `hydration` E2E 確認失敗（`E2E_PORT=4331`）；修後 `pnpm typecheck` 通過、變更檔 ESLint 與 `git diff --check` 通過、`pnpm test` 單獨重跑 37/37 檔（293/293 測試）通過、隔離 `E2E_PORT=4332` 執行 `adoption-match.spec.ts` 5/5 通過。`pnpm run lint --ignore-pattern "cinema-hf/**"` 僅回報範圍外 `.local/verify032.cjs` 1 項 `@typescript-eslint/no-require-imports` 錯誤。未執行 git 寫入、發布或部署。
+
+## 2026-12-30 review-038 第 1 輪
+修正收容所跨所 `updatePet` 無匹配時 500（AC1）、跨所領養審核清單與詳情 303 轉址並顯示雙語固定提示碼且保留 `DENIED_TRANSITION`（AC2）、合法人員重複或舊頁送出審核造成誤記 `DENIED_TRANSITION` 並加上 `useFormStatus` 送出中停用與 `expectedStatus`/`expectedUpdatedAt` 樂觀併發保護（AC3），補齊整合測試與 Playwright E2E 夾具及腳本（AC4）。已完成本機實作與離線驗證：修前以 `adoption-access.test.ts` 重現 AC1（拋出 `找不到毛孩`）與 AC3（同人重複 `IN_REVIEW` 寫入 `DENIED_TRANSITION`）；修後 `pnpm test tests/integration/adoption-access.test.ts` 11/11、`pnpm typecheck`、`pnpm run lint --ignore-pattern "cinema-hf/**" --ignore-pattern ".local/verify032.cjs"`、`pnpm test`（37/37 檔、294/294 測試）及 `git diff --check` 均通過。Playwright E2E（`tests/e2e/review-038.spec.ts`）依分工交回 Codex 執行；未執行 git 寫入、發布或部署。
+
+## 2026-12-30 review-038 第 2 輪
+處理 AC3 共用 `transitionApplication` 依 `actor` 嚴格授權（禁止非申請人審核者／送養人於 `NEED_INFO` 代補件、stale 判斷限縮於 staff 操作）、`notices.ts` 改用 `Object.hasOwn` 檢查固定提示碼、AC4 `tests/e2e/review-038.spec.ts` alert/status 定位限定 `main p[role=...]` 並核對實際文字。已完成本機修正與離線驗證：`pnpm typecheck` 通過、`pnpm run lint --ignore-pattern "cinema-hf/**" --ignore-pattern ".local/verify032.cjs"` 通過、`pnpm test` 37/37 檔（295/295 測試）通過、`git diff --check` 通過。Playwright E2E 依分工交回 Codex 執行；未執行 git 寫入、發布或部署。
