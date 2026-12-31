@@ -248,3 +248,9 @@ org-027 本機驗收通過。型別檢查、lint（略過 cinema-hf 與產生的
 
 ## 2026-12-31 mail-043 第 2 輪
 只修 AC2 五種 `application_status` 郵件中英文內文文案與相關測試（保留第一輪主旨、無連結、安全、站內路徑與其他機制；README 不再變動）。移除中英共用 `privacyLine` 與 `StatusCopy.action`，消除重複登入／查進度提示與機械句式，每封改為問候、專屬摘要與下一步、一次中性選單指引及署名；英文安全回退改採 `the pet` 避免假設已是對方寵物。已完成本機修訂與離線驗證：目標測試 4/4 檔（34/34）、`pnpm typecheck`、`pnpm run lint --ignore-pattern "cinema-hf/**" --ignore-pattern ".local/verify032.cjs"`、`pnpm test` 39/39 檔（307/307）及 `git diff --check` 均通過。僅使用隔離資料庫與模擬 fetch／MailApp，未真實寄信、未連外部服務、未執行 git 寫入、發布或部署。
+
+## 2026-12-31 mail-046 第 1 輪
+完成領養進度 Email 持久化節流排程隊列（AC1）、五種自然差異雙語文案與安全稱呼／實際 submittedAt 台灣日期（AC2）、進度信預設真純文字與環境切換及 GAS 驗證更新（AC3）、`/me/notifications` 雙語可鍵盤行動版通知設定與一次性驗證碼啟用（AC4）及 README 寄送衛生與自然分類測試指引（AC5）。已完成本機驗證：`pnpm exec prisma generate`、`pnpm typecheck`、`pnpm run lint --ignore-pattern "cinema-hf/**" --ignore-pattern ".local/verify032.cjs"`（0 errors, 0 warnings）、`pnpm test`（41/41 檔案、315/315 測試）與 `git diff --check` 皆通過。僅使用隔離暫存 SQLite、假環境變數與模擬 fetch／MailApp，未真實寄信、未改 `src/app/auth/actions.ts`、未執行 git 寫入、發布或部署。
+
+## 2026-12-31 mail-046 第 2 輪
+修正 AC4 挑戰紀錄保留限流欄位與併發單次消費、已驗證後信箱變更視為未開啟直到重驗（保留舊無偏好會員預設）、新會員註冊預設寫入 `enabled: false` 與註冊頁雙語提示、設定頁單一 `useActionState` 避免舊訊息衝突，並更新 README 與補齊回歸測試。已完成本機驗證：`pnpm exec prisma generate`、`pnpm typecheck`、`pnpm run lint --ignore-pattern "cinema-hf/**" --ignore-pattern ".local/verify032.cjs"`（0 errors, 0 warnings）、`pnpm test`（42/42 檔案、320/320 測試）與 `git diff --check` 皆通過。僅使用隔離暫存 SQLite、假環境變數與模擬 fetch／MailApp，未改回報信、未真實寄信、未執行 git 寫入、發布或部署。

@@ -83,7 +83,7 @@ export interface GasEmailPayload {
   to: string;
   subject: string;
   text: string;
-  html: string;
+  html?: string;
 }
 
 export interface FollowupEmailLimiter {
@@ -576,13 +576,18 @@ export type GasEmailWarningEvent =
   | "followup_email_skipped"
   | "followup_email_failed"
   | "application_email_skipped"
-  | "application_email_failed";
+  | "application_email_failed"
+  | "verification_email_skipped"
+  | "verification_email_failed";
 
 export type GasEmailWarningReason =
   | FollowupEmailWarningReason
   | "already_claimed"
   | "claim_unavailable"
-  | "delivery_error";
+  | "delivery_error"
+  | "user_opted_out"
+  | "stale_status"
+  | "missing_application";
 
 export interface GasEmailWarning {
   event: GasEmailWarningEvent;
@@ -592,11 +597,11 @@ export interface GasEmailWarning {
 }
 
 export interface SendGasEmailOptions {
-  eventPrefix: "followup_email" | "application_email";
+  eventPrefix: "followup_email" | "application_email" | "verification_email";
   config: Extract<FollowupEmailConfigResult, { status: "ready" }>;
   notificationId: string;
   user: FollowupEmailRecipient;
-  render: () => { subject: string; text: string; html: string };
+  render: () => { subject: string; text: string; html?: string };
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
   now?: () => number;
@@ -788,16 +793,17 @@ export async function sendGasEmail(
 
   return limiter.run(notificationId, async () => {
     const rendered = render();
+    const payloadObject: GasEmailPayload = {
+      ts: now(),
+      notificationId,
+      to: recipient.email,
+      subject: rendered.subject,
+      text: rendered.text,
+      ...(typeof rendered.html === "string" ? { html: rendered.html } : {}),
+    };
 
     const signed = buildSignedGasRequest(
-      {
-        ts: now(),
-        notificationId,
-        to: recipient.email,
-        subject: rendered.subject,
-        text: rendered.text,
-        html: rendered.html,
-      },
+      payloadObject,
       config.sharedSecret,
     );
 

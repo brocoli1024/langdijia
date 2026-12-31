@@ -177,6 +177,20 @@ export default async function Account({
             <Link href="/terms">{t("使用條款", "terms of use")}</Link>
           </label>
         )}
+        {create && (
+          <p
+            style={{
+              fontSize: "0.9rem",
+              lineHeight: 1.55,
+              color: "var(--quiet)",
+            }}
+          >
+            {t(
+              "新帳號預設關閉領養進度 Email；註冊後可至「我的帳戶」開啟並驗證信箱。",
+              "Application progress emails are off by default for new accounts. You can enable and verify them in My account.",
+            )}
+          </p>
+        )}
         <button>
           {create ? t("建立帳號", "Register") : t("登入", "Sign in")}
         </button>

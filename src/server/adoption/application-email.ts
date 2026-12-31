@@ -1,6 +1,7 @@
 import {
   emitGasEmailWarning,
   escapeHtml,
+  formatTaipeiDate,
   isValidGasNotificationId,
   sanitizePetNameForEmail,
   sendGasEmail,
@@ -19,20 +20,44 @@ export const APPLICATION_EMAIL_STATUSES = [
   "REJECTED",
 ] as const;
 
+export const APPLICATION_EMAIL_URGENT_STATUSES = [
+  "NEED_INFO",
+  "APPROVED",
+  "REJECTED",
+] as const;
+
+export const APPLICATION_EMAIL_NORMAL_STATUSES = [
+  "IN_REVIEW",
+  "HOME_VISIT",
+] as const;
+
+export const APPLICATION_EMAIL_NORMAL_INTERVAL_MS = 10 * 60 * 1000;
+
 export type ApplicationEmailStatus =
   (typeof APPLICATION_EMAIL_STATUSES)[number];
+
+export type ApplicationEmailFormat = "text" | "multipart";
+
+export interface ApplicationStatusEmailRecipient extends FollowupEmailRecipient {
+  name?: string | null;
+  nickname?: string | null;
+}
 
 export interface ApplicationStatusEmailContext {
   kind: "application_status";
   status: ApplicationEmailStatus;
   petName: string;
+  applicationId?: string;
+  submittedAt?: Date | null;
+  recipientName?: string | null;
 }
 
 export interface SendApplicationStatusEmailOptions {
   config: Extract<FollowupEmailConfigResult, { status: "ready" }>;
   notificationId: string;
-  user: FollowupEmailRecipient;
+  user: ApplicationStatusEmailRecipient;
   context: ApplicationStatusEmailContext;
+  format?: ApplicationEmailFormat;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
   now?: () => number;
@@ -43,16 +68,17 @@ export interface SendApplicationStatusEmailOptions {
 
 interface StatusCopy {
   subject: string;
-  summary: (petName: string) => string;
+  summary: (petName: string, submittedDate: string | null) => string;
+  closing: string;
 }
 
 interface LocaleChrome {
   lang: "zh-Hant" | "en";
-  greetingLine: string;
-  manualGuide: string;
+  greeting: (safeName: string | null) => string;
   signOff: string;
 }
 
+const MAX_SAFE_RECIPIENT_NAME_LENGTH = 24;
 const UNSAFE_APPLICATION_CONTROL_PATTERN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const UNSAFE_APPLICATION_UNICODE_DOMAIN_PATTERN =
   /[\p{L}\p{N}-]+(?:[.。｡][\p{L}\p{N}-]+)+|(?:^|\s)[.。｡][\p{L}\p{N}-]+|\bxn--/iu;
@@ -62,15 +88,12 @@ const UNSAFE_APPLICATION_PUNCTUATION_PATTERN = /[:;]/;
 const LOCALE_CHROME: Readonly<Record<"zh" | "en", LocaleChrome>> = {
   zh: {
     lang: "zh-Hant",
-    greetingLine: "您好，",
-    manualGuide: "您可以在浪抵家的「我的帳戶」→「領養進度」查看申請。",
+    greeting: (safeName) => (safeName ? `${safeName} 您好，` : "您好，"),
     signOff: "浪抵家 領養關懷中心",
   },
   en: {
     lang: "en",
-    greetingLine: "Hello,",
-    manualGuide:
-      "You can view your application in LangDiJia under My account → Applications.",
+    greeting: (safeName) => (safeName ? `Hello ${safeName},` : "Hello,"),
     signOff: "LangDiJia Adoption Care",
   },
 };
@@ -81,64 +104,149 @@ const STATUS_COPY: Readonly<
   IN_REVIEW: {
     zh: {
       subject: "浪抵家｜領養申請已開始審核",
-      summary: (petName) =>
-        `送養方已開始審核您領養 ${petName} 的申請。您目前不需要補充資料。`,
+      summary: (petName, submittedDate) =>
+        submittedDate
+          ? `收容與送養團隊已收到並開始閱讀您於 ${submittedDate} 送出的 ${petName} 領養申請。目前無須補充其他資料，有新進展會再通知您。`
+          : `收容與送養團隊已開始閱讀您領養 ${petName} 的申請資料。目前無須補充其他資料，有新進展會再通知您。`,
+      closing: "想隨時查看審核進度，可前往浪抵家的「我的帳戶」→「領養進度」。",
     },
     en: {
       subject: "LangDiJia | Adoption application in review",
-      summary: (petName) =>
-        `The rehoming party has started reviewing your application to adopt ${petName}. No extra information is needed right now.`,
+      summary: (petName, submittedDate) =>
+        submittedDate
+          ? `The rehoming team has started reviewing your ${petName} adoption application submitted on ${submittedDate}. Nothing else is needed from you right now, and we will update you when there is news.`
+          : `The rehoming team has started reviewing your application to adopt ${petName}. Nothing else is needed from you right now, and we will update you when there is news.`,
+      closing:
+        "Whenever you want to check progress, open My account → Applications in LangDiJia.",
     },
   },
   NEED_INFO: {
     zh: {
       subject: "浪抵家｜領養申請需要補充資料",
-      summary: (petName) =>
-        `送養方需要更多資料才能繼續審核您領養 ${petName} 的申請。請在申請頁查看補件說明並送出回覆。`,
+      summary: (petName, submittedDate) =>
+        submittedDate
+          ? `關於您於 ${submittedDate} 送出的 ${petName} 領養申請，送養方希望能再確認幾個細節，好讓審核順利往下進行。`
+          : `關於您領養 ${petName} 的申請，送養方希望能再確認幾個細節，好讓審核順利往下進行。`,
+      closing: "請開啟浪抵家的「我的帳戶」→「領養進度」，查看補件說明並送出回覆。",
     },
     en: {
       subject: "LangDiJia | Adoption application needs details",
-      summary: (petName) =>
-        `The rehoming party needs more details to continue reviewing your application to adopt ${petName}. Please check the application page and send your reply.`,
+      summary: (petName, submittedDate) =>
+        submittedDate
+          ? `Before moving forward with your ${petName} application submitted on ${submittedDate}, the rehoming party would like to confirm a few more details.`
+          : `Before moving forward with your application for ${petName}, the rehoming party would like to confirm a few more details.`,
+      closing:
+        "Please visit My account → Applications in LangDiJia to review the request and send your reply.",
     },
   },
   HOME_VISIT: {
     zh: {
       subject: "浪抵家｜領養申請進入家訪階段",
-      summary: (petName) =>
-        `您領養 ${petName} 的申請已進入家訪階段，家訪時間仍待雙方確認。請與送養方確認方便的時段。`,
+      summary: (petName, submittedDate) =>
+        submittedDate
+          ? `您於 ${submittedDate} 送出的 ${petName} 領養申請已推進至家訪階段。家訪時間與方式仍待雙方協調，請與送養方確認方便的時段。`
+          : `您領養 ${petName} 的申請已推進至家訪階段。家訪時間與方式仍待雙方協調，請與送養方確認方便的時段。`,
+      closing: "後續安排與紀錄都整理在浪抵家的「我的帳戶」→「領養進度」。",
     },
     en: {
       subject: "LangDiJia | Adoption application moved to home visit",
-      summary: (petName) =>
-        `Your application to adopt ${petName} has moved to the home visit stage. The time still needs to be confirmed with the rehoming party.`,
+      summary: (petName, submittedDate) =>
+        submittedDate
+          ? `Your ${petName} adoption application submitted on ${submittedDate} has moved into the home visit stage. Scheduling is still open, so please coordinate a suitable time with the rehoming party.`
+          : `Your application to adopt ${petName} has moved into the home visit stage. Scheduling is still open, so please coordinate a suitable time with the rehoming party.`,
+      closing:
+        "You can follow the latest arrangements anytime under My account → Applications in LangDiJia.",
     },
   },
   APPROVED: {
     zh: {
       subject: "浪抵家｜領養申請已核准",
-      summary: (petName) =>
-        `您領養 ${petName} 的申請已獲核准，後續交接時間與方式仍待安排。請與送養方確認交接細節。`,
+      summary: (petName, submittedDate) =>
+        submittedDate
+          ? `恭喜您，您於 ${submittedDate} 送出的 ${petName} 領養申請已獲核准。接下來的交接時間與方式仍需與送養方共同安排。`
+          : `恭喜您，您領養 ${petName} 的申請已獲核准。接下來的交接時間與方式仍需與送養方共同安排。`,
+      closing: "請至浪抵家的「我的帳戶」→「領養進度」確認後續交接步驟。",
     },
     en: {
       subject: "LangDiJia | Adoption application approved",
-      summary: (petName) =>
-        `Your application to adopt ${petName} has been approved. Handoff details still need to be arranged with the rehoming party.`,
+      summary: (petName, submittedDate) =>
+        submittedDate
+          ? `Congratulations, your ${petName} adoption application submitted on ${submittedDate} has been approved. Handoff timing and details still need to be arranged with the rehoming party.`
+          : `Congratulations, your application to adopt ${petName} has been approved. Handoff timing and details still need to be arranged with the rehoming party.`,
+      closing:
+        "Open My account → Applications in LangDiJia to coordinate the next handoff steps.",
     },
   },
   REJECTED: {
     zh: {
       subject: "浪抵家｜領養申請未通過",
-      summary: (petName) =>
-        `謝謝您願意給 ${petName} 一個家。很遺憾，這次申請未通過審核。您可以在申請頁查看審核結果。`,
+      summary: (petName, submittedDate) =>
+        submittedDate
+          ? `謝謝您於 ${submittedDate} 提出申請，願意給 ${petName} 一個家的機會。很遺憾這次並未通過審核，衷心祝福您未來遇見合適的夥伴。`
+          : `謝謝您提出申請，願意給 ${petName} 一個家的機會。很遺憾這次並未通過審核，衷心祝福您未來遇見合適的夥伴。`,
+      closing: "審核結果已同步更新於浪抵家的「我的帳戶」→「領養進度」。",
     },
     en: {
       subject: "LangDiJia | Adoption application not approved",
-      summary: (petName) =>
-        `Thank you for offering ${petName} a home. Unfortunately, this application was not approved. You can view the review result on the application page.`,
+      summary: (petName, submittedDate) =>
+        submittedDate
+          ? `Thank you for applying on ${submittedDate} and offering ${petName} a home. We are sorry to share that this application was not approved, and we appreciate your care for animals.`
+          : `Thank you for offering ${petName} a home. We are sorry to share that this application was not approved, and we appreciate your care for animals.`,
+      closing:
+        "The updated result is available in My account → Applications in LangDiJia.",
     },
   },
 };
+
+export function readApplicationEmailFormat(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): ApplicationEmailFormat {
+  const raw = env.APPLICATION_EMAIL_FORMAT;
+  if (typeof raw !== "string") return "text";
+  return raw.trim().toLowerCase() === "multipart" ? "multipart" : "text";
+}
+
+export function isUrgentApplicationEmailStatus(
+  status: ApplicationEmailStatus,
+): boolean {
+  return (APPLICATION_EMAIL_URGENT_STATUSES as readonly string[]).includes(
+    status,
+  );
+}
+
+export function getApplicationEmailPriority(
+  status: ApplicationEmailStatus,
+): 0 | 1 {
+  return isUrgentApplicationEmailStatus(status) ? 1 : 0;
+}
+
+function sanitizeSafeEmailLabel(
+  rawValue: unknown,
+  maxLength: number,
+): string | null {
+  if (typeof rawValue !== "string") return null;
+  if (UNSAFE_APPLICATION_CONTROL_PATTERN.test(rawValue)) return null;
+  const normalized = rawValue.normalize("NFKC");
+  if (UNSAFE_APPLICATION_CONTROL_PATTERN.test(normalized)) return null;
+  const normalizedCleaned = normalized.replace(/\s+/g, " ").trim();
+  if (!normalizedCleaned) return null;
+  if (
+    UNSAFE_APPLICATION_PUNCTUATION_PATTERN.test(normalizedCleaned) ||
+    UNSAFE_APPLICATION_UNICODE_DOMAIN_PATTERN.test(normalizedCleaned) ||
+    UNSAFE_APPLICATION_PHONE_PATTERN.test(normalizedCleaned)
+  ) {
+    return null;
+  }
+  const sentinel = "__UNSAFE_FALLBACK__";
+  const sanitized = sanitizePetNameForEmail(rawValue, false);
+  if (sanitized === "毛孩" && rawValue.trim() !== "毛孩") return null;
+  if (!sanitized || sanitized === sentinel) return null;
+  const shortened = Array.from(sanitized)
+    .slice(0, maxLength)
+    .join("")
+    .trim();
+  return shortened || null;
+}
 
 function sanitizeApplicationPetName(rawPetName: unknown, isEn: boolean): string {
   const fallback = isEn ? "the pet" : "毛孩";
@@ -158,6 +266,26 @@ function sanitizeApplicationPetName(rawPetName: unknown, isEn: boolean): string 
   const sanitized = sanitizePetNameForEmail(rawPetName, isEn);
   if (isEn && sanitized === "your pet") return fallback;
   return sanitized;
+}
+
+export function sanitizeRecipientGreetingName(
+  rawNickname: unknown,
+  rawName?: unknown,
+): string | null {
+  const safeNickname = sanitizeSafeEmailLabel(
+    rawNickname,
+    MAX_SAFE_RECIPIENT_NAME_LENGTH,
+  );
+  if (safeNickname) return safeNickname;
+  return sanitizeSafeEmailLabel(rawName, MAX_SAFE_RECIPIENT_NAME_LENGTH);
+}
+
+function formatOptionalSubmittedDate(
+  submittedAt: Date | null | undefined,
+): string | null {
+  if (!(submittedAt instanceof Date)) return null;
+  if (!Number.isFinite(submittedAt.getTime())) return null;
+  return formatTaipeiDate(submittedAt);
 }
 
 export function isApplicationEmailStatus(
@@ -181,8 +309,17 @@ export function isValidApplicationStatusContext(
 export function renderApplicationStatusEmail(params: {
   locale: string;
   context: ApplicationStatusEmailContext;
-}): { subject: string; text: string; html: string } {
-  const { locale, context } = params;
+  format?: ApplicationEmailFormat;
+  recipientNickname?: string | null;
+  recipientName?: string | null;
+}): { subject: string; text: string; html?: string } {
+  const {
+    locale,
+    context,
+    format = "text",
+    recipientNickname,
+    recipientName,
+  } = params;
   if (!isValidApplicationStatusContext(context)) {
     throw new RangeError("Invalid application email status");
   }
@@ -192,15 +329,24 @@ export function renderApplicationStatusEmail(params: {
   const chrome = LOCALE_CHROME[langKey];
   const copy = STATUS_COPY[context.status][langKey];
   const safePetName = sanitizeApplicationPetName(context.petName, isEn);
+  const safeRecipient = sanitizeRecipientGreetingName(
+    recipientNickname ?? context.recipientName,
+    recipientName,
+  );
+  const submittedDate = formatOptionalSubmittedDate(context.submittedAt);
 
   const paragraphs: readonly string[] = [
-    chrome.greetingLine,
-    copy.summary(safePetName),
-    chrome.manualGuide,
+    chrome.greeting(safeRecipient),
+    copy.summary(safePetName, submittedDate),
+    copy.closing,
     chrome.signOff,
   ];
 
   const text = paragraphs.join("\n\n");
+  if (format !== "multipart") {
+    return { subject: copy.subject, text };
+  }
+
   const html = [
     `<!doctype html><html lang="${chrome.lang}"><head><meta charset="utf-8" /></head><body>`,
     ...paragraphs.map((line) => `<p>${escapeHtml(line)}</p>`),
@@ -218,6 +364,7 @@ export async function sendApplicationStatusEmail(
     notificationId,
     user,
     context,
+    format = readApplicationEmailFormat(process.env),
     fetchImpl,
     timeoutMs,
     now,
@@ -248,6 +395,9 @@ export async function sendApplicationStatusEmail(
       renderApplicationStatusEmail({
         locale: user.locale,
         context,
+        format,
+        recipientNickname: user.nickname,
+        recipientName: user.name,
       }),
     fetchImpl,
     timeoutMs,

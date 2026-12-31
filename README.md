@@ -69,7 +69,8 @@ flowchart LR
 | DAILY_POINT_CAP | 每日應援積分上限，預設 200。只計虛擬互動，不兌換實物。 |
 | NEXT_PUBLIC_SITE_URL | 分享頁、影片與回報提醒信的可信 HTTPS 網站網址（origin，不可含帳密、路徑、query 或 hash） |
 | RENDER_EXTERNAL_URL | Render 自動提供的 HTTPS 網址；未設定 NEXT_PUBLIC_SITE_URL 時作為回報提醒信連結來源 |
-| GAS_WEB_APP_URL / GAS_SHARED_SECRET | 同時設定 Google Apps Script 網頁應用程式網址（`https://script.google.com/macros/s/<部署ID>/exec`）與 64 位十六進位共享密鑰時，啟用第 1–3 期領養後近況回報提醒與五項領養審核狀態轉換（開始審核、要求補件、進入家訪安排、核准、未通過）經 Gmail 寄信；未同時設定時維持本機模擬 outbox |
+| GAS_WEB_APP_URL / GAS_SHARED_SECRET | 同時設定 Google Apps Script 網頁應用程式網址（`https://script.google.com/macros/s/<部署ID>/exec`）與 64 位十六進位共享密鑰時，啟用第 1–3 期領養後近況回報提醒、五項領養審核狀態通知與 Email 通知設定一次性驗證碼經 Gmail 寄信；未同時設定時維持本機模擬 outbox |
+| APPLICATION_EMAIL_FORMAT | 五項領養進度 Email 格式：預設 `text`（真純文字，不送 `html` / `htmlBody`）；設為 `multipart` 可切回原本純文字加最小 HTML 雙格式。**啟用 `text` 前請先更新並重新部署新版 `scripts/google-apps-script/Code.gs`**。領養後近況回報信維持原 HTML 雙格式不變。 |
 | APPLICATION_RETENTION_DAYS | 婉拒／撤回後的資料保留天數，預設 180 |
 
 ## 更換示範服務
@@ -152,16 +153,22 @@ node --env-file=.env.local --import tsx scripts/test-iai-match.ts --live
 1. **建立 Apps Script 專案**：前往 [Google Apps Script](https://script.google.com/) 建立新專案，將本專案 `scripts/google-apps-script/Code.gs` 完整貼入 `Code.gs`（使用 V8 執行環境）。
 2. **執行 `setup()` 產生密鑰並完成授權**：在編輯器選擇函式 `setup` 並執行一次。首次執行會以兩個 `Utilities.getUuid()`（移除橫線）產生 64 位十六進位密鑰並存入指令碼屬性 `GAS_SHARED_SECRET`（之後重跑不會覆寫、也不會寫入日誌），同時呼叫 `MailApp.getRemainingDailyQuota()` 觸發 Gmail 寄信授權確認。
 3. **取得共享密鑰**：前往「專案設定 → 指令碼屬性」，複製 `GAS_SHARED_SECRET` 的值（切勿提交至版本控制或貼到公開處）。
-4. **部署網頁應用程式**：點選「部署 → 新增部署作業 → 網頁應用程式」：
+4. **部署網頁應用程式（重要：升級純文字模式前請先更新腳本）**：點選「部署 → 新增部署作業 → 網頁應用程式」：
    - **執行身分**：我（使用授權寄信的 Google 帳號）
    - **誰可以存取**：任何人（免登入，供伺服器呼叫；安全性由 HMAC-SHA256 簽章與時效檢查保護）
    - 複製產生的 `/exec` 網址（格式須為 `https://script.google.com/macros/s/<部署ID>/exec`）。日後修改 `Code.gs` 須透過「管理部署作業」建立新版本才會生效。
+   - **升級順序提醒**：`mail-046` 起領養進度信與一次性驗證碼預設改為真純文字（payload 不含 `html`，GAS 不傳 `htmlBody`）。**務必先將新版 `scripts/google-apps-script/Code.gs` 更新至 Apps Script 並建立新部署版本，再部署或啟動伺服器**；舊版腳本會因缺少 `html` 而回傳 `invalid_html`。若需暫時切回舊雙格式，可設定 `APPLICATION_EMAIL_FORMAT=multipart`。
 5. **Render 環境設定**：在 Render Environment（秘密變數）設定 `GAS_WEB_APP_URL`（上一步 `/exec` 網址）與 `GAS_SHARED_SECRET`（64 位十六進位密鑰），並確認已有合法 HTTPS origin 的 `NEXT_PUBLIC_SITE_URL` 或 Render 提供的 `RENDER_EXTERNAL_URL`（不可含帳密、路徑、query 或 hash；缺合法網址會跳過寄送並記錄脫敏警告）。
 6. **安全測試與限制**：
    - **本機測試**：可透過 `tests/unit/followup-email.test.ts` 與 `tests/unit/gas-bridge.test.ts`（使用 `node:vm` 載入真正的 `Code.gs` 並模擬 Google APIs）驗證簽章、UTF-8 中英文、302 轉址、錯密鑰、過期、重送、額度不足與失敗降級，不連網也不寄出真實信件。
    - **適用範圍**：涵蓋第 1–3 期到期排程／收容所手動提醒，以及領養審核人員／會員送養人執行的五項狀態轉換（`SUBMITTED → IN_REVIEW` 開始審核、`NEED_INFO` 要求補件、`HOME_VISIT` 進入家訪安排、`APPROVED` 核准、`REJECTED` 未通過）。領養審核信件只寄給該筆申請的申請人，不寄給其他待領養人、會員自行補件回 `IN_REVIEW`、撤回或其他舊通知。寄件顯示名稱固定為 `浪抵家｜領養關懷中心`，不影響密碼重設或其他站內通知；未同時配置 `GAS_WEB_APP_URL` 與 `GAS_SHARED_SECRET` 時維持本機模擬 outbox。
-   - **收件過濾與內容**：排除示範帳號（`isDemo`）、停權帳號、非法地址及 `example.com`／`example.net`／`example.org`（含子網域）。信件依 `user.locale` 提供中英文主旨、純文字與 HTML，使用短且安全的寵物名（拒絕換行、控制／雙向／格式字元、網址、中英文網域、電話樣式數字串、電子郵件、HTML／腳本與標頭注入字樣，必要時回退為「毛孩」／`your pet`，最多保留 24 個字碼點並保留 HTML escaping）。回報提醒信維持原有格式，含期別、台北應回報日期與單一 `/me/followups#report-<編碼ID>` 連結；站內通知亦維持不變。**僅五種 `application_status` 領養審核通知**採固定且不含毛孩名的雙語主旨（`浪抵家｜...` / `LangDiJia | ...`），預設移除任何連結（包含純文字網址）、按鈕、卡片、樣式、圖片與追蹤，保留既有環境設定（含合法 HTTPS `NEXT_PUBLIC_SITE_URL` 或 `RENDER_EXTERNAL_URL` 驗證）、節流與防重；為配合已部署 GAS 協議，仍送出非空標準 `text/html`，文案與純文字完全同源，明確說明是自己送出的申請、家訪時間待確認、核准仍待交接，收尾提供手動路徑「我的帳戶」→「領養進度」（`My account → Applications`），不含審核備註、拒絕理由、聯絡資料或問卷內容。
-   - **投遞品質再測建議**：先前一次 Gmail 驗證通過時仍曾出現 5/5 進入垃圾信箱的情況，原因未知，本調整不承諾進收件匣效果。如需再測，建議使用專用測試帳號、一次只測一項並分散在不同時間，且分開記錄「實際收到」與「是否進入收件匣」。
+   - **收件過濾與內容**：排除示範帳號（`isDemo`）、停權帳號、非法地址及 `example.com`／`example.net`／`example.org`（含子網域）。信件依 `user.locale` 提供中英文主旨與內容，使用短且安全的寵物名（拒絕換行、控制／雙向／格式字元、網址、中英文網域、電話樣式數字串、電子郵件、HTML／腳本與標頭注入字樣，必要時回退為「毛孩」／`the pet`，最多保留 24 個字碼點並保留 HTML escaping）。回報提醒信維持原有雙格式 HTML 模板，含期別、台北應回報日期與單一 `/me/followups#report-<編碼ID>` 連結；站內通知亦維持不變。**五種 `application_status` 領養審核通知**採自然差異化的中英雙語文案、固定且不含毛孩名的主旨（`浪抵家｜...` / `LangDiJia | ...`）、經安全淨化的暱稱或稱呼（無安全值則中性問候），以及申請實際 `submittedAt` 的台灣日期（無日期則中性降級，不編造日期）；預設移除任何連結、按鈕、卡片、樣式、圖片與追蹤，並預設以**真純文字**寄送（GAS 端省略 `htmlBody`；設 `APPLICATION_EMAIL_FORMAT=multipart` 可切回純文字＋最小 HTML 雙格式）。文案皆不含審核備註、拒絕理由、聯絡資料或問卷內容，收尾以自然語句引導至「我的帳戶」→「領養進度」（`My account → Applications`）。
+   - **持久化排隊與 10 分鐘節流**：五項進度信透過資料庫持久化隊列（`ApplicationEmailJob`，僅存通知／申請／會員 ID、狀態、優先序與時間戳，**不存信件內容或地址**）處理。同會員非急件（`IN_REVIEW`、`HOME_VISIT`）首次立即寄送，後續與上一封非急件至少間隔 **10 分鐘**（原子更新 `ApplicationEmailPreference.lastNormalEmailAt` 防止並行搶送）；急件（`NEED_INFO`、`APPROVED`、`REJECTED`）優先權較高，立即寄送且不受非急件間隔阻塞。背景排程沿用 `FOLLOWUP_SCHEDULER_ENABLED` 開關，維持每小時掃描回報提醒不變，另加獨立每分鐘清隊列計時器，重啟可續。每次交易外寄信前均重查通知／申請歸屬、現況（狀態已變更或撤回即取消）、資格與偏好，網路呼叫一律在資料庫交易外，不重寄結果不明的信件。
+   - **會員通知設定與一次性驗證碼（`/me/notifications`）**：會員可於「我的帳戶 → 領養進度 Email 通知」隨時關閉通知（立即取消所有 `QUEUED` 排隊信，站內通知不變），或透過寄給登入帳號自身信箱的 6 位數一次性驗證碼驗證／重新啟用（不可指定其他收件人）。驗證碼採每筆隨機 salt 的 `scrypt` 雜湊與固定時間比較、綁定 `userId` 與目前信箱雜湊，限頻每 60 秒 1 次、每小時最多 3 次、10 分鐘失效、最多嘗試 5 次（關閉偏好、驗證成功或超過猜測次數只會清空驗證碼雜湊並將挑戰設為失效，保留 `lastSentAt`／`windowStart`／`sendCount` 限流紀錄）；禁止示範與停權帳號修改或發信，且不寫入敏感日誌。若帳號在完成驗證後變更信箱，入隊、寄送與設定頁都會自動視為未開啟，直到對新信箱重新完成驗證。**既有／新增會員說明**：新註冊會員於註冊時預設建立 `enabled: false`（未驗證），須至「我的帳戶 → 領養進度 Email 通知」完成一次性驗證碼後才會開始寄送領養進度 Email；尚無偏好紀錄的既有會員則維持原本預設訂閱行為並於介面標示「預設啟用（未驗證）」。
+   - **降低集中寄送、自然分類測試與寄件信譽指引**：
+     - **降低集中寄送**：保留非急件 10 分鐘間隔、急件優先與單程序最小 1 秒發送間隔，避免同一時間大量連續寄給相同收件人；鼓勵會員在不需要時透過 `/me/notifications` 關閉進度信，減少無效投遞與退信。
+     - **隔離、單封、分時 A/B 自然分類測試**：若要評估郵件分類表現，每次只調整一項變因（例如純文字 vs `multipart`），使用專用且彼此隔離的測試帳號，一次只寄單封並將測試分散在不同時段；紀錄時請將「是否實際收到」與「自然落入收件匣或垃圾信匣」分開統計。
+     - **寄件信譽與合規原則**：維持一致的寄件身分與透明真實的交易性內容，留意 Gmail 額度與退信／檢舉異常。本系統與任何文案／純文字調整皆**不保證必然進入收件匣**，且**嚴禁製造假互動**（不得透過自動化腳本點「非垃圾郵件」、批量回信、加星號或偽造開信行為）。
    - **傳輸安全、節流與重試**：伺服器以 HMAC-SHA256 簽章 UTF-8 JSON payload（含 `ts`、`notificationId`、`to`、`subject`、`text`、`html`），POST 僅送 `{ payload, signature }`（不傳密鑰），逾時 10 秒、`redirect: "manual"`，僅接受 `302`／`303` 轉址至無帳密的 `https://script.googleusercontent.com/` 並以不帶原內容且禁止後續轉址的 GET 取得 JSON 結果；網路或短暫 `429`／`5xx` 故障最多同鍵重試一次。真實 GAS 發送在同程序跨呼叫共用最小 1 秒啟動間隔（併發安全、不阻塞非寄信或略過寄送流程、無閒置計時器），並依 `notificationId` 合併併發請求、於完成或失敗後自動清理（不影響其他收件者），保留既有 GAS 去重、重試、24 小時業務規則與既有 API／GAS 協議；單元測試可注入隔離的 limiter、時鐘與 `sleep` 以避免真實等待。
    - **防重、取捨與失敗降級**：領養審核寄信在應用程式層與資料庫層雙重防護——`mail.deliver` 先於交易外確認設定、context 與收件資格，再以 `AuditLog` 獨立命名空間（`id = email_claim:application_status:<notificationId>`、`entity = "EmailDelivery"`、`actorId = null`、`meta = "{}"`，不儲存個資、不影響審核統計與歷史）執行唯一原子認領。同 `notificationId` 併發或分開重複呼叫會遇到 `P2002` 而跳過寄送；成功後更新為 `SENT`，逾時／失敗／狀態不明則標記為 `UNCONFIRMED` 且不冒險盲目重寄。取捨上，採「最多一次嘗試（寧可少寄一封信、保留站內通知，也不重複打擾申請人）」，若要讓新一輪補件重寄，須經實際新一輪狀態轉換產生新的通知 ID（`rehome` 舊頁表單已補 `expectedStatus`／`expectedUpdatedAt` 防止過期送出）。Apps Script 端亦驗證簽章（固定時間比較）、限制 5 分鐘時間窗，並以 `LockService.getScriptLock()` 搭配 `ScriptProperties` 僅存 `notificationId` 與時間戳防止重複寄信（15 分鐘有效窗並自動清理過期鍵）；寄送前先寫入負數時間戳代表嘗試中／尚未確認，成功後改寫為正數時間戳。Gmail 每日寄信額度受 Google 帳號限制，額度不足或任何失敗皆安全降級、僅記錄脫敏警告（不含密鑰、網址、收件地址或信件內容）並保留站內通知與原審核結果。真實寄送不寫入 `.data/outbox`。
 

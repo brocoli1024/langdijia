@@ -23,7 +23,7 @@ interface SentEmail {
   to: string;
   subject: string;
   body: string;
-  htmlBody: string;
+  htmlBody?: string;
   name: string;
 }
 
@@ -400,6 +400,8 @@ describe("Code.gs GAS V8 bridge via node:vm", () => {
       [{ notificationId: "bad id!" }, "invalid_notification_id"],
       [{ text: "   " }, "invalid_text"],
       [{ html: "" }, "invalid_html"],
+      [{ html: "   " }, "invalid_html"],
+      [{ html: "bad\0html" }, "invalid_html"],
     ] as const) {
       const bad = buildSignedGasRequest(
         { ...validPayloadObj, ...override },
@@ -685,18 +687,13 @@ describe("Code.gs GAS V8 bridge via node:vm", () => {
     expect(gas.sentEmails[0].subject).toBe("浪抵家｜領養申請進入家訪階段");
     expect(gas.sentEmails[0].subject).not.toContain("豆漿");
     expect(gas.sentEmails[0].body).toContain("豆漿");
-    expect(gas.sentEmails[0].body).toContain("家訪時間仍待雙方確認");
+    expect(gas.sentEmails[0].body).toContain("家訪時間與方式仍待雙方協調");
     expect(gas.sentEmails[0].body).toContain("「我的帳戶」→「領養進度」");
     expect(gas.sentEmails[0].body).not.toContain(SITE_URL);
     expect(gas.sentEmails[0].body).not.toMatch(/https?:\/\//i);
-    expect(gas.sentEmails[0].htmlBody).toContain('lang="zh-Hant"');
-    expect(gas.sentEmails[0].htmlBody).not.toContain("href=");
-    expect(gas.sentEmails[0].htmlBody).not.toContain(SITE_URL);
-    expect(gas.sentEmails[0].htmlBody).not.toMatch(/<(?:a|button|img|style|script)\b/i);
-    const zhHtmlParagraphs = Array.from(
-      gas.sentEmails[0].htmlBody.matchAll(/<p>([\s\S]*?)<\/p>/g),
-    ).map((m) => m[1] ?? "");
-    expect(zhHtmlParagraphs).toEqual(gas.sentEmails[0].body.split("\n\n"));
+    // mail-046 AC3: default progress email is true plain-text without htmlBody
+    expect(gas.sentEmails[0].htmlBody).toBeUndefined();
+    expect("htmlBody" in gas.sentEmails[0]).toBe(false);
 
     // Capture the real signed POST body and replay it directly against Code.gs doPost
     const firstPostBody = String(bridgeFetch.mock.calls[0]?.[1]?.body ?? "");
@@ -736,7 +733,7 @@ describe("Code.gs GAS V8 bridge via node:vm", () => {
     expect(bridgeFetch).toHaveBeenCalledTimes(4);
     expect(gas.sentEmails).toHaveLength(1);
 
-    // A distinct notificationId still triggers MailApp.sendEmail
+    // A distinct notificationId still triggers MailApp.sendEmail; multipart mode restores htmlBody
     const second = await sendApplicationStatusEmail({
       config,
       notificationId: "app-status-041-2",
@@ -751,6 +748,7 @@ describe("Code.gs GAS V8 bridge via node:vm", () => {
         status: "APPROVED",
         petName: "Mochi",
       },
+      format: "multipart",
       fetchImpl: bridgeFetch,
       now: () => BASE_NOW,
       limiter,
@@ -766,7 +764,7 @@ describe("Code.gs GAS V8 bridge via node:vm", () => {
     expect(gas.sentEmails[1].subject).not.toContain("Mochi");
     expect(gas.sentEmails[1].body).toContain("Mochi");
     expect(gas.sentEmails[1].body).toContain(
-      "Handoff details still need to be arranged",
+      "Handoff timing and details still need to be arranged",
     );
     expect(gas.sentEmails[1].body).toContain("My account → Applications");
     expect(gas.sentEmails[1].body).not.toContain(SITE_URL);
@@ -775,7 +773,7 @@ describe("Code.gs GAS V8 bridge via node:vm", () => {
     expect(gas.sentEmails[1].htmlBody).not.toContain("href=");
     expect(gas.sentEmails[1].htmlBody).not.toMatch(/<(?:a|button|img|style|script)\b/i);
     const enHtmlParagraphs = Array.from(
-      gas.sentEmails[1].htmlBody.matchAll(/<p>([\s\S]*?)<\/p>/g),
+      gas.sentEmails[1].htmlBody!.matchAll(/<p>([\s\S]*?)<\/p>/g),
     ).map((m) => m[1] ?? "");
     expect(enHtmlParagraphs).toEqual(gas.sentEmails[1].body.split("\n\n"));
     expect(gas.logs).toEqual([]);

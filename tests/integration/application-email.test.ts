@@ -43,6 +43,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { mail } from "../../src/server/adoption/mail";
+import { computeEmailBindingHash } from "../../src/server/adoption/email-preference";
 import { createFollowupEmailLimiter } from "../../src/server/adoption/followup-email";
 import { seal } from "../../src/server/adoption/private-data";
 import {
@@ -63,7 +64,7 @@ interface SentGasRecord {
   to: string;
   subject: string;
   text: string;
-  html: string;
+  html?: string;
 }
 
 function makeGasFetch(
@@ -333,9 +334,9 @@ describe("application status email end-to-end integration", () => {
     expect(sent[0].text).not.toContain("0912345678");
     expect(sent[0].text).not.toContain(SITE_URL);
     expect(sent[0].text).not.toMatch(/https?:\/\//i);
-    expect(sent[0].html).not.toContain("href=");
+    expect(sent[0].html).toBeUndefined();
 
-    // 2. IN_REVIEW -> NEED_INFO (staff)
+    // 2. IN_REVIEW -> NEED_INFO (staff, urgent: immediate, never blocked by IN_REVIEW)
     await shelterTransitionApplication(
       transitionForm({ id: "app-1", to: "NEED_INFO", note: "私密補件說明ABC" }),
     );
@@ -343,7 +344,7 @@ describe("application status email end-to-end integration", () => {
     expect(sent[1].subject).toBe("浪抵家｜領養申請需要補充資料");
     expect(sent[1].text).not.toContain("私密補件說明ABC");
     expect(sent[1].text).not.toContain(SITE_URL);
-    expect(sent[1].html).not.toContain("href=");
+    expect(sent[1].html).toBeUndefined();
 
     // 3. Owner supplement NEED_INFO -> IN_REVIEW (MUST NOT email via GAS)
     context.actor = { id: "adopter-zh", role: "ADOPTER", shelterId: null };
@@ -352,29 +353,29 @@ describe("application status email end-to-end integration", () => {
     );
     expect(sent).toHaveLength(2);
 
-    // 4. IN_REVIEW -> HOME_VISIT (staff)
+    // 4. IN_REVIEW -> HOME_VISIT (staff, second normal email within 10 min -> queued, NOT immediately sent)
     context.actor = { id: "staff-a", role: "SHELTER_STAFF", shelterId: "sh-a" };
     await shelterTransitionApplication(
       transitionForm({ id: "app-1", to: "HOME_VISIT", note: "私密家訪備註" }),
     );
-    expect(sent).toHaveLength(3);
-    expect(sent[2].subject).toBe("浪抵家｜領養申請進入家訪階段");
-    expect(sent[2].text).toContain("家訪時間仍待雙方確認");
-    expect(sent[2].text).not.toContain("私密家訪備註");
-    expect(sent[2].text).not.toContain(SITE_URL);
-    expect(sent[2].html).not.toContain("href=");
+    expect(sent).toHaveLength(2);
+    const queuedHomeVisit = await client.applicationEmailJob.findFirstOrThrow({
+      where: { applicationId: "app-1", status: "HOME_VISIT" },
+    });
+    expect(queuedHomeVisit.state).toBe("QUEUED");
+    expect(queuedHomeVisit.priority).toBe(0);
 
-    // 5. HOME_VISIT -> APPROVED (staff); other-adopter gets in-app notification only, NO real email
+    // 5. HOME_VISIT -> APPROVED (staff, urgent: immediate even while HOME_VISIT is queued; stale HOME_VISIT remains non-blocking)
     await shelterTransitionApplication(
       transitionForm({ id: "app-1", to: "APPROVED", note: "私密核准備註" }),
     );
-    expect(sent).toHaveLength(4);
-    expect(sent[3].to).toBe("adopter-zh@care-home.tw");
-    expect(sent[3].subject).toBe("浪抵家｜領養申請已核准");
-    expect(sent[3].text).toContain("後續交接時間與方式仍待安排");
-    expect(sent[3].text).not.toContain("私密核准備註");
-    expect(sent[3].text).not.toContain(SITE_URL);
-    expect(sent[3].html).not.toContain("href=");
+    expect(sent).toHaveLength(3);
+    expect(sent[2].to).toBe("adopter-zh@care-home.tw");
+    expect(sent[2].subject).toBe("浪抵家｜領養申請已核准");
+    expect(sent[2].text).toContain("交接時間與方式仍需與送養方共同安排");
+    expect(sent[2].text).not.toContain("私密核准備註");
+    expect(sent[2].text).not.toContain(SITE_URL);
+    expect(sent[2].html).toBeUndefined();
 
     const otherNotices = await client.notification.count({
       where: { userId: "other-adopter" },
@@ -390,7 +391,7 @@ describe("application status email end-to-end integration", () => {
     const claimRows = await client.auditLog.findMany({
       where: { entity: "EmailDelivery" },
     });
-    expect(claimRows).toHaveLength(4);
+    expect(claimRows).toHaveLength(3);
     for (const row of claimRows) {
       expect(row.action).toBe("SENT");
       expect(row.actorId).toBeNull();
@@ -416,16 +417,16 @@ describe("application status email end-to-end integration", () => {
         note: "Secret rejection reason",
       }),
     );
-    expect(sent).toHaveLength(5);
-    expect(sent[4].to).toBe("adopter-en@care-home.tw");
-    expect(sent[4].subject).toBe("LangDiJia | Adoption application not approved");
-    expect(sent[4].subject).not.toContain("Mochi");
-    expect(sent[4].text).toContain("Mochi");
-    expect(sent[4].text).toContain("My account → Applications");
-    expect(sent[4].text).not.toContain("Secret rejection reason");
-    expect(sent[4].text).not.toContain("ENVIRONMENT");
-    expect(sent[4].text).not.toContain(SITE_URL);
-    expect(sent[4].html).not.toContain("href=");
+    expect(sent).toHaveLength(4);
+    expect(sent[3].to).toBe("adopter-en@care-home.tw");
+    expect(sent[3].subject).toBe("LangDiJia | Adoption application not approved");
+    expect(sent[3].subject).not.toContain("Mochi");
+    expect(sent[3].text).toContain("Mochi");
+    expect(sent[3].text).toContain("My account → Applications");
+    expect(sent[3].text).not.toContain("Secret rejection reason");
+    expect(sent[3].text).not.toContain("ENVIRONMENT");
+    expect(sent[3].text).not.toContain(SITE_URL);
+    expect(sent[3].html).toBeUndefined();
 
     // Real GAS path writes no outbox files for the applicant's sent notifications
     const outboxFiles = await readdir(path.join(dir, "data", "outbox")).catch(
@@ -512,6 +513,9 @@ describe("application status email end-to-end integration", () => {
   });
 
   it("deduplicates concurrent and sequential mail.deliver calls for the same notificationId via DB claim", async () => {
+    await client.applicationEmailPreference.deleteMany({
+      where: { userId: "adopter-zh" },
+    });
     const notice = await client.notification.create({
       data: {
         userId: "adopter-zh",
@@ -559,6 +563,11 @@ describe("application status email end-to-end integration", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const fetchMock = makeGasFetch([], { failStatus: 502 });
     vi.stubGlobal("fetch", fetchMock);
+
+    // Clear prior normal cooldown so this test exercises the GAS failure claim path directly
+    await client.applicationEmailPreference.deleteMany({
+      where: { userId: "adopter-zh" },
+    });
 
     context.actor = { id: "staff-a", role: "SHELTER_STAFF", shelterId: "sh-a" };
     await shelterTransitionApplication(
@@ -664,5 +673,78 @@ describe("application status email end-to-end integration", () => {
     ) as { to: string };
     expect(outboxCopy.to).toBe("adopter-zh@care-home.tw");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("skips enqueue in shelterTransitionApplication and direct mail.deliver when a previously verified user changed email", async () => {
+    const changed = await client.user.create({
+      data: {
+        id: "adopter-changed",
+        role: "ADOPTER",
+        email: "updated@care-home.tw",
+        locale: "zh-TW",
+        name: "Changed User",
+        passwordHash: "demo",
+        applicationEmailPreference: {
+          create: {
+            enabled: true,
+            verifiedAt: new Date("2026-04-01T00:00:00Z"),
+            verifiedEmailHash: computeEmailBindingHash(
+              "adopter-changed",
+              "previous@care-home.tw",
+            ),
+          },
+        },
+      },
+    });
+    await createPet("pet-changed", "sh-a", "米糕");
+    await client.adoptionApplication.create({
+      data: {
+        id: "app-changed",
+        userId: changed.id,
+        petId: "pet-changed",
+        status: "SUBMITTED",
+        answers: seal({ answers: { name: "Changed User" } }),
+      },
+    });
+
+    const sent: SentGasRecord[] = [];
+    const fetchMock = makeGasFetch(sent);
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    // Staff transition must keep in-app notice but NOT enqueue or email
+    context.actor = { id: "staff-a", role: "SHELTER_STAFF", shelterId: "sh-a" };
+    await shelterTransitionApplication(
+      transitionForm({ id: "app-changed", to: "IN_REVIEW" }),
+    );
+    expect(sent).toHaveLength(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(
+      await client.applicationEmailJob.count({
+        where: { applicationId: "app-changed" },
+      }),
+    ).toBe(0);
+    expect(
+      await client.notification.count({
+        where: { userId: changed.id },
+      }),
+    ).toBe(1);
+
+    // Direct mail.deliver (no applicationId) must also skip without claiming
+    const directNotice = await client.notification.create({
+      data: { userId: changed.id, title: "t", message: "direct check" },
+    });
+    await mail.deliver(directNotice.id, {
+      kind: "application_status",
+      status: "APPROVED",
+      petName: "米糕",
+    });
+    expect(sent).toHaveLength(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(
+      await client.auditLog.findUnique({
+        where: { id: `email_claim:application_status:${directNotice.id}` },
+      }),
+    ).toBeNull();
   });
 });

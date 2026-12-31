@@ -81,6 +81,13 @@ export async function register(f: FormData) {
       data: {
         email,
         basic: { create: { encrypted: seal(basic.data) } },
+        applicationEmailPreference: {
+          create: {
+            enabled: false,
+            verifiedAt: null,
+            verifiedEmailHash: null,
+          },
+        },
         passwordHash: await hash(password, 12),
         name,
         role: "ADOPTER",

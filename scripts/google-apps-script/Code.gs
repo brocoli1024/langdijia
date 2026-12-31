@@ -178,25 +178,32 @@ function validatePayloadFields(data) {
   }
 
   const html = data.html;
-  if (
-    typeof html !== "string" ||
-    html.trim().length === 0 ||
-    html.length > MAX_HTML_CHARS ||
-    html.indexOf("\0") !== -1
-  ) {
-    return { ok: false, error: "invalid_html" };
+  const hasHtml = html !== undefined && html !== null;
+  if (hasHtml) {
+    if (
+      typeof html !== "string" ||
+      html.trim().length === 0 ||
+      html.length > MAX_HTML_CHARS ||
+      html.indexOf("\0") !== -1
+    ) {
+      return { ok: false, error: "invalid_html" };
+    }
+  }
+
+  const validated = {
+    ts: data.ts,
+    notificationId: notificationId,
+    to: to,
+    subject: subject,
+    text: text,
+  };
+  if (hasHtml) {
+    validated.html = html;
   }
 
   return {
     ok: true,
-    value: {
-      ts: data.ts,
-      notificationId: notificationId,
-      to: to,
-      subject: subject,
-      text: text,
-      html: html,
-    },
+    value: validated,
   };
 }
 
@@ -325,13 +332,16 @@ function doPost(e) {
     }
 
     try {
-      MailApp.sendEmail({
+      const mailOptions = {
         to: message.to,
         subject: message.subject,
         body: message.text,
-        htmlBody: message.html,
         name: SENDER_NAME,
-      });
+      };
+      if (typeof message.html === "string") {
+        mailOptions.htmlBody = message.html;
+      }
+      MailApp.sendEmail(mailOptions);
     } catch (_err) {
       return jsonResponse({ ok: false, error: "send_failed" });
     }

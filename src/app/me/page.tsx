@@ -18,6 +18,7 @@ type NavKey =
   | "followups"
   | "rehome"
   | "profile"
+  | "notifications"
   | "preferences"
   | "privacy";
 
@@ -33,6 +34,7 @@ const COMPANION_LINKS: readonly NavItem[] = [
 
 const SETTING_LINKS: readonly NavItem[] = [
   ["profile", "/me/profile", "基本資料與帳號復原", "Profile and recovery"],
+  ["notifications", "/me/notifications", "領養進度 Email 通知", "Application email alerts"],
   ["preferences", "/me/preferences", "偏好分析", "Preferences"],
   ["privacy", "/me/privacy", "資料與隱私", "Privacy"],
 ];
@@ -91,6 +93,13 @@ function NavIcon({ kind }: { kind: NavKey }) {
         <svg {...props}>
           <circle cx="12" cy="8.2" r="3.6" />
           <path d="M5 19.5c1.1-3.5 3.8-5.3 7-5.3s5.9 1.8 7 5.3" />
+        </svg>
+      );
+    case "notifications":
+      return (
+        <svg {...props}>
+          <rect x="3" y="5.5" width="18" height="13" rx="2" />
+          <path d="M3.5 7l8.5 6 8.5-6" />
         </svg>
       );
     case "preferences":

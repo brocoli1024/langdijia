@@ -12,10 +12,16 @@ import { clearPrivateFiles } from "@/server/cleanup";
 import { storage, isInvalidImageError } from "@/server/adoption/attachments";
 import { mail, notify } from "@/server/adoption/mail";
 import {
+  APPLICATION_EMAIL_NORMAL_INTERVAL_MS,
+  getApplicationEmailPriority,
   isApplicationEmailStatus,
   type ApplicationStatusEmailContext,
 } from "@/server/adoption/application-email";
-import { emitGasEmailWarning } from "@/server/adoption/followup-email";
+import {
+  emitGasEmailWarning,
+  readFollowupEmailConfig,
+} from "@/server/adoption/followup-email";
+import { resolveApplicationEmailPreference } from "@/server/adoption/email-preference";
 import { scoreApplication } from "@/lib/adoption/scoring";
 import { canReview, allowedTransition } from "@/lib/adoption/state";
 import { evidence, type Answers } from "@/features/forms/fields";
@@ -348,8 +354,13 @@ async function runApplicationTransition(
               kind: "application_status",
               status: to,
               petName: a.pet.name,
+              applicationId: id,
+              submittedAt: a.submittedAt,
             }
           : undefined;
+      const shouldEnqueueApplicationEmail =
+        Boolean(applicantEmailContext) &&
+        readFollowupEmailConfig(process.env).status === "ready";
       const sent: { id: string; context?: ApplicationStatusEmailContext }[] =
         await Promise.all(
           [...ids].map(async (userId) => {
@@ -364,6 +375,62 @@ async function runApplicationTransition(
                 ? `${a.pet.name} · ${to} ${rehomePath}`
                 : a.pet.name + " · " + to,
             );
+            if (
+              userId === a.userId &&
+              applicantEmailContext &&
+              shouldEnqueueApplicationEmail
+            ) {
+              const [applicant, pref] = await Promise.all([
+                tx.user.findUnique({
+                  where: { id: userId },
+                  select: { id: true, email: true },
+                }),
+                tx.applicationEmailPreference.findUnique({
+                  where: { userId },
+                  select: {
+                    enabled: true,
+                    verifiedAt: true,
+                    verifiedEmailHash: true,
+                    lastNormalEmailAt: true,
+                  },
+                }),
+              ]);
+              if (
+                applicant &&
+                resolveApplicationEmailPreference(
+                  applicant.id,
+                  applicant.email,
+                  pref,
+                ).enabled
+              ) {
+                const priority = getApplicationEmailPriority(
+                  applicantEmailContext.status,
+                );
+                const nowMs = Date.now();
+                const availableAt =
+                  priority === 0 &&
+                  pref?.lastNormalEmailAt &&
+                  pref.lastNormalEmailAt.getTime() +
+                    APPLICATION_EMAIL_NORMAL_INTERVAL_MS >
+                    nowMs
+                    ? new Date(
+                        pref.lastNormalEmailAt.getTime() +
+                          APPLICATION_EMAIL_NORMAL_INTERVAL_MS,
+                      )
+                    : new Date(nowMs);
+                await tx.applicationEmailJob.create({
+                  data: {
+                    notificationId: notice.id,
+                    applicationId: id,
+                    userId,
+                    status: applicantEmailContext.status,
+                    priority,
+                    state: "QUEUED",
+                    availableAt,
+                  },
+                });
+              }
+            }
             return userId === a.userId && applicantEmailContext
               ? { id: notice.id, context: applicantEmailContext }
               : { id: notice.id };

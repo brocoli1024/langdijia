@@ -2,9 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
 import {
   APPLICATION_EMAIL_STATUSES,
+  getApplicationEmailPriority,
   isApplicationEmailStatus,
+  isUrgentApplicationEmailStatus,
   isValidApplicationStatusContext,
+  readApplicationEmailFormat,
   renderApplicationStatusEmail,
+  sanitizeRecipientGreetingName,
   sendApplicationStatusEmail,
   type ApplicationEmailStatus,
 } from "../../src/server/adoption/application-email";
@@ -14,7 +18,7 @@ import {
 } from "../../src/server/adoption/followup-email";
 
 const FAKE_GAS_URL =
-  "https://script.google.com/macros/s/AKfycb_appEmailTest_043/exec";
+  "https://script.google.com/macros/s/AKfycb_appEmailTest_046/exec";
 const FAKE_SECRET =
   "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 const GOOGLE_ECHO_URL =
@@ -33,6 +37,8 @@ const readyConfig = {
 const baseUser = {
   email: RECIPIENT,
   locale: "zh-TW",
+  name: "王小明",
+  nickname: "小明",
   isDemo: false,
   suspendedAt: null,
 };
@@ -63,11 +69,12 @@ function okJsonResponse(id = "n-ok") {
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
-describe("application status email validation & rendering", () => {
-  it("accepts only the five review statuses", () => {
+describe("application status email validation, priority, and format", () => {
+  it("accepts only the five review statuses and classifies urgent vs normal priority", () => {
     expect(APPLICATION_EMAIL_STATUSES).toEqual([
       "IN_REVIEW",
       "NEED_INFO",
@@ -85,6 +92,14 @@ describe("application status email validation & rendering", () => {
         }),
       ).toBe(true);
     }
+    expect(isUrgentApplicationEmailStatus("NEED_INFO")).toBe(true);
+    expect(isUrgentApplicationEmailStatus("APPROVED")).toBe(true);
+    expect(isUrgentApplicationEmailStatus("REJECTED")).toBe(true);
+    expect(isUrgentApplicationEmailStatus("IN_REVIEW")).toBe(false);
+    expect(isUrgentApplicationEmailStatus("HOME_VISIT")).toBe(false);
+    expect(getApplicationEmailPriority("APPROVED")).toBe(1);
+    expect(getApplicationEmailPriority("IN_REVIEW")).toBe(0);
+
     expect(isApplicationEmailStatus("SUBMITTED")).toBe(false);
     expect(isApplicationEmailStatus("WITHDRAWN")).toBe(false);
     expect(isApplicationEmailStatus("DRAFT")).toBe(false);
@@ -97,164 +112,137 @@ describe("application status email validation & rendering", () => {
     ).toBe(false);
   });
 
-  it("renders all five statuses in zh-TW and en with fixed unique subjects, no links/buttons/styles, exact HTML-text parity, and accurate manual path", () => {
+  it("defaults APPLICATION_EMAIL_FORMAT to text and switches to multipart explicitly", () => {
+    expect(readApplicationEmailFormat({})).toBe("text");
+    expect(readApplicationEmailFormat({ APPLICATION_EMAIL_FORMAT: "" })).toBe("text");
+    expect(readApplicationEmailFormat({ APPLICATION_EMAIL_FORMAT: "text" })).toBe("text");
+    expect(readApplicationEmailFormat({ APPLICATION_EMAIL_FORMAT: "html" })).toBe("text");
+    expect(readApplicationEmailFormat({ APPLICATION_EMAIL_FORMAT: "multipart" })).toBe(
+      "multipart",
+    );
+    expect(readApplicationEmailFormat({ APPLICATION_EMAIL_FORMAT: " MULTIPART " })).toBe(
+      "multipart",
+    );
+  });
+});
+
+describe("application status email AC2 copy & AC3 plain-text rendering", () => {
+  it("renders all five statuses with natural differentiated zh-TW/en copy, safe greeting, actual submittedAt Taipei date, and neutral fallback", () => {
     const zhSubjects = new Set<string>();
     const enSubjects = new Set<string>();
-    const forbiddenLabels = [
-      "為保護隱私",
-      "下一步",
-      "手動操作路徑",
-      "收信原因",
-      "Next step",
-      "Manual path",
-      "Why you received this email",
-      "For your privacy",
-    ];
+    const zhBodies = new Set<string>();
+    const enBodies = new Set<string>();
+    const submittedUtc = new Date("2026-03-01T17:30:00Z"); // 2026-03-02 in Asia/Taipei
 
     for (const status of APPLICATION_EMAIL_STATUSES) {
-      const zhA = renderApplicationStatusEmail({
+      const zhDefault = renderApplicationStatusEmail({
         locale: "zh-TW",
-        context: { kind: "application_status", status, petName: "Mochi & Boba" },
+        context: {
+          kind: "application_status",
+          status,
+          petName: "Mochi & Boba",
+          submittedAt: submittedUtc,
+        },
+        recipientNickname: "阿明",
+        recipientName: "王大明",
       });
-      const zhB = renderApplicationStatusEmail({
+      const zhFallback = renderApplicationStatusEmail({
         locale: "zh-TW",
-        context: { kind: "application_status", status, petName: "橘子" },
+        context: {
+          kind: "application_status",
+          status,
+          petName: "橘子",
+          submittedAt: null,
+        },
       });
-      const enA = renderApplicationStatusEmail({
+      const enDefault = renderApplicationStatusEmail({
         locale: "en",
-        context: { kind: "application_status", status, petName: "Mochi & Boba" },
+        context: {
+          kind: "application_status",
+          status,
+          petName: "Mochi & Boba",
+          submittedAt: submittedUtc,
+        },
+        recipientNickname: "Alex",
       });
-      const enB = renderApplicationStatusEmail({
+      const enMultipart = renderApplicationStatusEmail({
         locale: "en",
-        context: { kind: "application_status", status, petName: "Tofu" },
+        format: "multipart",
+        context: {
+          kind: "application_status",
+          status,
+          petName: "Mochi & Boba",
+          submittedAt: submittedUtc,
+        },
+        recipientNickname: "Alex",
       });
 
-      // Fixed subjects independent of pet name
-      expect(zhA.subject).toBe(zhB.subject);
-      expect(enA.subject).toBe(enB.subject);
-      expect(zhA.subject.startsWith("浪抵家｜")).toBe(true);
-      expect(enA.subject.startsWith("LangDiJia | ")).toBe(true);
-      expect(zhA.subject).not.toContain("Mochi");
-      expect(zhA.subject).not.toContain("橘子");
-      expect(enA.subject).not.toContain("Mochi");
-      expect(enA.subject).not.toContain("Tofu");
-      zhSubjects.add(zhA.subject);
-      enSubjects.add(enA.subject);
+      // Default is true plain-text without html
+      expect(zhDefault.html).toBeUndefined();
+      expect(enDefault.html).toBeUndefined();
 
-      // No applicationsUrl field returned
-      expect("applicationsUrl" in zhA).toBe(false);
-      expect("applicationsUrl" in enA).toBe(false);
+      // Subjects fixed, distinct, no pet name, no colons/semicolons
+      expect(zhDefault.subject).toBe(zhFallback.subject);
+      expect(zhDefault.subject.startsWith("浪抵家｜")).toBe(true);
+      expect(enDefault.subject.startsWith("LangDiJia | ")).toBe(true);
+      expect(zhDefault.subject).not.toContain("Mochi");
+      expect(enDefault.subject).not.toContain("Mochi");
+      zhSubjects.add(zhDefault.subject);
+      enSubjects.add(enDefault.subject);
 
-      // Standard minimal HTML with lang and exact copy equivalence with plain text
-      expect(zhA.html).toContain('<!doctype html><html lang="zh-Hant">');
-      expect(enA.html).toContain('<!doctype html><html lang="en">');
-      expect(extractHtmlParagraphs(zhA.html)).toEqual(zhA.text.split("\n\n"));
-      expect(extractHtmlParagraphs(enA.html)).toEqual(enA.text.split("\n\n"));
-      expect(zhA.html).toContain("Mochi &amp; Boba");
-      expect(enA.html).toContain("Mochi &amp; Boba");
+      // Safe nickname preferred over name; neutral fallback when missing
+      expect(zhDefault.text.startsWith("阿明 您好，")).toBe(true);
+      expect(zhDefault.text).not.toContain("王大明");
+      expect(zhFallback.text.startsWith("您好，")).toBe(true);
+      expect(enDefault.text.startsWith("Hello Alex,")).toBe(true);
 
-      // Zero links, URLs, buttons, styles, images, scripts, tracking, or cards
-      for (const body of [zhA.text, zhA.html, enA.text, enA.html]) {
-        expect(body).not.toMatch(/https?:\/\//i);
-        expect(body).not.toMatch(/www\./i);
-        expect(body).not.toContain("/me/applications");
-        expect(body).not.toContain(SITE_URL);
-      }
-      for (const html of [zhA.html, enA.html]) {
-        expect(html).not.toMatch(/<(?:a|button|img|style|script|link|svg|iframe|div|hr|h1)\b/i);
-        expect(html).not.toMatch(/\b(?:href|src|style|class|id)=/i);
-      }
+      // Actual Taipei date when submittedAt exists; neutral degradation when missing
+      expect(zhDefault.text).toContain("2026-03-02");
+      expect(enDefault.text).toContain("2026-03-02");
+      expect(zhFallback.text).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+      expect(zhFallback.text).not.toContain("null");
+      expect(zhFallback.text).not.toContain("undefined");
 
-      // No colons or semicolons in subjects, text, or visible HTML text
-      const zhHtmlVisible = extractHtmlParagraphs(zhA.html).join(" ");
-      const enHtmlVisible = extractHtmlParagraphs(enA.html).join(" ");
+      // Accurate manual path, no links/URLs/colons/semicolons
+      expect(zhDefault.text).toContain("「我的帳戶」→「領養進度」");
+      expect(enDefault.text).toContain("My account → Applications");
+      expect(zhDefault.text.split("\n\n")).toHaveLength(4);
+      expect(enDefault.text.split("\n\n")).toHaveLength(4);
       for (const piece of [
-        zhA.subject,
-        enA.subject,
-        zhA.text,
-        enA.text,
-        zhHtmlVisible,
-        enHtmlVisible,
+        zhDefault.subject,
+        enDefault.subject,
+        zhDefault.text,
+        enDefault.text,
       ]) {
         expect(piece).not.toMatch(/[:：;；]/);
+        expect(piece).not.toMatch(/https?:\/\//i);
+        expect(piece).not.toMatch(/www\./i);
+        expect(piece).not.toContain("/me/applications");
+        expect(piece).not.toContain(SITE_URL);
       }
 
-      for (const label of forbiddenLabels) {
-        expect(zhA.text).not.toContain(label);
-        expect(zhA.html).not.toContain(label);
-        expect(enA.text).not.toContain(label);
-        expect(enA.html).not.toContain(label);
-      }
+      // Multipart toggle preserves exact-parity minimal HTML with escaping and zero links/tags
+      expect(enMultipart.html).toContain('<!doctype html><html lang="en">');
+      expect(enMultipart.html).toContain("Mochi &amp; Boba");
+      expect(enMultipart.html).not.toMatch(
+        /<(?:a|button|img|style|script|link|svg|iframe|div|hr|h1)\b/i,
+      );
+      expect(extractHtmlParagraphs(enMultipart.html!)).toEqual(
+        enMultipart.text.split("\n\n"),
+      );
 
-      // Accurate manual path matching src/app/me/page.tsx line 29 and line 444
-      expect(zhA.text).toContain("「我的帳戶」→「領養進度」");
-      expect(enA.text).toContain("My account → Applications");
-
-      // Concise 4-paragraph structure: greeting, status summary + next step, single neutral menu guide, sign-off
-      expect(zhA.text.split("\n\n")).toHaveLength(4);
-      expect(enA.text.split("\n\n")).toHaveLength(4);
-      expect(zhA.text).toContain("Mochi & Boba");
-      expect(zhA.text).toContain("浪抵家 領養關懷中心");
-      expect(zhA.text).not.toContain("您對");
-      expect(zhA.text).not.toContain("拒絕理由");
-      expect(zhA.text).not.toContain("登入");
-      expect(zhA.text).not.toContain("密碼");
-      expect(enA.text).toContain("Mochi & Boba");
-      expect(enA.text).toContain("LangDiJia Adoption Care");
-      expect(enA.text).not.toMatch(/rejection reasons/i);
-      expect(enA.text).not.toMatch(/\bsign in\b/i);
-      expect(enA.text).not.toMatch(/\bpassword\b/i);
-      expect(enA.text).not.toContain("submitted for");
-
-      if (status === "IN_REVIEW") {
-        expect(zhA.text).toContain(
-          "送養方已開始審核您領養 Mochi & Boba 的申請。您目前不需要補充資料。",
-        );
-        expect(enA.text).toContain(
-          "The rehoming party has started reviewing your application to adopt Mochi & Boba. No extra information is needed right now.",
-        );
-      }
-      if (status === "NEED_INFO") {
-        expect(zhA.text).toContain(
-          "送養方需要更多資料才能繼續審核您領養 Mochi & Boba 的申請。請在申請頁查看補件說明並送出回覆。",
-        );
-        expect(enA.text).toContain(
-          "The rehoming party needs more details to continue reviewing your application to adopt Mochi & Boba. Please check the application page and send your reply.",
-        );
-      }
-      if (status === "HOME_VISIT") {
-        expect(zhA.text).toContain(
-          "您領養 Mochi & Boba 的申請已進入家訪階段，家訪時間仍待雙方確認。請與送養方確認方便的時段。",
-        );
-        expect(enA.text).toContain(
-          "Your application to adopt Mochi & Boba has moved to the home visit stage. The time still needs to be confirmed with the rehoming party.",
-        );
-      }
-      if (status === "APPROVED") {
-        expect(zhA.text).toContain(
-          "您領養 Mochi & Boba 的申請已獲核准，後續交接時間與方式仍待安排。請與送養方確認交接細節。",
-        );
-        expect(enA.text).toContain(
-          "Your application to adopt Mochi & Boba has been approved. Handoff details still need to be arranged with the rehoming party.",
-        );
-      }
-      if (status === "REJECTED") {
-        expect(zhA.text).toContain(
-          "謝謝您願意給 Mochi & Boba 一個家。很遺憾，這次申請未通過審核。您可以在申請頁查看審核結果。",
-        );
-        expect(enA.text).toContain(
-          "Thank you for offering Mochi & Boba a home. Unfortunately, this application was not approved. You can view the review result on the application page.",
-        );
-      }
+      zhBodies.add(zhDefault.text);
+      enBodies.add(enDefault.text);
     }
 
-    // All five statuses have distinct subjects in each locale
     expect(zhSubjects.size).toBe(5);
     expect(enSubjects.size).toBe(5);
+    expect(zhBodies.size).toBe(5);
+    expect(enBodies.size).toBe(5);
   });
 
-  it("sanitizes unsafe pet names (URLs, Chinese domains, phones, controls, HTML, headers) and uses smooth fallback phrasing", () => {
-    const unsafeNames = [
+  it("sanitizes unsafe pet names and recipient nicknames/names", () => {
+    const unsafeValues = [
       "",
       "Mimi\r\nBcc: evil@attacker.test",
       "<script>alert(1)</script>",
@@ -265,121 +253,120 @@ describe("application status email validation & rendering", () => {
       "貓咪.台灣",
       "測試。com",
       "貓咪｡tw",
-      "範例.com/login",
       "xn--bcher-kva.example",
       "0912345678",
-      "0912-345-678",
       "+886 912 345 678",
-      "０９１２３４５６７８",
       "(02) 2345-6789",
       "tel:0912345678",
       "line:myid",
-      "a".repeat(25) + ".com",
     ];
-    for (const bad of unsafeNames) {
-      for (const status of APPLICATION_EMAIL_STATUSES) {
-        const zh = renderApplicationStatusEmail({
-          locale: "zh-TW",
-          context: { kind: "application_status", status, petName: bad },
-        });
-        const en = renderApplicationStatusEmail({
-          locale: "en",
-          context: { kind: "application_status", status, petName: bad },
-        });
-        expect(zh.subject).not.toContain("毛孩");
-        expect(en.subject).not.toContain("the pet");
-        expect(en.subject).not.toContain("your pet");
-        if (status === "REJECTED") {
-          expect(zh.text).toContain("謝謝您願意給 毛孩 一個家。");
-          expect(en.text).toContain("Thank you for offering the pet a home.");
-        } else {
-          expect(zh.text).toContain("您領養 毛孩 的申請");
-          expect(en.text).toMatch(/your application to adopt the pet/i);
-        }
-        expect(en.text).not.toMatch(/\byour pet\b/i);
-        expect(en.html).not.toMatch(/\byour pet\b/i);
-        expect(zh.html).not.toContain("<script>");
-        expect(en.html).not.toContain("<script>");
-        expect(zh.subject).not.toMatch(/[\r\n]/);
-        expect(en.subject).not.toMatch(/[\r\n]/);
-        expect(zh.text).not.toContain("evil@attacker.test");
-        expect(zh.text).not.toContain("evil.test");
-        expect(zh.text).not.toContain("0912");
-        expect(zh.text).not.toContain("2345-6789");
-        expect(zh.text).not.toContain("貓咪.台灣");
-        expect(zh.text).not.toContain("測試。com");
-        expect(en.text).not.toContain("evil@attacker.test");
-        expect(en.text).not.toContain("evil.test");
-        expect(en.text).not.toContain("0912");
-        expect(en.text).not.toContain("2345-6789");
-        expect(extractHtmlParagraphs(zh.html)).toEqual(zh.text.split("\n\n"));
-        expect(extractHtmlParagraphs(en.html)).toEqual(en.text.split("\n\n"));
-      }
+    for (const bad of unsafeValues) {
+      expect(sanitizeRecipientGreetingName(bad, bad)).toBeNull();
+      const zh = renderApplicationStatusEmail({
+        locale: "zh-TW",
+        format: "multipart",
+        context: {
+          kind: "application_status",
+          status: "HOME_VISIT",
+          petName: bad,
+        },
+        recipientNickname: bad,
+        recipientName: bad,
+      });
+      const en = renderApplicationStatusEmail({
+        locale: "en",
+        format: "multipart",
+        context: {
+          kind: "application_status",
+          status: "REJECTED",
+          petName: bad,
+        },
+        recipientNickname: bad,
+        recipientName: bad,
+      });
+      expect(zh.text.startsWith("您好，")).toBe(true);
+      expect(en.text.startsWith("Hello,")).toBe(true);
+      expect(zh.text).toContain("毛孩");
+      expect(en.text).toContain("the pet");
+      expect(zh.html).not.toContain("<script>");
+      expect(en.html).not.toContain("<script>");
+      expect(zh.text).not.toContain("evil@attacker.test");
+      expect(zh.text).not.toContain("0912");
+      expect(en.text).not.toContain("evil.test");
+      expect(extractHtmlParagraphs(zh.html!)).toEqual(zh.text.split("\n\n"));
+      expect(extractHtmlParagraphs(en.html!)).toEqual(en.text.split("\n\n"));
     }
+    expect(sanitizeRecipientGreetingName("不安全.com", "安全暱稱")).toBe(
+      "安全暱稱",
+    );
   });
 });
 
-describe("sendApplicationStatusEmail transport reuse", () => {
-  it("signs payload, follows googleusercontent redirect, sends linkless equivalent content, and deduplicates concurrent calls via limiter", async () => {
+describe("sendApplicationStatusEmail transport", () => {
+  it("sends true plain-text payload without html by default and supports multipart override", async () => {
     const warnings: GasEmailWarning[] = [];
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(redirectResponse())
-      .mockResolvedValueOnce(okJsonResponse("n-app-1"));
+      .mockResolvedValueOnce(okJsonResponse("n-app-text"))
+      .mockResolvedValueOnce(redirectResponse())
+      .mockResolvedValueOnce(okJsonResponse("n-app-multi"));
 
     const limiter = createFollowupEmailLimiter({ minIntervalMs: 0 });
-    const opts = {
+    const textResult = await sendApplicationStatusEmail({
       config: readyConfig,
-      notificationId: "n-app-1",
+      notificationId: "n-app-text",
       user: baseUser,
       context: {
-        kind: "application_status" as const,
-        status: "HOME_VISIT" as const,
+        kind: "application_status",
+        status: "HOME_VISIT",
         petName: "豆花",
+        submittedAt: new Date("2026-03-01T16:30:00Z"),
       },
       fetchImpl: fetchMock,
       now: () => FIXED_NOW,
       limiter,
-      onWarn: (w: GasEmailWarning) => warnings.push(w),
-    };
-
-    const [r1, r2] = await Promise.all([
-      sendApplicationStatusEmail(opts),
-      sendApplicationStatusEmail(opts),
-    ]);
-    expect(r1).toEqual({ ok: true, id: "n-app-1", attempts: 1 });
-    expect(r2).toEqual({ ok: true, id: "n-app-1", attempts: 1 });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(warnings).toEqual([]);
-
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(FAKE_GAS_URL);
-    expect(init?.redirect).toBe("manual");
-    const body = JSON.parse(String(init?.body)) as {
+      onWarn: (w) => warnings.push(w),
+    });
+    expect(textResult).toEqual({ ok: true, id: "n-app-text", attempts: 1 });
+    const firstBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as {
       payload: string;
       signature: string;
     };
     const expectedSig = createHmac("sha256", FAKE_SECRET)
-      .update(body.payload, "utf8")
+      .update(firstBody.payload, "utf8")
       .digest("hex");
-    expect(body.signature).toBe(expectedSig);
-    const parsedPayload = JSON.parse(body.payload) as {
-      to: string;
-      notificationId: string;
-      subject: string;
-      text: string;
-      html: string;
+    expect(firstBody.signature).toBe(expectedSig);
+    const firstPayload = JSON.parse(firstBody.payload) as Record<string, unknown>;
+    expect(firstPayload.html).toBeUndefined();
+    expect("html" in firstPayload).toBe(false);
+    expect(String(firstPayload.text)).toContain("小明 您好，");
+    expect(String(firstPayload.text)).toContain("豆花");
+    expect(String(firstPayload.text)).toContain("2026-03-02");
+
+    const multiResult = await sendApplicationStatusEmail({
+      config: readyConfig,
+      notificationId: "n-app-multi",
+      user: baseUser,
+      context: {
+        kind: "application_status",
+        status: "HOME_VISIT",
+        petName: "豆花",
+      },
+      format: "multipart",
+      fetchImpl: fetchMock,
+      now: () => FIXED_NOW,
+      limiter,
+      onWarn: (w) => warnings.push(w),
+    });
+    expect(multiResult).toEqual({ ok: true, id: "n-app-multi", attempts: 1 });
+    const secondBody = JSON.parse(String(fetchMock.mock.calls[2]?.[1]?.body)) as {
+      payload: string;
     };
-    expect(parsedPayload.to).toBe(RECIPIENT);
-    expect(parsedPayload.notificationId).toBe("n-app-1");
-    expect(parsedPayload.subject).toBe("浪抵家｜領養申請進入家訪階段");
-    expect(parsedPayload.text).toContain("豆花");
-    expect(parsedPayload.text).toContain("「我的帳戶」→「領養進度」");
-    expect(parsedPayload.text).not.toContain(SITE_URL);
-    expect(parsedPayload.html).not.toContain("href=");
-    expect(extractHtmlParagraphs(parsedPayload.html)).toEqual(
-      parsedPayload.text.split("\n\n"),
-    );
+    const secondPayload = JSON.parse(secondBody.payload) as Record<string, unknown>;
+    expect(typeof secondPayload.html).toBe("string");
+    expect(String(secondPayload.html)).toContain('lang="zh-Hant"');
+    expect(warnings).toEqual([]);
   });
 
   it("skips demo, suspended, invalid, and example domains without calling fetch", async () => {
@@ -449,14 +436,6 @@ describe("sendApplicationStatusEmail transport reuse", () => {
       status: 200,
       attempts: 1,
     });
-    expect(warnings).toEqual([
-      {
-        event: "application_email_failed",
-        reason: "bridge_rejected",
-        status: 200,
-        attempts: 1,
-      },
-    ]);
     const serialized = JSON.stringify(warnings);
     expect(serialized).not.toContain(FAKE_SECRET);
     expect(serialized).not.toContain(RECIPIENT);

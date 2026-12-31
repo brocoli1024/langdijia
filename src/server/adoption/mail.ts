@@ -11,18 +11,28 @@ import {
   type FollowupReminderEmailContext,
 } from "./followup-email";
 import {
+  APPLICATION_EMAIL_NORMAL_INTERVAL_MS,
+  isUrgentApplicationEmailStatus,
   isValidApplicationStatusContext,
+  readApplicationEmailFormat,
   sendApplicationStatusEmail,
   type ApplicationStatusEmailContext,
 } from "./application-email";
+import {
+  APPLICATION_EMAIL_CLAIM_PREFIX,
+  EMAIL_CLAIM_ENTITY,
+  enqueueApplicationEmailJob,
+  processApplicationEmailQueue,
+} from "./application-email-queue";
+import {
+  computeEmailBindingHash,
+  resolveApplicationEmailPreference,
+} from "./email-preference";
 
 export type { FollowupReminderEmailContext, ApplicationStatusEmailContext };
 export type NotificationEmailContext =
   | FollowupReminderEmailContext
   | ApplicationStatusEmailContext;
-
-const EMAIL_CLAIM_ENTITY = "EmailDelivery";
-const APPLICATION_EMAIL_CLAIM_PREFIX = "email_claim:application_status:";
 
 function isUniqueConstraintError(error: unknown): boolean {
   return (
@@ -76,8 +86,11 @@ export const mail: MailProvider = {
       include: {
         user: {
           select: {
+            id: true,
             email: true,
             locale: true,
+            name: true,
+            nickname: true,
             isDemo: true,
             suspendedAt: true,
           },
@@ -129,30 +142,152 @@ export const mail: MailProvider = {
           return;
         }
 
+        // Preferred durable queue path when applicationId is supplied or job already exists.
+        const existingJob = await db.applicationEmailJob.findUnique({
+          where: { notificationId: n.id },
+          select: { id: true, state: true },
+        });
+        if (existingJob) {
+          if (existingJob.state === "QUEUED") {
+            await processApplicationEmailQueue(db, {
+              config,
+              onlyJobId: existingJob.id,
+              limit: 1,
+            });
+          }
+          return;
+        }
+        if (context.applicationId) {
+          const enqueued = await enqueueApplicationEmailJob(db, {
+            notificationId: n.id,
+            applicationId: context.applicationId,
+            userId: n.user.id,
+            status: context.status,
+          });
+          if (!enqueued.queued) {
+            if (enqueued.reason) {
+              emitGasEmailWarning({
+                event: "application_email_skipped",
+                reason: enqueued.reason,
+              });
+            }
+            return;
+          }
+          if (enqueued.jobId) {
+            await processApplicationEmailQueue(db, {
+              config,
+              onlyJobId: enqueued.jobId,
+              limit: 1,
+            });
+          }
+          return;
+        }
+
+        // Backward-compatible direct path when applicationId is omitted.
         const claimId = `${APPLICATION_EMAIL_CLAIM_PREFIX}${n.id}`;
+        const now = new Date();
+        const cutoff = new Date(
+          now.getTime() - APPLICATION_EMAIL_NORMAL_INTERVAL_MS,
+        );
+        let claimed = false;
+        let skipReason:
+          | "user_opted_out"
+          | "already_claimed"
+          | "claim_unavailable"
+          | null = null;
         try {
-          await db.auditLog.create({
-            data: {
-              id: claimId,
-              actorId: null,
-              entity: EMAIL_CLAIM_ENTITY,
-              entityId: n.id,
-              action: "CLAIMED",
-              meta: "{}",
-            },
+          await db.$transaction(async (tx) => {
+            const pref = await tx.applicationEmailPreference.findUnique({
+              where: { userId: n.user.id },
+              select: {
+                enabled: true,
+                verifiedAt: true,
+                verifiedEmailHash: true,
+              },
+            });
+            if (
+              !resolveApplicationEmailPreference(n.user.id, n.user.email, pref)
+                .enabled
+            ) {
+              skipReason = "user_opted_out";
+              return;
+            }
+            if (!isUrgentApplicationEmailStatus(context.status)) {
+              const expectedEmailHash = computeEmailBindingHash(
+                n.user.id,
+                n.user.email,
+              );
+              await tx.applicationEmailPreference.upsert({
+                where: { userId: n.user.id },
+                create: {
+                  userId: n.user.id,
+                  enabled: true,
+                  verifiedAt: null,
+                  verifiedEmailHash: null,
+                  lastNormalEmailAt: null,
+                },
+                update: {},
+              });
+              const slot = await tx.applicationEmailPreference.updateMany({
+                where: {
+                  userId: n.user.id,
+                  enabled: true,
+                  AND: [
+                    {
+                      OR: [
+                        { verifiedAt: null, verifiedEmailHash: null },
+                        {
+                          verifiedAt: { not: null },
+                          verifiedEmailHash: expectedEmailHash,
+                        },
+                      ],
+                    },
+                    {
+                      OR: [
+                        { lastNormalEmailAt: null },
+                        { lastNormalEmailAt: { lte: cutoff } },
+                      ],
+                    },
+                  ],
+                },
+                data: { lastNormalEmailAt: now },
+              });
+              if (!slot.count) {
+                skipReason = "already_claimed";
+                return;
+              }
+            }
+            await tx.auditLog.create({
+              data: {
+                id: claimId,
+                actorId: null,
+                entity: EMAIL_CLAIM_ENTITY,
+                entityId: n.id,
+                action: "CLAIMED",
+                meta: "{}",
+              },
+            });
+            claimed = true;
           });
         } catch (error) {
           if (isUniqueConstraintError(error)) {
+            skipReason = "already_claimed";
+          } else {
+            skipReason = "claim_unavailable";
+          }
+        }
+        if (!claimed) {
+          if (skipReason === "claim_unavailable") {
+            emitGasEmailWarning({
+              event: "application_email_failed",
+              reason: "claim_unavailable",
+            });
+          } else {
             emitGasEmailWarning({
               event: "application_email_skipped",
-              reason: "already_claimed",
+              reason: skipReason ?? "already_claimed",
             });
-            return;
           }
-          emitGasEmailWarning({
-            event: "application_email_failed",
-            reason: "claim_unavailable",
-          });
           return;
         }
 
@@ -163,6 +298,7 @@ export const mail: MailProvider = {
             notificationId: n.id,
             user: n.user,
             context,
+            format: readApplicationEmailFormat(process.env),
           });
           delivered = result.ok;
         } catch {
