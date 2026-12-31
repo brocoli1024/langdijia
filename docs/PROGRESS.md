@@ -262,3 +262,5 @@ org-027 本機驗收通過。型別檢查、lint（略過 cinema-hf 與產生的
 進行中，分五階段依序實作並保存累計 patch 至 `.local/mail051-1.patch`～`-5.patch`：
 - 階段 1：僅將 `scripts/google-apps-script/Code.gs` 的 `SENDER_NAME` 改為 `浪抵家`，並以 `node:vm` 驗證 `MailApp.sendEmail` 與去重。
   - 結果：已通過 `pnpm exec vitest run tests/unit/gas-bridge.test.ts`（1/1 檔，6/6 測試）。累計 patch 存至 `.local/mail051-1.patch`。
+- 階段 2：僅於五類領養進度主旨中英加入既有安全清理後毛孩名（保留可辨識狀態），無效／不安全名稱改用通用主旨並避免換行／個資／網址，更新單元、GAS 橋接及整合測試斷言。
+  - 結果：已通過 `pnpm exec vitest run tests/unit/gas-bridge.test.ts tests/unit/application-email.test.ts tests/integration/application-email.test.ts tests/integration/register-email-preference.test.ts`（4/4 檔，22/22 測試）。累計 patch 存至 `.local/mail051-2.patch`。

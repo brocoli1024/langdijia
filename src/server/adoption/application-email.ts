@@ -67,7 +67,7 @@ export interface SendApplicationStatusEmailOptions {
 }
 
 interface StatusCopy {
-  subject: string;
+  subject: (safePetName: string | null) => string;
   summary: (petName: string, submittedDate: string | null) => string;
   closing: string;
 }
@@ -103,7 +103,10 @@ const STATUS_COPY: Readonly<
 > = {
   IN_REVIEW: {
     zh: {
-      subject: "浪抵家｜領養申請已開始審核",
+      subject: (petName) =>
+        petName
+          ? `浪抵家｜${petName} 領養申請已開始審核`
+          : "浪抵家｜領養申請已開始審核",
       summary: (petName, submittedDate) =>
         submittedDate
           ? `收容與送養團隊已收到並開始閱讀您於 ${submittedDate} 送出的 ${petName} 領養申請。目前無須補充其他資料，有新進展會再通知您。`
@@ -111,7 +114,10 @@ const STATUS_COPY: Readonly<
       closing: "想隨時查看審核進度，可前往浪抵家的「我的帳戶」→「領養進度」。",
     },
     en: {
-      subject: "LangDiJia | Adoption application in review",
+      subject: (petName) =>
+        petName
+          ? `LangDiJia | ${petName} adoption application in review`
+          : "LangDiJia | Adoption application in review",
       summary: (petName, submittedDate) =>
         submittedDate
           ? `The rehoming team has started reviewing your ${petName} adoption application submitted on ${submittedDate}. Nothing else is needed from you right now, and we will update you when there is news.`
@@ -122,7 +128,10 @@ const STATUS_COPY: Readonly<
   },
   NEED_INFO: {
     zh: {
-      subject: "浪抵家｜領養申請待補件",
+      subject: (petName) =>
+        petName
+          ? `浪抵家｜${petName} 領養申請待補件`
+          : "浪抵家｜領養申請待補件",
       summary: (petName, submittedDate) =>
         submittedDate
           ? `您在 ${submittedDate} 送出的 ${petName} 領養申請，目前進度為「請補件」。`
@@ -131,7 +140,10 @@ const STATUS_COPY: Readonly<
         "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明，在「補充資料」欄填寫回覆，按「送出補件」。請勿直接回信提供個人資料。",
     },
     en: {
-      subject: "LangDiJia | Adoption application information requested",
+      subject: (petName) =>
+        petName
+          ? `LangDiJia | ${petName} adoption application information requested`
+          : "LangDiJia | Adoption application information requested",
       summary: (petName, submittedDate) =>
         submittedDate
           ? `Your adoption application for ${petName} submitted on ${submittedDate} is now marked as Information requested.`
@@ -142,7 +154,10 @@ const STATUS_COPY: Readonly<
   },
   HOME_VISIT: {
     zh: {
-      subject: "浪抵家｜領養申請進入家訪階段",
+      subject: (petName) =>
+        petName
+          ? `浪抵家｜${petName} 領養申請進入家訪階段`
+          : "浪抵家｜領養申請進入家訪階段",
       summary: (petName, submittedDate) =>
         submittedDate
           ? `您於 ${submittedDate} 送出的 ${petName} 領養申請已推進至家訪階段。家訪時間與方式仍待雙方協調，請與送養方確認方便的時段。`
@@ -150,7 +165,10 @@ const STATUS_COPY: Readonly<
       closing: "後續安排與紀錄都整理在浪抵家的「我的帳戶」→「領養進度」。",
     },
     en: {
-      subject: "LangDiJia | Adoption application moved to home visit",
+      subject: (petName) =>
+        petName
+          ? `LangDiJia | ${petName} adoption application moved to home visit`
+          : "LangDiJia | Adoption application moved to home visit",
       summary: (petName, submittedDate) =>
         submittedDate
           ? `Your ${petName} adoption application submitted on ${submittedDate} has moved into the home visit stage. Scheduling is still open, so please coordinate a suitable time with the rehoming party.`
@@ -161,7 +179,10 @@ const STATUS_COPY: Readonly<
   },
   APPROVED: {
     zh: {
-      subject: "浪抵家｜領養申請已核准",
+      subject: (petName) =>
+        petName
+          ? `浪抵家｜${petName} 領養申請已核准`
+          : "浪抵家｜領養申請已核准",
       summary: (petName, submittedDate) =>
         submittedDate
           ? `恭喜您，您於 ${submittedDate} 送出的 ${petName} 領養申請已獲核准。接下來的交接時間與方式仍需與送養方共同安排。`
@@ -169,7 +190,10 @@ const STATUS_COPY: Readonly<
       closing: "請至浪抵家的「我的帳戶」→「領養進度」確認後續交接步驟。",
     },
     en: {
-      subject: "LangDiJia | Adoption application approved",
+      subject: (petName) =>
+        petName
+          ? `LangDiJia | ${petName} adoption application approved`
+          : "LangDiJia | Adoption application approved",
       summary: (petName, submittedDate) =>
         submittedDate
           ? `Congratulations, your ${petName} adoption application submitted on ${submittedDate} has been approved. Handoff timing and details still need to be arranged with the rehoming party.`
@@ -180,7 +204,10 @@ const STATUS_COPY: Readonly<
   },
   REJECTED: {
     zh: {
-      subject: "浪抵家｜領養申請未通過",
+      subject: (petName) =>
+        petName
+          ? `浪抵家｜${petName} 領養申請未通過`
+          : "浪抵家｜領養申請未通過",
       summary: (petName, submittedDate) =>
         submittedDate
           ? `謝謝您於 ${submittedDate} 提出申請，願意給 ${petName} 一個家的機會。很遺憾這次並未通過審核，衷心祝福您未來遇見合適的夥伴。`
@@ -188,7 +215,10 @@ const STATUS_COPY: Readonly<
       closing: "審核結果已同步更新於浪抵家的「我的帳戶」→「領養進度」。",
     },
     en: {
-      subject: "LangDiJia | Adoption application not approved",
+      subject: (petName) =>
+        petName
+          ? `LangDiJia | ${petName} adoption application not approved`
+          : "LangDiJia | Adoption application not approved",
       summary: (petName, submittedDate) =>
         submittedDate
           ? `Thank you for applying on ${submittedDate} and offering ${petName} a home. We are sorry to share that this application was not approved, and we appreciate your care for animals.`
@@ -249,24 +279,28 @@ function sanitizeSafeEmailLabel(
   return shortened || null;
 }
 
-function sanitizeApplicationPetName(rawPetName: unknown, isEn: boolean): string {
-  const fallback = isEn ? "the pet" : "毛孩";
-  if (typeof rawPetName !== "string") return fallback;
-  if (UNSAFE_APPLICATION_CONTROL_PATTERN.test(rawPetName)) return fallback;
+function sanitizeApplicationPetName(
+  rawPetName: unknown,
+  isEn: boolean,
+): string | null {
+  if (typeof rawPetName !== "string") return null;
+  if (UNSAFE_APPLICATION_CONTROL_PATTERN.test(rawPetName)) return null;
   const normalized = rawPetName.normalize("NFKC");
-  if (UNSAFE_APPLICATION_CONTROL_PATTERN.test(normalized)) return fallback;
+  if (UNSAFE_APPLICATION_CONTROL_PATTERN.test(normalized)) return null;
   const normalizedCleaned = normalized.replace(/\s+/g, " ").trim();
-  if (!normalizedCleaned) return fallback;
+  if (!normalizedCleaned) return null;
   if (
     UNSAFE_APPLICATION_PUNCTUATION_PATTERN.test(normalizedCleaned) ||
     UNSAFE_APPLICATION_UNICODE_DOMAIN_PATTERN.test(normalizedCleaned) ||
     UNSAFE_APPLICATION_PHONE_PATTERN.test(normalizedCleaned)
   ) {
-    return fallback;
+    return null;
   }
+  const rawCleaned = rawPetName.replace(/\s+/g, " ").trim();
   const sanitized = sanitizePetNameForEmail(rawPetName, isEn);
-  if (isEn && sanitized === "your pet") return fallback;
-  return sanitized;
+  if (!isEn && sanitized === "毛孩" && rawCleaned !== "毛孩") return null;
+  if (isEn && sanitized === "your pet") return null;
+  return sanitized || null;
 }
 
 export function sanitizeRecipientGreetingName(
@@ -329,7 +363,9 @@ export function renderApplicationStatusEmail(params: {
   const langKey = isEn ? "en" : "zh";
   const chrome = LOCALE_CHROME[langKey];
   const copy = STATUS_COPY[context.status][langKey];
-  const safePetName = sanitizeApplicationPetName(context.petName, isEn);
+  const safeSubjectPetName = sanitizeApplicationPetName(context.petName, isEn);
+  const safePetName = safeSubjectPetName ?? (isEn ? "the pet" : "毛孩");
+  const subject = copy.subject(safeSubjectPetName);
   const safeRecipient = sanitizeRecipientGreetingName(
     recipientNickname ?? context.recipientName,
     recipientName,
@@ -345,7 +381,7 @@ export function renderApplicationStatusEmail(params: {
 
   const text = paragraphs.join("\n\n");
   if (format !== "multipart") {
-    return { subject: copy.subject, text };
+    return { subject, text };
   }
 
   const html = [
@@ -354,7 +390,7 @@ export function renderApplicationStatusEmail(params: {
     "</body></html>",
   ].join("");
 
-  return { subject: copy.subject, text, html };
+  return { subject, text, html };
 }
 
 export async function sendApplicationStatusEmail(

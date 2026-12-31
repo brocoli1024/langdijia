@@ -332,8 +332,8 @@ describe("application status email end-to-end integration", () => {
     );
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe("adopter-zh@care-home.tw");
-    expect(sent[0].subject).toBe("浪抵家｜領養申請已開始審核");
-    expect(sent[0].subject).not.toContain("橘子");
+    expect(sent[0].subject).toBe("浪抵家｜橘子 領養申請已開始審核");
+    expect(sent[0].subject).not.toContain("內部備註不可外洩");
     expect(sent[0].text).toContain("橘子");
     expect(sent[0].text).toContain("「我的帳戶」→「領養進度」");
     expect(sent[0].text).not.toContain("內部備註不可外洩");
@@ -347,7 +347,8 @@ describe("application status email end-to-end integration", () => {
       transitionForm({ id: "app-1", to: "NEED_INFO", note: "私密補件說明ABC" }),
     );
     expect(sent).toHaveLength(2);
-    expect(sent[1].subject).toBe("浪抵家｜領養申請待補件");
+    expect(sent[1].subject).toBe("浪抵家｜橘子 領養申請待補件");
+    expect(sent[1].subject).not.toContain("私密補件說明ABC");
     expect(sent[1].text).toContain(
       `您在 ${app1TaipeiDate} 送出的 橘子 領養申請，目前進度為「請補件」。`,
     );
@@ -385,7 +386,8 @@ describe("application status email end-to-end integration", () => {
     );
     expect(sent).toHaveLength(3);
     expect(sent[2].to).toBe("adopter-zh@care-home.tw");
-    expect(sent[2].subject).toBe("浪抵家｜領養申請已核准");
+    expect(sent[2].subject).toBe("浪抵家｜橘子 領養申請已核准");
+    expect(sent[2].subject).not.toContain("私密核准備註");
     expect(sent[2].text).toContain("交接時間與方式仍需與送養方共同安排");
     expect(sent[2].text).not.toContain("私密核准備註");
     expect(sent[2].text).not.toContain(SITE_URL);
@@ -433,8 +435,10 @@ describe("application status email end-to-end integration", () => {
     );
     expect(sent).toHaveLength(4);
     expect(sent[3].to).toBe("adopter-en@care-home.tw");
-    expect(sent[3].subject).toBe("LangDiJia | Adoption application not approved");
-    expect(sent[3].subject).not.toContain("Mochi");
+    expect(sent[3].subject).toBe(
+      "LangDiJia | Mochi adoption application not approved",
+    );
+    expect(sent[3].subject).not.toContain("Secret rejection reason");
     expect(sent[3].text).toContain("Mochi");
     expect(sent[3].text).toContain("My account → Applications");
     expect(sent[3].text).not.toContain("Secret rejection reason");
@@ -488,7 +492,7 @@ describe("application status email end-to-end integration", () => {
     );
     expect(sent).toHaveLength(1);
     const firstId = sent[0].notificationId;
-    expect(sent[0].subject).toBe("浪抵家｜領養申請待補件");
+    expect(sent[0].subject).toBe("浪抵家｜布丁 領養申請待補件");
     expect(sent[0].text).toContain(
       "您送出的 布丁 領養申請，目前進度為「請補件」。",
     );
@@ -531,7 +535,7 @@ describe("application status email end-to-end integration", () => {
     );
     expect(sent).toHaveLength(2);
     expect(sent[1].notificationId).not.toBe(firstId);
-    expect(sent[1].subject).toBe("浪抵家｜領養申請待補件");
+    expect(sent[1].subject).toBe("浪抵家｜布丁 領養申請待補件");
     expect(sent[1].text).not.toContain("Second real request");
   });
 
@@ -568,7 +572,7 @@ describe("application status email end-to-end integration", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe("adopter-en@care-home.tw");
     expect(sent[0].subject).toBe(
-      "LangDiJia | Adoption application information requested",
+      "LangDiJia | Mochi adoption application information requested",
     );
     expect(sent[0].text).toContain(
       "Your adoption application for Mochi submitted on 2026-03-02 is now marked as Information requested.",

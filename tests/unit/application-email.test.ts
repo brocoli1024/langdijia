@@ -181,12 +181,12 @@ describe("application status email AC2 copy & AC3 plain-text rendering", () => {
       expect(zhDefault.html).toBeUndefined();
       expect(enDefault.html).toBeUndefined();
 
-      // Subjects fixed, distinct, no pet name, no colons/semicolons
-      expect(zhDefault.subject).toBe(zhFallback.subject);
+      // Subjects include sanitized pet name, stay distinct, and have no colons/semicolons
+      expect(zhDefault.subject).toContain("Mochi & Boba");
+      expect(enDefault.subject).toContain("Mochi & Boba");
+      expect(zhFallback.subject).toContain("橘子");
       expect(zhDefault.subject.startsWith("浪抵家｜")).toBe(true);
       expect(enDefault.subject.startsWith("LangDiJia | ")).toBe(true);
-      expect(zhDefault.subject).not.toContain("Mochi");
-      expect(enDefault.subject).not.toContain("Mochi");
       zhSubjects.add(zhDefault.subject);
       enSubjects.add(enDefault.subject);
 
@@ -313,15 +313,20 @@ describe("application status email AC2 copy & AC3 plain-text rendering", () => {
     expect(zhWithDate.html).toBeUndefined();
     expect(enWithDate.html).toBeUndefined();
 
-    // Fixed subjects without colon/semicolon or pet name
-    expect(zhWithDate.subject).toBe("浪抵家｜領養申請待補件");
-    expect(zhWithoutDate.subject).toBe("浪抵家｜領養申請待補件");
+    // Subjects include sanitized pet name without colon/semicolon, or fall back generically when unsafe
+    expect(zhWithDate.subject).toBe("浪抵家｜橘子 領養申請待補件");
+    expect(zhWithoutDate.subject).toBe("浪抵家｜橘子 領養申請待補件");
     expect(enWithDate.subject).toBe(
-      "LangDiJia | Adoption application information requested",
+      "LangDiJia | Mochi & Boba adoption application information requested",
     );
     expect(enWithoutDate.subject).toBe(
+      "LangDiJia | Mochi & Boba adoption application information requested",
+    );
+    expect(enMultipartUnsafe.subject).toBe(
       "LangDiJia | Adoption application information requested",
     );
+    expect(zhWithDate.subject).not.toContain(secretNote);
+    expect(enMultipartUnsafe.subject).not.toMatch(/[\r\n]/);
 
     // Exact Traditional Chinese wording with date and natural degradation without date
     expect(zhWithDate.text.split("\n\n")).toEqual([
@@ -443,6 +448,14 @@ describe("application status email AC2 copy & AC3 plain-text rendering", () => {
       });
       expect(zh.text.startsWith("您好，")).toBe(true);
       expect(en.text.startsWith("Hello,")).toBe(true);
+      expect(zh.subject).toBe("浪抵家｜領養申請進入家訪階段");
+      expect(en.subject).toBe(
+        "LangDiJia | Adoption application not approved",
+      );
+      expect(zh.subject).not.toMatch(/[\r\n:：;；]/);
+      expect(en.subject).not.toMatch(/[\r\n:：;；]/);
+      expect(zh.subject).not.toContain("evil");
+      expect(en.subject).not.toContain("evil");
       expect(zh.text).toContain("毛孩");
       expect(en.text).toContain("the pet");
       expect(zh.html).not.toContain("<script>");

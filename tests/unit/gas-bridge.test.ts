@@ -684,8 +684,7 @@ describe("Code.gs GAS V8 bridge via node:vm", () => {
     expect(gas.sentEmails).toHaveLength(1);
     expect(gas.sentEmails[0].to).toBe(RECIPIENT);
     expect(gas.sentEmails[0].name).toBe("浪抵家");
-    expect(gas.sentEmails[0].subject).toBe("浪抵家｜領養申請進入家訪階段");
-    expect(gas.sentEmails[0].subject).not.toContain("豆漿");
+    expect(gas.sentEmails[0].subject).toBe("浪抵家｜豆漿 領養申請進入家訪階段");
     expect(gas.sentEmails[0].body).toContain("豆漿");
     expect(gas.sentEmails[0].body).toContain("家訪時間與方式仍待雙方協調");
     expect(gas.sentEmails[0].body).toContain("「我的帳戶」→「領養進度」");
@@ -759,9 +758,8 @@ describe("Code.gs GAS V8 bridge via node:vm", () => {
     expect(gas.sentEmails).toHaveLength(2);
     expect(gas.sentEmails[1].name).toBe("浪抵家");
     expect(gas.sentEmails[1].subject).toBe(
-      "LangDiJia | Adoption application approved",
+      "LangDiJia | Mochi adoption application approved",
     );
-    expect(gas.sentEmails[1].subject).not.toContain("Mochi");
     expect(gas.sentEmails[1].body).toContain("Mochi");
     expect(gas.sentEmails[1].body).toContain(
       "Handoff timing and details still need to be arranged",
@@ -776,6 +774,39 @@ describe("Code.gs GAS V8 bridge via node:vm", () => {
       gas.sentEmails[1].htmlBody!.matchAll(/<p>([\s\S]*?)<\/p>/g),
     ).map((m) => m[1] ?? "");
     expect(enHtmlParagraphs).toEqual(gas.sentEmails[1].body.split("\n\n"));
+
+    // Unsafe pet name falls back to generic subject without newline, PII, or URL through Code.gs
+    const unsafe = await sendApplicationStatusEmail({
+      config,
+      notificationId: "app-status-051-unsafe",
+      user: {
+        email: RECIPIENT,
+        locale: "zh-TW",
+        isDemo: false,
+        suspendedAt: null,
+      },
+      context: {
+        kind: "application_status",
+        status: "NEED_INFO",
+        petName: "evil.example\r\nBcc: attacker@evil.test 0912345678",
+      },
+      fetchImpl: bridgeFetch,
+      now: () => BASE_NOW,
+      limiter,
+      onWarn: () => {},
+    });
+    expect(unsafe).toEqual({
+      ok: true,
+      id: "app-status-051-unsafe",
+      attempts: 1,
+    });
+    expect(gas.sentEmails).toHaveLength(3);
+    expect(gas.sentEmails[2].name).toBe("浪抵家");
+    expect(gas.sentEmails[2].subject).toBe("浪抵家｜領養申請待補件");
+    expect(gas.sentEmails[2].subject).not.toMatch(/[\r\n]/);
+    expect(gas.sentEmails[2].subject).not.toContain("evil.example");
+    expect(gas.sentEmails[2].subject).not.toContain("attacker@evil.test");
+    expect(gas.sentEmails[2].subject).not.toContain("0912345678");
     expect(gas.logs).toEqual([]);
     for (const [key, value] of gas.propsStore.entries()) {
       if (key === "GAS_SHARED_SECRET") continue;

@@ -343,7 +343,7 @@ describe("register default email preference", () => {
     );
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe("new-member@care-home.tw");
-    expect(sent[0].subject).toBe("浪抵家｜領養申請待補件");
+    expect(sent[0].subject).toBe("浪抵家｜花生 領養申請待補件");
     expect(sent[0].text).toContain("花生");
     expect(sent[0].text).toContain("「請補件」");
     expect(sent[0].text).toContain("「我的帳戶」→「領養進度」");
