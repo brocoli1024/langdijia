@@ -254,3 +254,6 @@ org-027 本機驗收通過。型別檢查、lint（略過 cinema-hf 與產生的
 
 ## 2026-12-31 mail-046 第 2 輪
 修正 AC4 挑戰紀錄保留限流欄位與併發單次消費、已驗證後信箱變更視為未開啟直到重驗（保留舊無偏好會員預設）、新會員註冊預設寫入 `enabled: false` 與註冊頁雙語提示、設定頁單一 `useActionState` 避免舊訊息衝突，並更新 README 與補齊回歸測試。已完成本機驗證：`pnpm exec prisma generate`、`pnpm typecheck`、`pnpm run lint --ignore-pattern "cinema-hf/**" --ignore-pattern ".local/verify032.cjs"`（0 errors, 0 warnings）、`pnpm test`（42/42 檔案、320/320 測試）與 `git diff --check` 皆通過。僅使用隔離暫存 SQLite、假環境變數與模擬 fetch／MailApp，未改回報信、未真實寄信、未執行 git 寫入、發布或部署。
+
+## 2026-12-31 info-048 第 1 輪
+已完成：優化 `NEED_INFO` 中英文領養進度通知主旨與安全補件指引文案（繁中採不含冒號的「浪抵家｜領養申請待補件」、英文採「LangDiJia | Adoption application information requested」並對齊站內 `Information requested`、`Additional information`、`Send information`、`My account → Applications`），保留原稱呼、隱私、不寫入備註、無連結、無冒號/分號、純文字/雙格式、即時優先、去重及其他四種信件。補齊雙語/日期有無/安全/操作路徑專屬單元測試與真實流程整合測試（修正測試夾具 `submittedAt` 欄位以分別驗證有日期與空值降級）。驗證結果：目標測試 3/3 檔（16/16）、`pnpm test` 42/42 檔（322/322）、`pnpm typecheck`、`pnpm run lint --ignore-pattern "cinema-hf/**" --ignore-pattern ".local/verify032.cjs"`、`git diff --check` 均通過（未執行真實寄信、連線外部服務、git 寫入或部署；不保證入匣）。

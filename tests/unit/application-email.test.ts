@@ -241,6 +241,163 @@ describe("application status email AC2 copy & AC3 plain-text rendering", () => {
     expect(enBodies.size).toBe(5);
   });
 
+  it("renders NEED_INFO with exact bilingual subject, safe supplement path, optional Taipei date degradation, and strict safety checks", () => {
+    const submittedUtc = new Date("2026-03-01T17:30:00Z"); // 2026-03-02 in Asia/Taipei
+    const secretNote = "私密住家照片與薪資證明";
+    const contextWithExtra = {
+      kind: "application_status" as const,
+      status: "NEED_INFO" as const,
+      petName: "橘子",
+      submittedAt: submittedUtc,
+      note: secretNote,
+      reviewerNote: secretNote,
+    };
+
+    const zhWithDate = renderApplicationStatusEmail({
+      locale: "zh-TW",
+      context: contextWithExtra,
+      recipientNickname: "阿明",
+      recipientName: "王大明",
+    });
+    const zhWithoutDate = renderApplicationStatusEmail({
+      locale: "zh-TW",
+      context: {
+        kind: "application_status",
+        status: "NEED_INFO",
+        petName: "橘子",
+        submittedAt: null,
+      },
+    });
+    const zhInvalidDate = renderApplicationStatusEmail({
+      locale: "zh-TW",
+      context: {
+        kind: "application_status",
+        status: "NEED_INFO",
+        petName: "橘子",
+        submittedAt: new Date("invalid"),
+      },
+    });
+    const enWithDate = renderApplicationStatusEmail({
+      locale: "en",
+      context: {
+        kind: "application_status",
+        status: "NEED_INFO",
+        petName: "Mochi & Boba",
+        submittedAt: submittedUtc,
+      },
+      recipientNickname: "Alex",
+    });
+    const enWithoutDate = renderApplicationStatusEmail({
+      locale: "en",
+      context: {
+        kind: "application_status",
+        status: "NEED_INFO",
+        petName: "Mochi & Boba",
+      },
+    });
+    const enMultipartUnsafe = renderApplicationStatusEmail({
+      locale: "en",
+      format: "multipart",
+      context: {
+        kind: "application_status",
+        status: "NEED_INFO",
+        petName: "evil.example\r\nBcc: attacker@evil.test",
+        submittedAt: submittedUtc,
+      },
+      recipientNickname: "0912345678",
+    });
+
+    // Priority stays urgent and default format stays pure plain text
+    expect(isUrgentApplicationEmailStatus("NEED_INFO")).toBe(true);
+    expect(getApplicationEmailPriority("NEED_INFO")).toBe(1);
+    expect(zhWithDate.html).toBeUndefined();
+    expect(enWithDate.html).toBeUndefined();
+
+    // Fixed subjects without colon/semicolon or pet name
+    expect(zhWithDate.subject).toBe("浪抵家｜領養申請待補件");
+    expect(zhWithoutDate.subject).toBe("浪抵家｜領養申請待補件");
+    expect(enWithDate.subject).toBe(
+      "LangDiJia | Adoption application information requested",
+    );
+    expect(enWithoutDate.subject).toBe(
+      "LangDiJia | Adoption application information requested",
+    );
+
+    // Exact Traditional Chinese wording with date and natural degradation without date
+    expect(zhWithDate.text.split("\n\n")).toEqual([
+      "阿明 您好，",
+      "您在 2026-03-02 送出的 橘子 領養申請，目前進度為「請補件」。",
+      "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明，在「補充資料」欄填寫回覆，按「送出補件」。請勿直接回信提供個人資料。",
+      "浪抵家 領養關懷中心",
+    ]);
+    expect(zhWithoutDate.text.split("\n\n")).toEqual([
+      "您好，",
+      "您送出的 橘子 領養申請，目前進度為「請補件」。",
+      "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明，在「補充資料」欄填寫回覆，按「送出補件」。請勿直接回信提供個人資料。",
+      "浪抵家 領養關懷中心",
+    ]);
+    expect(zhInvalidDate.text).toBe(zhWithoutDate.text);
+    expect(zhWithDate.text).not.toContain("王大明");
+    expect(zhWithDate.text.match(/請補件/g)).toHaveLength(1);
+    expect(zhWithDate.text.match(/「我的帳戶」→「領養進度」/g)).toHaveLength(1);
+    expect(zhWithDate.text.match(/送出補件/g)).toHaveLength(1);
+
+    // English wording aligned with in-app labels and safe reply guidance
+    expect(enWithDate.text.split("\n\n")).toEqual([
+      "Hello Alex,",
+      "Your adoption application for Mochi & Boba submitted on 2026-03-02 is now marked as Information requested.",
+      "Please open My account → Applications in LangDiJia to review the message from the rehoming party, enter your reply in the Additional information field, and select Send information. Please do not reply to this email with personal information.",
+      "LangDiJia Adoption Care",
+    ]);
+    expect(enWithoutDate.text.split("\n\n")).toEqual([
+      "Hello,",
+      "Your adoption application for Mochi & Boba is now marked as Information requested.",
+      "Please open My account → Applications in LangDiJia to review the message from the rehoming party, enter your reply in the Additional information field, and select Send information. Please do not reply to this email with personal information.",
+      "LangDiJia Adoption Care",
+    ]);
+    expect(enWithDate.text.match(/Information requested/g)).toHaveLength(1);
+    expect(enWithDate.text.match(/My account → Applications/g)).toHaveLength(1);
+    expect(enWithDate.text.match(/Additional information/g)).toHaveLength(1);
+    expect(enWithDate.text.match(/Send information/g)).toHaveLength(1);
+
+    // Unsafe pet name and recipient degrade naturally; multipart HTML mirrors plain text without links
+    expect(enMultipartUnsafe.text.startsWith("Hello,")).toBe(true);
+    expect(enMultipartUnsafe.text).toContain(
+      "Your adoption application for the pet submitted on 2026-03-02 is now marked as Information requested.",
+    );
+    expect(enMultipartUnsafe.html).toContain('<!doctype html><html lang="en">');
+    expect(enMultipartUnsafe.html).not.toMatch(
+      /<(?:a|button|img|style|script|link|svg|iframe|div|hr|h1)\b/i,
+    );
+    expect(extractHtmlParagraphs(enMultipartUnsafe.html!)).toEqual(
+      enMultipartUnsafe.text.split("\n\n"),
+    );
+
+    // Strict safety invariants across all outputs
+    for (const rendered of [
+      zhWithDate,
+      zhWithoutDate,
+      zhInvalidDate,
+      enWithDate,
+      enWithoutDate,
+      enMultipartUnsafe,
+    ]) {
+      for (const piece of [rendered.subject, rendered.text]) {
+        expect(piece).not.toMatch(/[:：;；]/);
+        expect(piece).not.toMatch(/https?:\/\//i);
+        expect(piece).not.toMatch(/www\./i);
+        expect(piece).not.toContain("/me/applications");
+        expect(piece).not.toContain(SITE_URL);
+        expect(piece).not.toContain(secretNote);
+        expect(piece).not.toContain("evil.example");
+        expect(piece).not.toContain("attacker@evil.test");
+        expect(piece).not.toContain("0912345678");
+        expect(piece).not.toContain("null");
+        expect(piece).not.toContain("undefined");
+      }
+    }
+  });
+
   it("sanitizes unsafe pet names and recipient nicknames/names", () => {
     const unsafeValues = [
       "",

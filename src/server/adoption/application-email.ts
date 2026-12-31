@@ -122,21 +122,22 @@ const STATUS_COPY: Readonly<
   },
   NEED_INFO: {
     zh: {
-      subject: "浪抵家｜領養申請需要補充資料",
+      subject: "浪抵家｜領養申請待補件",
       summary: (petName, submittedDate) =>
         submittedDate
-          ? `關於您於 ${submittedDate} 送出的 ${petName} 領養申請，送養方希望能再確認幾個細節，好讓審核順利往下進行。`
-          : `關於您領養 ${petName} 的申請，送養方希望能再確認幾個細節，好讓審核順利往下進行。`,
-      closing: "請開啟浪抵家的「我的帳戶」→「領養進度」，查看補件說明並送出回覆。",
+          ? `您在 ${submittedDate} 送出的 ${petName} 領養申請，目前進度為「請補件」。`
+          : `您送出的 ${petName} 領養申請，目前進度為「請補件」。`,
+      closing:
+        "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明，在「補充資料」欄填寫回覆，按「送出補件」。請勿直接回信提供個人資料。",
     },
     en: {
-      subject: "LangDiJia | Adoption application needs details",
+      subject: "LangDiJia | Adoption application information requested",
       summary: (petName, submittedDate) =>
         submittedDate
-          ? `Before moving forward with your ${petName} application submitted on ${submittedDate}, the rehoming party would like to confirm a few more details.`
-          : `Before moving forward with your application for ${petName}, the rehoming party would like to confirm a few more details.`,
+          ? `Your adoption application for ${petName} submitted on ${submittedDate} is now marked as Information requested.`
+          : `Your adoption application for ${petName} is now marked as Information requested.`,
       closing:
-        "Please visit My account → Applications in LangDiJia to review the request and send your reply.",
+        "Please open My account → Applications in LangDiJia to review the message from the rehoming party, enter your reply in the Additional information field, and select Send information. Please do not reply to this email with personal information.",
     },
   },
   HOME_VISIT: {

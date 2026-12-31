@@ -44,7 +44,10 @@ vi.mock("next/navigation", () => ({
 
 import { mail } from "../../src/server/adoption/mail";
 import { computeEmailBindingHash } from "../../src/server/adoption/email-preference";
-import { createFollowupEmailLimiter } from "../../src/server/adoption/followup-email";
+import {
+  createFollowupEmailLimiter,
+  formatTaipeiDate,
+} from "../../src/server/adoption/followup-email";
 import { seal } from "../../src/server/adoption/private-data";
 import {
   shelterTransitionApplication,
@@ -296,15 +299,18 @@ function transitionForm(fields: Record<string, string>) {
 describe("application status email end-to-end integration", () => {
   it("delivers all five shelter review transitions to the applicant only, preserves privacy, and ignores owner supplement/other applicants", async () => {
     await createPet("pet-1", "sh-a", "橘子");
-    await client.adoptionApplication.create({
+    const app1 = await client.adoptionApplication.create({
       data: {
         id: "app-1",
         userId: "adopter-zh",
         petId: "pet-1",
         status: "SUBMITTED",
+        submittedAt: new Date("2026-03-01T17:30:00Z"),
         answers: seal({ answers: { name: "私密姓名", phone: "0912345678" } }),
       },
     });
+    const app1TaipeiDate = formatTaipeiDate(app1.submittedAt!);
+    expect(app1TaipeiDate).toBe("2026-03-02");
     await client.adoptionApplication.create({
       data: {
         id: "app-other",
@@ -341,9 +347,17 @@ describe("application status email end-to-end integration", () => {
       transitionForm({ id: "app-1", to: "NEED_INFO", note: "私密補件說明ABC" }),
     );
     expect(sent).toHaveLength(2);
-    expect(sent[1].subject).toBe("浪抵家｜領養申請需要補充資料");
+    expect(sent[1].subject).toBe("浪抵家｜領養申請待補件");
+    expect(sent[1].text).toContain(
+      `您在 ${app1TaipeiDate} 送出的 橘子 領養申請，目前進度為「請補件」。`,
+    );
+    expect(sent[1].text).toContain(
+      "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明，在「補充資料」欄填寫回覆，按「送出補件」。請勿直接回信提供個人資料。",
+    );
     expect(sent[1].text).not.toContain("私密補件說明ABC");
+    expect(sent[1].text).not.toMatch(/[:：;；]/);
     expect(sent[1].text).not.toContain(SITE_URL);
+    expect(sent[1].text).not.toMatch(/https?:\/\//i);
     expect(sent[1].html).toBeUndefined();
 
     // 3. Owner supplement NEED_INFO -> IN_REVIEW (MUST NOT email via GAS)
@@ -474,6 +488,13 @@ describe("application status email end-to-end integration", () => {
     );
     expect(sent).toHaveLength(1);
     const firstId = sent[0].notificationId;
+    expect(sent[0].subject).toBe("浪抵家｜領養申請待補件");
+    expect(sent[0].text).toContain(
+      "您送出的 布丁 領養申請，目前進度為「請補件」。",
+    );
+    expect(sent[0].text).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(sent[0].text).not.toContain("First request");
+    expect(sent[0].html).toBeUndefined();
 
     // Adopter supplements back to IN_REVIEW (no email)
     context.actor = { id: "adopter-zh", role: "ADOPTER", shelterId: null };
@@ -510,6 +531,56 @@ describe("application status email end-to-end integration", () => {
     );
     expect(sent).toHaveLength(2);
     expect(sent[1].notificationId).not.toBe(firstId);
+    expect(sent[1].subject).toBe("浪抵家｜領養申請待補件");
+    expect(sent[1].text).not.toContain("Second real request");
+  });
+
+  it("delivers English NEED_INFO email with aligned in-app labels, real Taipei date, no reviewer note, and pure plain text by default", async () => {
+    await client.applicationEmailPreference.deleteMany({
+      where: { userId: "adopter-en" },
+    });
+    await createPet("pet-en-info", "sh-a", "Mochi");
+    const app = await client.adoptionApplication.create({
+      data: {
+        id: "app-en-info",
+        userId: "adopter-en",
+        petId: "pet-en-info",
+        status: "IN_REVIEW",
+        submittedAt: new Date("2026-03-01T17:30:00Z"),
+        answers: seal({ answers: { name: "En Applicant" } }),
+      },
+    });
+    const expectedDate = formatTaipeiDate(app.submittedAt!);
+    expect(expectedDate).toBe("2026-03-02");
+
+    const sent: SentGasRecord[] = [];
+    vi.stubGlobal("fetch", makeGasFetch(sent));
+
+    context.actor = { id: "staff-a", role: "SHELTER_STAFF", shelterId: "sh-a" };
+    await shelterTransitionApplication(
+      transitionForm({
+        id: "app-en-info",
+        to: "NEED_INFO",
+        note: "Confidential photo note XYZ",
+      }),
+    );
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toBe("adopter-en@care-home.tw");
+    expect(sent[0].subject).toBe(
+      "LangDiJia | Adoption application information requested",
+    );
+    expect(sent[0].text).toContain(
+      "Your adoption application for Mochi submitted on 2026-03-02 is now marked as Information requested.",
+    );
+    expect(sent[0].text).toContain(
+      "Please open My account → Applications in LangDiJia to review the message from the rehoming party, enter your reply in the Additional information field, and select Send information. Please do not reply to this email with personal information.",
+    );
+    expect(sent[0].text).not.toContain("Confidential photo note XYZ");
+    expect(sent[0].text).not.toMatch(/[:：;；]/);
+    expect(sent[0].text).not.toContain(SITE_URL);
+    expect(sent[0].text).not.toMatch(/https?:\/\//i);
+    expect(sent[0].html).toBeUndefined();
   });
 
   it("deduplicates concurrent and sequential mail.deliver calls for the same notificationId via DB claim", async () => {

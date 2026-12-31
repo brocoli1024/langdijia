@@ -343,6 +343,15 @@ describe("register default email preference", () => {
     );
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe("new-member@care-home.tw");
-    expect(sent[0].subject).toBe("浪抵家｜領養申請需要補充資料");
+    expect(sent[0].subject).toBe("浪抵家｜領養申請待補件");
+    expect(sent[0].text).toContain("花生");
+    expect(sent[0].text).toContain("「請補件」");
+    expect(sent[0].text).toContain("「我的帳戶」→「領養進度」");
+    expect(sent[0].text).toContain("「補充資料」");
+    expect(sent[0].text).toContain("「送出補件」");
+    expect(sent[0].text).toContain("請勿直接回信提供個人資料");
+    expect(sent[0].text).not.toContain("請補充照片");
+    expect(sent[0].text).not.toMatch(/[:：;；]/);
+    expect(sent[0].text).not.toMatch(/https?:\/\//i);
   });
 });
