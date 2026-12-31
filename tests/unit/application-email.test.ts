@@ -155,6 +155,18 @@ describe("application status email AC2 copy & AC3 plain-text rendering", () => {
           submittedAt: null,
         },
       });
+      const zhMultipart = renderApplicationStatusEmail({
+        locale: "zh-TW",
+        format: "multipart",
+        context: {
+          kind: "application_status",
+          status,
+          petName: "Mochi & Boba",
+          submittedAt: submittedUtc,
+        },
+        recipientNickname: "阿明",
+        recipientName: "王大明",
+      });
       const enDefault = renderApplicationStatusEmail({
         locale: "en",
         context: {
@@ -203,11 +215,26 @@ describe("application status email AC2 copy & AC3 plain-text rendering", () => {
       expect(zhFallback.text).not.toContain("null");
       expect(zhFallback.text).not.toContain("undefined");
 
-      // Accurate manual path, no links/URLs/colons/semicolons
+      // Accurate manual path, consistent 5 short paragraphs separated by blank lines, no links/URLs/colons/semicolons
       expect(zhDefault.text).toContain("「我的帳戶」→「領養進度」");
       expect(enDefault.text).toContain("My account → Applications");
-      expect(zhDefault.text.split("\n\n")).toHaveLength(4);
-      expect(enDefault.text.split("\n\n")).toHaveLength(4);
+      expect(zhDefault.text.split("\n\n")).toHaveLength(5);
+      expect(enDefault.text.split("\n\n")).toHaveLength(5);
+      expect(zhDefault.text).not.toMatch(/\n{3,}|\r/);
+      expect(enDefault.text).not.toMatch(/\n{3,}|\r/);
+      for (const piece of [
+        zhDefault.subject,
+        enDefault.subject,
+        zhDefault.text,
+        enDefault.text,
+        zhMultipart.html!,
+      ]) {
+        expect(piece).not.toMatch(/https?:\/\//i);
+        expect(piece).not.toMatch(/www\./i);
+        expect(piece).not.toMatch(/mailto:|tel:/i);
+        expect(piece).not.toContain("/me/applications");
+        expect(piece).not.toContain(SITE_URL);
+      }
       for (const piece of [
         zhDefault.subject,
         enDefault.subject,
@@ -215,18 +242,24 @@ describe("application status email AC2 copy & AC3 plain-text rendering", () => {
         enDefault.text,
       ]) {
         expect(piece).not.toMatch(/[:：;；]/);
-        expect(piece).not.toMatch(/https?:\/\//i);
-        expect(piece).not.toMatch(/www\./i);
-        expect(piece).not.toContain("/me/applications");
-        expect(piece).not.toContain(SITE_URL);
       }
 
       // Multipart toggle preserves exact-parity minimal HTML with escaping and zero links/tags
+      expect(zhMultipart.html).toContain('<!doctype html><html lang="zh-Hant">');
+      expect(zhMultipart.html).toContain("Mochi &amp; Boba");
+      expect(zhMultipart.html).not.toMatch(
+        /<(?:a|button|img|style|script|link|svg|iframe|div|hr|h1)\b/i,
+      );
+      expect(zhMultipart.html).not.toContain("href=");
+      expect(extractHtmlParagraphs(zhMultipart.html!)).toEqual(
+        zhMultipart.text.split("\n\n"),
+      );
       expect(enMultipart.html).toContain('<!doctype html><html lang="en">');
       expect(enMultipart.html).toContain("Mochi &amp; Boba");
       expect(enMultipart.html).not.toMatch(
         /<(?:a|button|img|style|script|link|svg|iframe|div|hr|h1)\b/i,
       );
+      expect(enMultipart.html).not.toContain("href=");
       expect(extractHtmlParagraphs(enMultipart.html!)).toEqual(
         enMultipart.text.split("\n\n"),
       );
@@ -386,13 +419,15 @@ describe("application status email AC2 copy & AC3 plain-text rendering", () => {
     expect(zhWithDate.text.split("\n\n")).toEqual([
       "阿明 您好，",
       "您於 2026-03-02 送出的 橘子 領養申請目前為「請補件」。",
-      "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明。在「補充資料」欄填寫回覆後，按「送出補件」。為保護您的隱私，請勿直接回信提供個人資料。",
+      "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明。在「補充資料」欄填寫回覆後，按「送出補件」。",
+      "為保護您的隱私，請勿直接回信提供個人資料。",
       "浪抵家 領養關懷中心",
     ]);
     expect(zhWithoutDate.text.split("\n\n")).toEqual([
       "您好，",
       "您送出的 橘子 領養申請目前為「請補件」。",
-      "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明。在「補充資料」欄填寫回覆後，按「送出補件」。為保護您的隱私，請勿直接回信提供個人資料。",
+      "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明。在「補充資料」欄填寫回覆後，按「送出補件」。",
+      "為保護您的隱私，請勿直接回信提供個人資料。",
       "浪抵家 領養關懷中心",
     ]);
     expect(zhInvalidDate.text).toBe(zhWithoutDate.text);
@@ -405,13 +440,15 @@ describe("application status email AC2 copy & AC3 plain-text rendering", () => {
     expect(enWithDate.text.split("\n\n")).toEqual([
       "Hello Alex,",
       "Your adoption application for Mochi & Boba, submitted on 2026-03-02, is now marked as Information requested.",
-      "Open My account → Applications in LangDiJia to view the rehoming party's note. Enter your reply in the Additional information field, then select Send information. For your privacy, please do not reply to this email with personal information.",
+      "Open My account → Applications in LangDiJia to view the rehoming party's note. Enter your reply in the Additional information field, then select Send information.",
+      "For your privacy, please do not reply to this email with personal information.",
       "LangDiJia Adoption Care",
     ]);
     expect(enWithoutDate.text.split("\n\n")).toEqual([
       "Hello,",
       "Your adoption application for Mochi & Boba is now marked as Information requested.",
-      "Open My account → Applications in LangDiJia to view the rehoming party's note. Enter your reply in the Additional information field, then select Send information. For your privacy, please do not reply to this email with personal information.",
+      "Open My account → Applications in LangDiJia to view the rehoming party's note. Enter your reply in the Additional information field, then select Send information.",
+      "For your privacy, please do not reply to this email with personal information.",
       "LangDiJia Adoption Care",
     ]);
     expect(enWithDate.text.match(/Information requested/g)).toHaveLength(1);
@@ -522,6 +559,25 @@ describe("application status email AC2 copy & AC3 plain-text rendering", () => {
     }
     expect(sanitizeRecipientGreetingName("不安全.com", "安全暱稱")).toBe(
       "安全暱稱",
+    );
+
+    // Special HTML characters allowed in names/pet names are escaped and match decoded plain text
+    const specialRendered = renderApplicationStatusEmail({
+      locale: "en",
+      format: "multipart",
+      context: {
+        kind: "application_status",
+        status: "HOME_VISIT",
+        petName: 'Ben & Jerry\'s "Cat"',
+      },
+      recipientNickname: "Sam & Jo",
+    });
+    expect(specialRendered.html).toContain("Sam &amp; Jo");
+    expect(specialRendered.html).toContain(
+      "Ben &amp; Jerry&#39;s &quot;Cat&quot;",
+    );
+    expect(extractHtmlParagraphs(specialRendered.html!)).toEqual(
+      specialRendered.text.split("\n\n"),
     );
   });
 });

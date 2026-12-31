@@ -75,6 +75,7 @@ interface StatusCopy {
 interface LocaleChrome {
   lang: "zh-Hant" | "en";
   greeting: (safeName: string | null) => string;
+  privacyNote: string;
   signOff: string;
 }
 
@@ -89,11 +90,15 @@ const LOCALE_CHROME: Readonly<Record<"zh" | "en", LocaleChrome>> = {
   zh: {
     lang: "zh-Hant",
     greeting: (safeName) => (safeName ? `${safeName} 您好，` : "您好，"),
+    privacyNote:
+      "為保護您的隱私，請勿直接回信提供個人資料。",
     signOff: "浪抵家 領養關懷中心",
   },
   en: {
     lang: "en",
     greeting: (safeName) => (safeName ? `Hello ${safeName},` : "Hello,"),
+    privacyNote:
+      "For your privacy, please do not reply to this email with personal information.",
     signOff: "LangDiJia Adoption Care",
   },
 };
@@ -138,7 +143,7 @@ const STATUS_COPY: Readonly<
           ? `您於 ${submittedDate} 送出的 ${petName} 領養申請目前為「請補件」。`
           : `您送出的 ${petName} 領養申請目前為「請補件」。`,
       closing:
-        "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明。在「補充資料」欄填寫回覆後，按「送出補件」。為保護您的隱私，請勿直接回信提供個人資料。",
+        "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明。在「補充資料」欄填寫回覆後，按「送出補件」。",
     },
     en: {
       subject: (petName) =>
@@ -150,7 +155,7 @@ const STATUS_COPY: Readonly<
           ? `Your adoption application for ${petName}, submitted on ${submittedDate}, is now marked as Information requested.`
           : `Your adoption application for ${petName} is now marked as Information requested.`,
       closing:
-        "Open My account → Applications in LangDiJia to view the rehoming party's note. Enter your reply in the Additional information field, then select Send information. For your privacy, please do not reply to this email with personal information.",
+        "Open My account → Applications in LangDiJia to view the rehoming party's note. Enter your reply in the Additional information field, then select Send information.",
     },
   },
   HOME_VISIT: {
@@ -380,6 +385,7 @@ export function renderApplicationStatusEmail(params: {
     chrome.greeting(safeRecipient),
     copy.summary(safePetName, submittedDate),
     copy.closing,
+    chrome.privacyNote,
     chrome.signOff,
   ];
 

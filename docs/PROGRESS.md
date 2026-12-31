@@ -266,3 +266,5 @@ org-027 本機驗收通過。型別檢查、lint（略過 cinema-hf 與產生的
   - 結果：已通過 `pnpm exec vitest run tests/unit/gas-bridge.test.ts tests/unit/application-email.test.ts tests/integration/application-email.test.ts tests/integration/register-email-preference.test.ts`（4/4 檔，22/22 測試）。累計 patch 存至 `.local/mail051-2.patch`。
 - 階段 3：優化五類領養進度中英文內文（自然有溫度簡明，含稱呼、可缺日期、毛孩名、明確狀態與正確下一步；補件含「補充資料」「送出補件」與隱私提醒；核准明確不暗示已完成），保留純文字預設與 multipart 相容並測全部五種狀態。
   - 結果：已通過 `pnpm exec vitest run tests/unit/application-email.test.ts tests/unit/gas-bridge.test.ts tests/integration/application-email.test.ts tests/integration/register-email-preference.test.ts`（4/4 檔，22/22 測試）。累計 patch 存至 `.local/mail051-3.patch`。
+- 階段 4：統一五類領養進度信為短段落排版（稱呼、狀態摘要、操作步驟、隱私提醒、署名共 5 段，以固定空行 `\n\n` 分隔），並驗證純文字與 multipart 內容完全一致、HTML 跳脫與無外部連結。
+  - 結果：已通過 `pnpm exec vitest run tests/unit/application-email.test.ts tests/unit/gas-bridge.test.ts tests/integration/application-email.test.ts tests/integration/register-email-preference.test.ts`（4/4 檔，22/22 測試）。累計 patch 存至 `.local/mail051-4.patch`。

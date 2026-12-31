@@ -353,7 +353,10 @@ describe("application status email end-to-end integration", () => {
       `您於 ${app1TaipeiDate} 送出的 橘子 領養申請目前為「請補件」。`,
     );
     expect(sent[1].text).toContain(
-      "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明。在「補充資料」欄填寫回覆後，按「送出補件」。為保護您的隱私，請勿直接回信提供個人資料。",
+      "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明。在「補充資料」欄填寫回覆後，按「送出補件」。",
+    );
+    expect(sent[1].text).toContain(
+      "為保護您的隱私，請勿直接回信提供個人資料。",
     );
     expect(sent[1].text).not.toContain("私密補件說明ABC");
     expect(sent[1].text).not.toMatch(/[:：;；]/);
@@ -579,7 +582,10 @@ describe("application status email end-to-end integration", () => {
       "Your adoption application for Mochi, submitted on 2026-03-02, is now marked as Information requested.",
     );
     expect(sent[0].text).toContain(
-      "Open My account → Applications in LangDiJia to view the rehoming party's note. Enter your reply in the Additional information field, then select Send information. For your privacy, please do not reply to this email with personal information.",
+      "Open My account → Applications in LangDiJia to view the rehoming party's note. Enter your reply in the Additional information field, then select Send information.",
+    );
+    expect(sent[0].text).toContain(
+      "For your privacy, please do not reply to this email with personal information.",
     );
     expect(sent[0].text).not.toContain("Confidential photo note XYZ");
     expect(sent[0].text).not.toMatch(/[:：;；]/);
