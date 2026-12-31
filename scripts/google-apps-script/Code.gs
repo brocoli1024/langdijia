@@ -14,7 +14,7 @@
 
 const SECRET_PROPERTY_KEY = "GAS_SHARED_SECRET";
 const DEDUP_PREFIX = "sent_nid_";
-const SENDER_NAME = "浪抵家｜領養關懷中心";
+const SENDER_NAME = "浪抵家";
 
 const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
 // 涵蓋完整有效窗：ts 可領先現在 5 分鐘，且在 ts + 5 分鐘前皆有效（最長 10 分鐘），故保留 15 分鐘。

@@ -257,3 +257,8 @@ org-027 本機驗收通過。型別檢查、lint（略過 cinema-hf 與產生的
 
 ## 2026-12-31 info-048 第 1 輪
 已完成：優化 `NEED_INFO` 中英文領養進度通知主旨與安全補件指引文案（繁中採不含冒號的「浪抵家｜領養申請待補件」、英文採「LangDiJia | Adoption application information requested」並對齊站內 `Information requested`、`Additional information`、`Send information`、`My account → Applications`），保留原稱呼、隱私、不寫入備註、無連結、無冒號/分號、純文字/雙格式、即時優先、去重及其他四種信件。補齊雙語/日期有無/安全/操作路徑專屬單元測試與真實流程整合測試（修正測試夾具 `submittedAt` 欄位以分別驗證有日期與空值降級）。驗證結果：目標測試 3/3 檔（16/16）、`pnpm test` 42/42 檔（322/322）、`pnpm typecheck`、`pnpm run lint --ignore-pattern "cinema-hf/**" --ignore-pattern ".local/verify032.cjs"`、`git diff --check` 均通過（未執行真實寄信、連線外部服務、git 寫入或部署；不保證入匣）。
+
+## 2027-01-01 mail-051 第 1 輪
+進行中，分五階段依序實作並保存累計 patch 至 `.local/mail051-1.patch`～`-5.patch`：
+- 階段 1：僅將 `scripts/google-apps-script/Code.gs` 的 `SENDER_NAME` 改為 `浪抵家`，並以 `node:vm` 驗證 `MailApp.sendEmail` 與去重。
+  - 結果：已通過 `pnpm exec vitest run tests/unit/gas-bridge.test.ts`（1/1 檔，6/6 測試）。累計 patch 存至 `.local/mail051-1.patch`。

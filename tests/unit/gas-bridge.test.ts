@@ -304,7 +304,7 @@ describe("Code.gs GAS V8 bridge via node:vm", () => {
     expect(zhResult).toEqual({ ok: true, id: "note-zh-020", attempts: 1 });
     expect(gas.sentEmails).toHaveLength(1);
     expect(gas.sentEmails[0].to).toBe(RECIPIENT);
-    expect(gas.sentEmails[0].name).toBe("浪抵家｜領養關懷中心");
+    expect(gas.sentEmails[0].name).toBe("浪抵家");
     expect(gas.sentEmails[0].subject).toContain("浪抵家");
     expect(gas.sentEmails[0].body).toContain("豆漿");
     expect(gas.sentEmails[0].body).toContain("2026-03-02");
@@ -683,7 +683,7 @@ describe("Code.gs GAS V8 bridge via node:vm", () => {
     expect(first).toEqual({ ok: true, id: "app-status-041-1", attempts: 1 });
     expect(gas.sentEmails).toHaveLength(1);
     expect(gas.sentEmails[0].to).toBe(RECIPIENT);
-    expect(gas.sentEmails[0].name).toBe("浪抵家｜領養關懷中心");
+    expect(gas.sentEmails[0].name).toBe("浪抵家");
     expect(gas.sentEmails[0].subject).toBe("浪抵家｜領養申請進入家訪階段");
     expect(gas.sentEmails[0].subject).not.toContain("豆漿");
     expect(gas.sentEmails[0].body).toContain("豆漿");
@@ -757,7 +757,7 @@ describe("Code.gs GAS V8 bridge via node:vm", () => {
     expect(second).toEqual({ ok: true, id: "app-status-041-2", attempts: 1 });
     expect(bridgeFetch).toHaveBeenCalledTimes(6);
     expect(gas.sentEmails).toHaveLength(2);
-    expect(gas.sentEmails[1].name).toBe("浪抵家｜領養關懷中心");
+    expect(gas.sentEmails[1].name).toBe("浪抵家");
     expect(gas.sentEmails[1].subject).toBe(
       "LangDiJia | Adoption application approved",
     );
