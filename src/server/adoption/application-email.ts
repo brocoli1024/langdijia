@@ -109,9 +109,10 @@ const STATUS_COPY: Readonly<
           : "浪抵家｜領養申請已開始審核",
       summary: (petName, submittedDate) =>
         submittedDate
-          ? `收容與送養團隊已收到並開始閱讀您於 ${submittedDate} 送出的 ${petName} 領養申請。目前無須補充其他資料，有新進展會再通知您。`
-          : `收容與送養團隊已開始閱讀您領養 ${petName} 的申請資料。目前無須補充其他資料，有新進展會再通知您。`,
-      closing: "想隨時查看審核進度，可前往浪抵家的「我的帳戶」→「領養進度」。",
+          ? `謝謝您的申請，您於 ${submittedDate} 送出的 ${petName} 領養申請，目前進度為「審核中」，送養團隊正仔細閱讀中。`
+          : `謝謝您的申請，您送出的 ${petName} 領養申請，目前進度為「審核中」，送養團隊正仔細閱讀中。`,
+      closing:
+        "目前無須補充其他資料，若有新進展會再通知您。您也可隨時前往浪抵家的「我的帳戶」→「領養進度」查看狀態。",
     },
     en: {
       subject: (petName) =>
@@ -120,10 +121,10 @@ const STATUS_COPY: Readonly<
           : "LangDiJia | Adoption application in review",
       summary: (petName, submittedDate) =>
         submittedDate
-          ? `The rehoming team has started reviewing your ${petName} adoption application submitted on ${submittedDate}. Nothing else is needed from you right now, and we will update you when there is news.`
-          : `The rehoming team has started reviewing your application to adopt ${petName}. Nothing else is needed from you right now, and we will update you when there is news.`,
+          ? `Thank you for applying. Your adoption application for ${petName}, submitted on ${submittedDate}, is now in review while the rehoming team reads through it.`
+          : `Thank you for applying. Your adoption application for ${petName} is now in review while the rehoming team reads through it.`,
       closing:
-        "Whenever you want to check progress, open My account → Applications in LangDiJia.",
+        "Nothing else is needed from you right now, and we will update you when there is news. You can check the latest status anytime under My account → Applications in LangDiJia.",
     },
   },
   NEED_INFO: {
@@ -134,10 +135,10 @@ const STATUS_COPY: Readonly<
           : "浪抵家｜領養申請待補件",
       summary: (petName, submittedDate) =>
         submittedDate
-          ? `您在 ${submittedDate} 送出的 ${petName} 領養申請，目前進度為「請補件」。`
-          : `您送出的 ${petName} 領養申請，目前進度為「請補件」。`,
+          ? `您於 ${submittedDate} 送出的 ${petName} 領養申請目前為「請補件」。`
+          : `您送出的 ${petName} 領養申請目前為「請補件」。`,
       closing:
-        "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明，在「補充資料」欄填寫回覆，按「送出補件」。請勿直接回信提供個人資料。",
+        "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明。在「補充資料」欄填寫回覆後，按「送出補件」。為保護您的隱私，請勿直接回信提供個人資料。",
     },
     en: {
       subject: (petName) =>
@@ -146,10 +147,10 @@ const STATUS_COPY: Readonly<
           : "LangDiJia | Adoption application information requested",
       summary: (petName, submittedDate) =>
         submittedDate
-          ? `Your adoption application for ${petName} submitted on ${submittedDate} is now marked as Information requested.`
+          ? `Your adoption application for ${petName}, submitted on ${submittedDate}, is now marked as Information requested.`
           : `Your adoption application for ${petName} is now marked as Information requested.`,
       closing:
-        "Please open My account → Applications in LangDiJia to review the message from the rehoming party, enter your reply in the Additional information field, and select Send information. Please do not reply to this email with personal information.",
+        "Open My account → Applications in LangDiJia to view the rehoming party's note. Enter your reply in the Additional information field, then select Send information. For your privacy, please do not reply to this email with personal information.",
     },
   },
   HOME_VISIT: {
@@ -160,9 +161,10 @@ const STATUS_COPY: Readonly<
           : "浪抵家｜領養申請進入家訪階段",
       summary: (petName, submittedDate) =>
         submittedDate
-          ? `您於 ${submittedDate} 送出的 ${petName} 領養申請已推進至家訪階段。家訪時間與方式仍待雙方協調，請與送養方確認方便的時段。`
-          : `您領養 ${petName} 的申請已推進至家訪階段。家訪時間與方式仍待雙方協調，請與送養方確認方便的時段。`,
-      closing: "後續安排與紀錄都整理在浪抵家的「我的帳戶」→「領養進度」。",
+          ? `感謝您的配合，您於 ${submittedDate} 送出的 ${petName} 領養申請已進入「家訪」階段。`
+          : `感謝您的配合，您送出的 ${petName} 領養申請已進入「家訪」階段。`,
+      closing:
+        "家訪時間與方式仍待雙方協調，請前往浪抵家的「我的帳戶」→「領養進度」查看說明，並與送養方確認方便的時段。",
     },
     en: {
       subject: (petName) =>
@@ -171,10 +173,10 @@ const STATUS_COPY: Readonly<
           : "LangDiJia | Adoption application moved to home visit",
       summary: (petName, submittedDate) =>
         submittedDate
-          ? `Your ${petName} adoption application submitted on ${submittedDate} has moved into the home visit stage. Scheduling is still open, so please coordinate a suitable time with the rehoming party.`
-          : `Your application to adopt ${petName} has moved into the home visit stage. Scheduling is still open, so please coordinate a suitable time with the rehoming party.`,
+          ? `Thank you for your time. Your adoption application for ${petName}, submitted on ${submittedDate}, has moved to the home visit stage.`
+          : `Thank you for your time. Your adoption application for ${petName} has moved to the home visit stage.`,
       closing:
-        "You can follow the latest arrangements anytime under My account → Applications in LangDiJia.",
+        "Home visit timing and format are still to be coordinated. Please open My account → Applications in LangDiJia to check the latest updates and arrange a suitable time with the rehoming party.",
     },
   },
   APPROVED: {
@@ -185,9 +187,10 @@ const STATUS_COPY: Readonly<
           : "浪抵家｜領養申請已核准",
       summary: (petName, submittedDate) =>
         submittedDate
-          ? `恭喜您，您於 ${submittedDate} 送出的 ${petName} 領養申請已獲核准。接下來的交接時間與方式仍需與送養方共同安排。`
-          : `恭喜您，您領養 ${petName} 的申請已獲核准。接下來的交接時間與方式仍需與送養方共同安排。`,
-      closing: "請至浪抵家的「我的帳戶」→「領養進度」確認後續交接步驟。",
+          ? `恭喜您，您於 ${submittedDate} 送出的 ${petName} 領養申請目前為「已核准」。`
+          : `恭喜您，您送出的 ${petName} 領養申請目前為「已核准」。`,
+      closing:
+        "核准尚未代表領養流程完成，接下來的交接時間與方式仍需與送養方共同安排。請至浪抵家的「我的帳戶」→「領養進度」確認後續交接步驟。",
     },
     en: {
       subject: (petName) =>
@@ -196,10 +199,10 @@ const STATUS_COPY: Readonly<
           : "LangDiJia | Adoption application approved",
       summary: (petName, submittedDate) =>
         submittedDate
-          ? `Congratulations, your ${petName} adoption application submitted on ${submittedDate} has been approved. Handoff timing and details still need to be arranged with the rehoming party.`
-          : `Congratulations, your application to adopt ${petName} has been approved. Handoff timing and details still need to be arranged with the rehoming party.`,
+          ? `Congratulations. Your adoption application for ${petName}, submitted on ${submittedDate}, has been approved.`
+          : `Congratulations. Your adoption application for ${petName} has been approved.`,
       closing:
-        "Open My account → Applications in LangDiJia to coordinate the next handoff steps.",
+        "Approval does not mean the adoption is complete yet. Handoff timing and details still need to be arranged with the rehoming party. Please open My account → Applications in LangDiJia to coordinate the next handoff steps.",
     },
   },
   REJECTED: {
@@ -210,9 +213,10 @@ const STATUS_COPY: Readonly<
           : "浪抵家｜領養申請未通過",
       summary: (petName, submittedDate) =>
         submittedDate
-          ? `謝謝您於 ${submittedDate} 提出申請，願意給 ${petName} 一個家的機會。很遺憾這次並未通過審核，衷心祝福您未來遇見合適的夥伴。`
-          : `謝謝您提出申請，願意給 ${petName} 一個家的機會。很遺憾這次並未通過審核，衷心祝福您未來遇見合適的夥伴。`,
-      closing: "審核結果已同步更新於浪抵家的「我的帳戶」→「領養進度」。",
+          ? `謝謝您於 ${submittedDate} 提出申請，願意給 ${petName} 一個家的機會。很遺憾，這份申請本次「未通過」審核。`
+          : `謝謝您提出申請，願意給 ${petName} 一個家的機會。很遺憾，這份申請本次「未通過」審核。`,
+      closing:
+        "審核結果已同步更新於浪抵家的「我的帳戶」→「領養進度」。衷心感謝您的愛心，也祝福您未來遇見合適的毛孩夥伴。",
     },
     en: {
       subject: (petName) =>
@@ -221,10 +225,10 @@ const STATUS_COPY: Readonly<
           : "LangDiJia | Adoption application not approved",
       summary: (petName, submittedDate) =>
         submittedDate
-          ? `Thank you for applying on ${submittedDate} and offering ${petName} a home. We are sorry to share that this application was not approved, and we appreciate your care for animals.`
-          : `Thank you for offering ${petName} a home. We are sorry to share that this application was not approved, and we appreciate your care for animals.`,
+          ? `Thank you for applying on ${submittedDate} and offering ${petName} a home. We are sorry to share that this application was not approved.`
+          : `Thank you for offering ${petName} a home. We are sorry to share that this application was not approved.`,
       closing:
-        "The updated result is available in My account → Applications in LangDiJia.",
+        "The updated status is available under My account → Applications in LangDiJia. Thank you for your kindness, and we hope you meet the right companion in the future.",
     },
   },
 };

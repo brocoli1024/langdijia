@@ -239,6 +239,60 @@ describe("application status email AC2 copy & AC3 plain-text rendering", () => {
     expect(enSubjects.size).toBe(5);
     expect(zhBodies.size).toBe(5);
     expect(enBodies.size).toBe(5);
+
+    // Verify explicit status, next step, and non-completion clarity for every status
+    const expectedStatusCopy: Readonly<
+      Record<
+        ApplicationEmailStatus,
+        { zh: readonly string[]; en: readonly string[] }
+      >
+    > = {
+      IN_REVIEW: {
+        zh: ["「審核中」", "目前無須補充其他資料"],
+        en: ["in review", "Nothing else is needed from you right now"],
+      },
+      NEED_INFO: {
+        zh: ["「請補件」", "「補充資料」", "「送出補件」", "請勿直接回信提供個人資料"],
+        en: [
+          "Information requested",
+          "Additional information",
+          "Send information",
+          "do not reply to this email with personal information",
+        ],
+      },
+      HOME_VISIT: {
+        zh: ["「家訪」", "家訪時間與方式仍待雙方協調"],
+        en: ["home visit", "still to be coordinated"],
+      },
+      APPROVED: {
+        zh: ["「已核准」", "核准尚未代表領養流程完成", "交接時間與方式仍需與送養方共同安排"],
+        en: [
+          "has been approved",
+          "Approval does not mean the adoption is complete yet",
+          "Handoff timing and details still need to be arranged",
+        ],
+      },
+      REJECTED: {
+        zh: ["「未通過」", "衷心感謝您的愛心"],
+        en: ["not approved", "Thank you for your kindness"],
+      },
+    };
+    for (const status of APPLICATION_EMAIL_STATUSES) {
+      const zh = renderApplicationStatusEmail({
+        locale: "zh-TW",
+        context: { kind: "application_status", status, petName: "橘子" },
+      });
+      const en = renderApplicationStatusEmail({
+        locale: "en",
+        context: { kind: "application_status", status, petName: "Mochi" },
+      });
+      for (const token of expectedStatusCopy[status].zh) {
+        expect(zh.text, `${status} zh missing ${token}`).toContain(token);
+      }
+      for (const token of expectedStatusCopy[status].en) {
+        expect(en.text, `${status} en missing ${token}`).toContain(token);
+      }
+    }
   });
 
   it("renders NEED_INFO with exact bilingual subject, safe supplement path, optional Taipei date degradation, and strict safety checks", () => {
@@ -331,14 +385,14 @@ describe("application status email AC2 copy & AC3 plain-text rendering", () => {
     // Exact Traditional Chinese wording with date and natural degradation without date
     expect(zhWithDate.text.split("\n\n")).toEqual([
       "阿明 您好，",
-      "您在 2026-03-02 送出的 橘子 領養申請，目前進度為「請補件」。",
-      "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明，在「補充資料」欄填寫回覆，按「送出補件」。請勿直接回信提供個人資料。",
+      "您於 2026-03-02 送出的 橘子 領養申請目前為「請補件」。",
+      "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明。在「補充資料」欄填寫回覆後，按「送出補件」。為保護您的隱私，請勿直接回信提供個人資料。",
       "浪抵家 領養關懷中心",
     ]);
     expect(zhWithoutDate.text.split("\n\n")).toEqual([
       "您好，",
-      "您送出的 橘子 領養申請，目前進度為「請補件」。",
-      "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明，在「補充資料」欄填寫回覆，按「送出補件」。請勿直接回信提供個人資料。",
+      "您送出的 橘子 領養申請目前為「請補件」。",
+      "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明。在「補充資料」欄填寫回覆後，按「送出補件」。為保護您的隱私，請勿直接回信提供個人資料。",
       "浪抵家 領養關懷中心",
     ]);
     expect(zhInvalidDate.text).toBe(zhWithoutDate.text);
@@ -350,14 +404,14 @@ describe("application status email AC2 copy & AC3 plain-text rendering", () => {
     // English wording aligned with in-app labels and safe reply guidance
     expect(enWithDate.text.split("\n\n")).toEqual([
       "Hello Alex,",
-      "Your adoption application for Mochi & Boba submitted on 2026-03-02 is now marked as Information requested.",
-      "Please open My account → Applications in LangDiJia to review the message from the rehoming party, enter your reply in the Additional information field, and select Send information. Please do not reply to this email with personal information.",
+      "Your adoption application for Mochi & Boba, submitted on 2026-03-02, is now marked as Information requested.",
+      "Open My account → Applications in LangDiJia to view the rehoming party's note. Enter your reply in the Additional information field, then select Send information. For your privacy, please do not reply to this email with personal information.",
       "LangDiJia Adoption Care",
     ]);
     expect(enWithoutDate.text.split("\n\n")).toEqual([
       "Hello,",
       "Your adoption application for Mochi & Boba is now marked as Information requested.",
-      "Please open My account → Applications in LangDiJia to review the message from the rehoming party, enter your reply in the Additional information field, and select Send information. Please do not reply to this email with personal information.",
+      "Open My account → Applications in LangDiJia to view the rehoming party's note. Enter your reply in the Additional information field, then select Send information. For your privacy, please do not reply to this email with personal information.",
       "LangDiJia Adoption Care",
     ]);
     expect(enWithDate.text.match(/Information requested/g)).toHaveLength(1);
@@ -368,7 +422,7 @@ describe("application status email AC2 copy & AC3 plain-text rendering", () => {
     // Unsafe pet name and recipient degrade naturally; multipart HTML mirrors plain text without links
     expect(enMultipartUnsafe.text.startsWith("Hello,")).toBe(true);
     expect(enMultipartUnsafe.text).toContain(
-      "Your adoption application for the pet submitted on 2026-03-02 is now marked as Information requested.",
+      "Your adoption application for the pet, submitted on 2026-03-02, is now marked as Information requested.",
     );
     expect(enMultipartUnsafe.html).toContain('<!doctype html><html lang="en">');
     expect(enMultipartUnsafe.html).not.toMatch(

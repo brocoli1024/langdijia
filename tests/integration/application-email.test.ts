@@ -350,10 +350,10 @@ describe("application status email end-to-end integration", () => {
     expect(sent[1].subject).toBe("浪抵家｜橘子 領養申請待補件");
     expect(sent[1].subject).not.toContain("私密補件說明ABC");
     expect(sent[1].text).toContain(
-      `您在 ${app1TaipeiDate} 送出的 橘子 領養申請，目前進度為「請補件」。`,
+      `您於 ${app1TaipeiDate} 送出的 橘子 領養申請目前為「請補件」。`,
     );
     expect(sent[1].text).toContain(
-      "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明，在「補充資料」欄填寫回覆，按「送出補件」。請勿直接回信提供個人資料。",
+      "請到浪抵家的「我的帳戶」→「領養進度」查看送養方的說明。在「補充資料」欄填寫回覆後，按「送出補件」。為保護您的隱私，請勿直接回信提供個人資料。",
     );
     expect(sent[1].text).not.toContain("私密補件說明ABC");
     expect(sent[1].text).not.toMatch(/[:：;；]/);
@@ -388,6 +388,7 @@ describe("application status email end-to-end integration", () => {
     expect(sent[2].to).toBe("adopter-zh@care-home.tw");
     expect(sent[2].subject).toBe("浪抵家｜橘子 領養申請已核准");
     expect(sent[2].subject).not.toContain("私密核准備註");
+    expect(sent[2].text).toContain("核准尚未代表領養流程完成");
     expect(sent[2].text).toContain("交接時間與方式仍需與送養方共同安排");
     expect(sent[2].text).not.toContain("私密核准備註");
     expect(sent[2].text).not.toContain(SITE_URL);
@@ -494,7 +495,7 @@ describe("application status email end-to-end integration", () => {
     const firstId = sent[0].notificationId;
     expect(sent[0].subject).toBe("浪抵家｜布丁 領養申請待補件");
     expect(sent[0].text).toContain(
-      "您送出的 布丁 領養申請，目前進度為「請補件」。",
+      "您送出的 布丁 領養申請目前為「請補件」。",
     );
     expect(sent[0].text).not.toMatch(/\d{4}-\d{2}-\d{2}/);
     expect(sent[0].text).not.toContain("First request");
@@ -575,10 +576,10 @@ describe("application status email end-to-end integration", () => {
       "LangDiJia | Mochi adoption application information requested",
     );
     expect(sent[0].text).toContain(
-      "Your adoption application for Mochi submitted on 2026-03-02 is now marked as Information requested.",
+      "Your adoption application for Mochi, submitted on 2026-03-02, is now marked as Information requested.",
     );
     expect(sent[0].text).toContain(
-      "Please open My account → Applications in LangDiJia to review the message from the rehoming party, enter your reply in the Additional information field, and select Send information. Please do not reply to this email with personal information.",
+      "Open My account → Applications in LangDiJia to view the rehoming party's note. Enter your reply in the Additional information field, then select Send information. For your privacy, please do not reply to this email with personal information.",
     );
     expect(sent[0].text).not.toContain("Confidential photo note XYZ");
     expect(sent[0].text).not.toMatch(/[:：;；]/);
