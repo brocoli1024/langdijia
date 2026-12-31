@@ -268,3 +268,10 @@ org-027 本機驗收通過。型別檢查、lint（略過 cinema-hf 與產生的
   - 結果：已通過 `pnpm exec vitest run tests/unit/application-email.test.ts tests/unit/gas-bridge.test.ts tests/integration/application-email.test.ts tests/integration/register-email-preference.test.ts`（4/4 檔，22/22 測試）。累計 patch 存至 `.local/mail051-3.patch`。
 - 階段 4：統一五類領養進度信為短段落排版（稱呼、狀態摘要、操作步驟、隱私提醒、署名共 5 段，以固定空行 `\n\n` 分隔），並驗證純文字與 multipart 內容完全一致、HTML 跳脫與無外部連結。
   - 結果：已通過 `pnpm exec vitest run tests/unit/application-email.test.ts tests/unit/gas-bridge.test.ts tests/integration/application-email.test.ts tests/integration/register-email-preference.test.ts`（4/4 檔，22/22 測試）。累計 patch 存至 `.local/mail051-4.patch`。
+- 階段 5：將同程序全域 GAS 最小起寄間隔由 1 秒改為 3 秒（`GAS_MIN_START_INTERVAL_MS = 3_000`），保留起寄節流（不因前封慢回應長阻塞）、去重、急件優先、同人一般 10 分鐘與失敗處理；以假時鐘測併發／閒置／去重並新增佇列整合測試。
+  - 限制說明：`getDefaultFollowupEmailLimiter()` 僅作用於單一 Node.js 程序（`globalThis`），跨執行個體、多程序或重啟後不共用起寄間隔狀態，亦不涵蓋 GAS 端外部直接呼叫；節流依據起寄時間而非上一封回應完成時間。
+  - 結果：已通過 `pnpm exec vitest run tests/unit/followup-email.test.ts tests/integration/application-email-queue.test.ts`（2/2 檔，24/24 測試）。累計 patch 存至 `.local/mail051-5.patch`。
+- 最終驗證：`pnpm typecheck` 通過；變更 8 份 TS 檔 `pnpm exec eslint` 通過（0 errors、0 warnings）；白名單 `git diff --check` 通過；`pnpm exec vitest run --maxWorkers=2` 通過（42/42 檔，323/323 測試）。預設並行 `pnpm test` 兩次分別為 41/42（321/323，2 項既有 OTP 測試與 tsc/eslint 並行逾時 5069ms/5153ms）與 41/42（322/323，1 項既有 OTP 測試逾時 5036ms）。未真寄信、未連外部服務、未執行 git 寫入或部署；不保證入匣。
+
+## 2027-01-01 mail-051 第 2 輪
+已完成：依 r1 REVIEW 僅修正 `src/server/adoption/application-email.ts` 中英 `privacyNote`（移除與稱呼矛盾的「不含個人資料」表述）與 `NEED_INFO` 精簡補件文案及操作指引，並同步更新 `tests/unit/application-email.test.ts`、`tests/integration/application-email.test.ts` 對應斷言（內容行數不變）。驗證：針對性測試 4/4 檔（22/22）、`pnpm typecheck`、8 份變動 TS 檔 `eslint`、白名單 `git diff --check`、全套 `vitest run --maxWorkers=2` 42/42 檔（323/323）皆通過；已更新 `.local/mail051-3.patch`、`mail051-4.patch`（移除過期 `index` 行，`git apply --cached --check` 通過且未更動索引）並重新匯出 `.local/mail051-5.patch`。未執行真寄信、連外、git 寫入或部署。

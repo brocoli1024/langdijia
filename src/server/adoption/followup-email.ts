@@ -3,7 +3,7 @@ import { taipeiDate } from "../../lib/followup-report";
 
 export const GAS_TIMEOUT_MS = 10_000;
 export const FOLLOWUP_EMAIL_MAX_ATTEMPTS = 2;
-export const GAS_MIN_START_INTERVAL_MS = 1_000;
+export const GAS_MIN_START_INTERVAL_MS = 3_000;
 const DEFAULT_429_RETRY_DELAY_MS = 1_000;
 const MAX_429_RETRY_DELAY_MS = 3_000;
 const MAX_SAFE_PET_NAME_LENGTH = 24;

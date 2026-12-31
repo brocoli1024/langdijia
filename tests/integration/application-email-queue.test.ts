@@ -27,6 +27,7 @@ import {
 } from "../../src/server/adoption/email-preference";
 import {
   createFollowupEmailLimiter,
+  GAS_MIN_START_INTERVAL_MS,
   type GasEmailWarning,
 } from "../../src/server/adoption/followup-email";
 import {
@@ -389,6 +390,136 @@ describe("AC1 durable application email queue", () => {
     expect(sent).toHaveLength(3);
     expect(sent[2].notificationId).toBe("n-q2");
     expect(sent[2].text).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+
+  it("enforces default 3-second global GAS start interval while keeping urgent priority and per-user 10-minute spacing", async () => {
+    await client.user.createMany({
+      data: [
+        {
+          id: "u-gap-1",
+          email: "gap1@care-home.tw",
+          name: "Gap One",
+          locale: "zh-TW",
+          passwordHash: "x",
+        },
+        {
+          id: "u-gap-2",
+          email: "gap2@care-home.tw",
+          name: "Gap Two",
+          locale: "en",
+          passwordHash: "x",
+        },
+      ],
+    });
+    await seedApp({
+      id: "app-gap-1",
+      userId: "u-gap-1",
+      petId: "pet-q1",
+      status: "IN_REVIEW",
+    });
+    await seedApp({
+      id: "app-gap-2",
+      userId: "u-gap-1",
+      petId: "pet-q2",
+      status: "HOME_VISIT",
+    });
+    await seedApp({
+      id: "app-gap-3",
+      userId: "u-gap-2",
+      petId: "pet-q3",
+      status: "NEED_INFO",
+    });
+    await seedNotice("n-gap-1", "u-gap-1");
+    await seedNotice("n-gap-2", "u-gap-1");
+    await seedNotice("n-gap-3", "u-gap-2");
+
+    const baseNow = Date.parse("2026-04-06T02:00:00Z");
+    let clock = baseNow;
+    const sleeps: number[] = [];
+    const startTimes: number[] = [];
+    const sent: SentRecord[] = [];
+    const defaultGapLimiter = createFollowupEmailLimiter({
+      now: () => clock,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        clock += ms;
+      },
+    });
+    expect(defaultGapLimiter.minIntervalMs).toBe(3_000);
+    expect(GAS_MIN_START_INTERVAL_MS).toBe(3_000);
+
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (url === FAKE_GAS_URL) {
+        startTimes.push(clock);
+        const envelope = JSON.parse(String(init?.body)) as { payload: string };
+        sent.push(JSON.parse(envelope.payload) as SentRecord);
+        return new Response(null, {
+          status: 302,
+          headers: { Location: GOOGLE_ECHO_URL },
+        });
+      }
+      if (url === GOOGLE_ECHO_URL) {
+        const latest = sent[sent.length - 1];
+        return new Response(
+          JSON.stringify({ ok: true, id: latest?.notificationId ?? "ok" }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    await enqueueApplicationEmailJob(
+      client,
+      {
+        notificationId: "n-gap-1",
+        applicationId: "app-gap-1",
+        userId: "u-gap-1",
+        status: "IN_REVIEW",
+      },
+      baseNow,
+    );
+    await enqueueApplicationEmailJob(
+      client,
+      {
+        notificationId: "n-gap-2",
+        applicationId: "app-gap-2",
+        userId: "u-gap-1",
+        status: "HOME_VISIT",
+      },
+      baseNow,
+    );
+    await enqueueApplicationEmailJob(
+      client,
+      {
+        notificationId: "n-gap-3",
+        applicationId: "app-gap-3",
+        userId: "u-gap-2",
+        status: "NEED_INFO",
+      },
+      baseNow,
+    );
+
+    const summary = await processApplicationEmailQueue(client, {
+      config: readyConfig,
+      now: () => clock,
+      fetchImpl: fetchMock,
+      limiter: defaultGapLimiter,
+      onWarn: () => {},
+    });
+
+    expect(summary.sent).toBe(2);
+    expect(summary.deferred).toBe(1);
+    expect(sent.map((item) => item.notificationId)).toEqual([
+      "n-gap-3",
+      "n-gap-1",
+    ]);
+    expect(startTimes).toEqual([baseNow, baseNow + 3_000]);
+    expect(sleeps).toEqual([3_000]);
+    const deferredJob = await client.applicationEmailJob.findUniqueOrThrow({
+      where: { notificationId: "n-gap-2" },
+    });
+    expect(deferredJob.state).toBe("QUEUED");
   });
 
   it("prevents concurrent double-send of two normal jobs for the same user, cancels stale/mismatched jobs, and never resends UNCONFIRMED", async () => {

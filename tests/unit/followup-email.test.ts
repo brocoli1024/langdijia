@@ -793,9 +793,9 @@ describe("sendFollowupReminderEmail GAS transport, redirect & retry", () => {
 });
 
 describe("followup email throttling & concurrent coalescing", () => {
-  it("defaults to a 1000ms start interval and enforces it across concurrent calls without blocking on earlier HTTP duration", async () => {
+  it("defaults to a 3000ms start interval and enforces it across concurrent calls without blocking on earlier HTTP duration", async () => {
     const defaultLimiter = createFollowupEmailLimiter();
-    expect(defaultLimiter.minIntervalMs).toBe(1_000);
+    expect(defaultLimiter.minIntervalMs).toBe(3_000);
 
     const clock = makeFakeClockLimiter();
     const startTimes: number[] = [];
@@ -867,17 +867,17 @@ describe("followup email throttling & concurrent coalescing", () => {
     expect(r3.ok).toBe(true);
     expect(startTimes).toEqual([
       FIXED_NOW,
-      FIXED_NOW + 1_000,
-      FIXED_NOW + 2_000,
+      FIXED_NOW + 3_000,
+      FIXED_NOW + 6_000,
     ]);
-    expect(clock.sleeps).toEqual([1_000, 1_000]);
+    expect(clock.sleeps).toEqual([3_000, 3_000]);
 
     releaseFirstResponse();
     const r1 = await p1;
     expect(r1.ok).toBe(true);
 
-    // After idle gap >= 1s, next call starts immediately without extra sleep
-    clock.advance(1_500);
+    // After idle gap >= 3s, next call starts immediately without extra sleep
+    clock.advance(3_500);
     const r4 = await sendFollowupReminderEmail({
       config: readyConfig,
       notificationId: "n-throttle-4",
@@ -894,8 +894,8 @@ describe("followup email throttling & concurrent coalescing", () => {
       onWarn: () => {},
     });
     expect(r4.ok).toBe(true);
-    expect(startTimes[3]).toBe(FIXED_NOW + 3_500);
-    expect(clock.sleeps).toEqual([1_000, 1_000]);
+    expect(startTimes[3]).toBe(FIXED_NOW + 9_500);
+    expect(clock.sleeps).toEqual([3_000, 3_000]);
   });
 
   it("coalesces concurrent calls with the same notificationId without affecting other recipients and cleans up after success or failure", async () => {
@@ -982,7 +982,7 @@ describe("followup email throttling & concurrent coalescing", () => {
       "n-other-1:bob@care-home.tw",
     ]);
     // Duplicate did not reserve an extra throttle slot
-    expect(clock.sleeps).toEqual([1_000]);
+    expect(clock.sleeps).toEqual([3_000]);
 
     // After failure, in-flight map is cleaned up so a later call runs again
     const failFetch = vi
@@ -1040,23 +1040,23 @@ describe("followup email throttling & concurrent coalescing", () => {
     let time = 100;
     const sleeps: number[] = [];
     const earlyLimiter = createFollowupEmailLimiter({
-      minIntervalMs: 1_000,
+      minIntervalMs: 3_000,
       now: () => time,
       sleep: async (ms) => {
         sleeps.push(ms);
         // Simulate waking 1ms early on the first sleep
-        time += ms === 1_000 ? 999 : ms;
+        time += ms === 3_000 ? 2_999 : ms;
       },
     });
     await earlyLimiter.run("e1", async () => "ok");
     await earlyLimiter.run("e2", async () => "ok");
-    expect(sleeps).toEqual([1_000, 1]);
-    expect(time).toBe(1_100);
+    expect(sleeps).toEqual([3_000, 1]);
+    expect(time).toBe(3_100);
 
     // Frozen clock must not infinite-loop
     const frozenSleeps: number[] = [];
     const frozenLimiter = createFollowupEmailLimiter({
-      minIntervalMs: 1_000,
+      minIntervalMs: 3_000,
       now: () => 500,
       sleep: async (ms) => {
         frozenSleeps.push(ms);
@@ -1064,12 +1064,12 @@ describe("followup email throttling & concurrent coalescing", () => {
     });
     await frozenLimiter.run("f1", async () => "ok");
     await frozenLimiter.run("f2", async () => "ok");
-    expect(frozenSleeps).toEqual([1_000]);
+    expect(frozenSleeps).toEqual([3_000]);
 
     // Skipped recipients do not call limiter.run
     let spyLimiterCalls = 0;
     const spyLimiter: FollowupEmailLimiter = {
-      minIntervalMs: 1_000,
+      minIntervalMs: 3_000,
       run<T>(_id: string, task: () => Promise<T>): Promise<T> {
         spyLimiterCalls += 1;
         return task();
