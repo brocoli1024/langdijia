@@ -275,3 +275,12 @@ org-027 本機驗收通過。型別檢查、lint（略過 cinema-hf 與產生的
 
 ## 2027-01-01 mail-051 第 2 輪
 已完成：依 r1 REVIEW 僅修正 `src/server/adoption/application-email.ts` 中英 `privacyNote`（移除與稱呼矛盾的「不含個人資料」表述）與 `NEED_INFO` 精簡補件文案及操作指引，並同步更新 `tests/unit/application-email.test.ts`、`tests/integration/application-email.test.ts` 對應斷言（內容行數不變）。驗證：針對性測試 4/4 檔（22/22）、`pnpm typecheck`、8 份變動 TS 檔 `eslint`、白名單 `git diff --check`、全套 `vitest run --maxWorkers=2` 42/42 檔（323/323）皆通過；已更新 `.local/mail051-3.patch`、`mail051-4.patch`（移除過期 `index` 行，`git apply --cached --check` 通過且未更動索引）並重新匯出 `.local/mail051-5.patch`。未執行真寄信、連外、git 寫入或部署。
+
+## 2027-01-01 inbox-053 第 1 輪
+已完成：
+1. 於 `src/app/me/notifications/NotificationSettings.tsx` 在狀態卡同一段加入條件式（`!isDemo && eligible && mailConfigured`）簡短中英文收信提示（公開寄件信箱 `langdijia.notify@gmail.com`），區分已啟用已驗證、預設啟用未驗證、待驗證三種狀態；沿用 `bodyText`（`overflow-wrap: anywhere`）與 `metaText`，避免未寄就宣稱已寄、避免與 `activeChallenge` 提示重複，亦不遮擋既有成功／錯誤回饋；新增 `tests/unit/notification-settings.test.tsx` 以 `renderToStaticMarkup` + mock actions 測中英、啟用、未驗證、排除條件與去重（7/7）。
+2. 於 `tests/integration/application-email.test.ts` 新增獨立整合測試（不修改既有惡意輸入／邊界案例），以自然毛孩名小花、布丁、橘子、奶茶、黑糖與自然會員名（保留 DB 內部識別）逐一實測全部五種狀態（`IN_REVIEW`、`NEED_INFO`、`HOME_VISIT`、`APPROVED`、`REJECTED`）之主旨與內容不含內部測試 ID／審核備註、收件者正確、站內通知一致及去重。
+3. 新增精簡繁中 `docs/EMAIL_DELIVERY_CHECK.md` 人工驗收清單與兩張空白匿名紀錄表（7–14 天冷卻期、3–5 名未收過且本人同意之同類補件、避免驗證信污染、其他四狀態分日獨立隱藏案件、先記原始標籤與 Gmail 原因提示再清理、隱私保護、不排程不寄信不保證入匣）。
+
+驗證數字：針對性測試 `2/2` 檔（`15/15`）、變更 3 份 TS/TSX 檔 `eslint`（0 errors, 0 warnings）、`pnpm typecheck` 通過、全套 `pnpm exec vitest run --maxWorkers=2` `43/43` 檔（`331/331`）、`git diff --check` 通過。
+限制：僅本機離線模擬測試；未真實寄信、未連線外部服務、未讀 `.env` 或真實個資、未執行瀏覽器渲染量測或 git 寫入／發布／部署；不保證進收件匣。

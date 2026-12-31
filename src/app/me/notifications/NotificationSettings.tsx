@@ -8,6 +8,7 @@ import {
 import styles from "./notifications.module.css";
 
 const INITIAL_STATE: NotificationActionState = { kind: "idle", code: "" };
+const DELIVERY_SENDER_EMAIL = "langdijia.notify@gmail.com";
 
 export interface NotificationSettingsProps {
   en: boolean;
@@ -104,6 +105,7 @@ export function NotificationSettings(props: NotificationSettingsProps) {
 
   const showVerified = enabled && verified;
   const showDefaultUnverified = enabled && !verified;
+  const showDeliveryHint = !isDemo && eligible && mailConfigured;
   const feedback = actionState.kind !== "idle" ? actionState : null;
 
   return (
@@ -166,6 +168,25 @@ export function NotificationSettings(props: NotificationSettingsProps) {
                   "領養進度 Email 目前為關閉狀態，排隊中的進度信不會寄出。站內通知仍會正常顯示。如需啟用，請透過一次性驗證碼確認。",
                   "Application progress emails are currently off and queued messages will not be sent. In-app notifications continue normally. Verify with a one-time code to enable them.",
                 )}
+          </p>
+        )}
+
+        {showDeliveryHint && (
+          <p className={`${styles.bodyText} ${styles.metaText}`}>
+            {showVerified
+              ? t(
+                  `若沒收到進度通知，請檢查垃圾郵件並核對寄件地址 ${DELIVERY_SENDER_EMAIL}，也可隨時在站內查看領養進度。`,
+                  `If you miss a progress alert, check your spam folder and look for ${DELIVERY_SENDER_EMAIL}. You can also check application updates anytime in the app.`,
+                )
+              : showDefaultUnverified
+                ? t(
+                    `若未收到驗證碼或進度通知，請檢查垃圾郵件並核對寄件地址 ${DELIVERY_SENDER_EMAIL}，也可隨時在站內查看領養進度。`,
+                    `If you do not receive a verification code or progress alerts, check your spam folder and look for ${DELIVERY_SENDER_EMAIL}. You can also check application updates anytime in the app.`,
+                  )
+                : t(
+                    `若未收到驗證碼，請檢查垃圾郵件並核對寄件地址 ${DELIVERY_SENDER_EMAIL}。`,
+                    `If you do not receive a verification code, check your spam folder and look for ${DELIVERY_SENDER_EMAIL}.`,
+                  )}
           </p>
         )}
       </div>
@@ -323,10 +344,15 @@ export function NotificationSettings(props: NotificationSettingsProps) {
                   </div>
                   <p id="email-otp-hint" className={styles.hintText}>
                     {activeChallenge
-                      ? t(
-                          "已有尚未過期的驗證碼，請查看收件匣或垃圾信件匣。",
-                          "An active code is waiting. Please check your inbox or spam folder.",
-                        )
+                      ? showDeliveryHint
+                        ? t(
+                            "已有尚未過期的驗證碼，請輸入 6 位數字完成驗證。",
+                            "An active code is waiting. Enter the 6-digit code to finish verifying.",
+                          )
+                        : t(
+                            "已有尚未過期的驗證碼，請查看收件匣或垃圾信件匣。",
+                            "An active code is waiting. Please check your inbox or spam folder.",
+                          )
                       : t(
                           "驗證碼僅保存安全雜湊，並與此帳號及目前地址綁定。",
                           "Only a salted hash is stored, bound to this account and current email.",

@@ -829,4 +829,174 @@ describe("application status email end-to-end integration", () => {
       }),
     ).toBeNull();
   });
+
+  it("delivers all five statuses with natural pet names, hides internal IDs and notes, matches in-app notices, routes to exact recipients, and deduplicates", async () => {
+    const cases = [
+      {
+        status: "IN_REVIEW" as const,
+        from: "SUBMITTED" as const,
+        petId: "pet-natural-in-review",
+        appId: "app-natural-in-review",
+        userId: "adopter-natural-1",
+        displayName: "林小明",
+        email: "lin.xiaoming@care-home.tw",
+        petName: "小花",
+        note: "內部審核備註一不可外洩",
+        expectedSubject: "浪抵家｜小花 領養申請已開始審核",
+        expectedSnippet: "目前進度為「審核中」",
+      },
+      {
+        status: "NEED_INFO" as const,
+        from: "IN_REVIEW" as const,
+        petId: "pet-natural-need-info",
+        appId: "app-natural-need-info",
+        userId: "adopter-natural-2",
+        displayName: "陳美華",
+        email: "chen.meihua@care-home.tw",
+        petName: "布丁",
+        note: "內部補件備註二不可外洩",
+        expectedSubject: "浪抵家｜布丁 領養申請待補件",
+        expectedSnippet: "「補充資料」",
+      },
+      {
+        status: "HOME_VISIT" as const,
+        from: "IN_REVIEW" as const,
+        petId: "pet-natural-home-visit",
+        appId: "app-natural-home-visit",
+        userId: "adopter-natural-3",
+        displayName: "王志豪",
+        email: "wang.zhihao@care-home.tw",
+        petName: "橘子",
+        note: "內部家訪備註三不可外洩",
+        expectedSubject: "浪抵家｜橘子 領養申請進入家訪階段",
+        expectedSnippet: "已進入「家訪」階段",
+      },
+      {
+        status: "APPROVED" as const,
+        from: "HOME_VISIT" as const,
+        petId: "pet-natural-approved",
+        appId: "app-natural-approved",
+        userId: "adopter-natural-4",
+        displayName: "吳雅婷",
+        email: "wu.yating@care-home.tw",
+        petName: "奶茶",
+        note: "內部核准備註四不可外洩",
+        expectedSubject: "浪抵家｜奶茶 領養申請已核准",
+        expectedSnippet: "核准尚未代表領養流程完成",
+      },
+      {
+        status: "REJECTED" as const,
+        from: "HOME_VISIT" as const,
+        petId: "pet-natural-rejected",
+        appId: "app-natural-rejected",
+        userId: "adopter-natural-5",
+        displayName: "張建明",
+        email: "zhang.jianming@care-home.tw",
+        petName: "黑糖",
+        note: "內部未通過備註五不可外洩",
+        expectedSubject: "浪抵家｜黑糖 領養申請未通過",
+        expectedSnippet: "本次「未通過」審核",
+      },
+    ];
+
+    const sent: SentGasRecord[] = [];
+    const fetchMock = makeGasFetch(sent);
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    for (const c of cases) {
+      await client.user.create({
+        data: {
+          id: c.userId,
+          role: "ADOPTER",
+          email: c.email,
+          locale: "zh-TW",
+          name: c.displayName,
+          passwordHash: "demo",
+        },
+      });
+      await createPet(c.petId, "sh-a", c.petName);
+      await client.adoptionApplication.create({
+        data: {
+          id: c.appId,
+          userId: c.userId,
+          petId: c.petId,
+          status: c.from,
+          submittedAt: new Date("2026-05-01T17:30:00Z"),
+          answers: seal({ answers: { name: "私密申請人", phone: "0988777666" } }),
+        },
+      });
+    }
+
+    context.actor = { id: "staff-a", role: "SHELTER_STAFF", shelterId: "sh-a" };
+
+    for (const [index, c] of cases.entries()) {
+      await shelterTransitionApplication(
+        transitionForm({
+          id: c.appId,
+          to: c.status,
+          ...(c.status === "REJECTED" ? { reason: "ENVIRONMENT" } : {}),
+          note: c.note,
+        }),
+      );
+
+      expect(sent).toHaveLength(index + 1);
+      const delivered = sent[index];
+      expect(delivered.to).toBe(c.email);
+      expect(delivered.subject).toBe(c.expectedSubject);
+      expect(delivered.text).toContain(c.petName);
+      expect(delivered.text).toContain(c.expectedSnippet);
+      expect(delivered.text).toContain("「我的帳戶」→「領養進度」");
+      expect(delivered.html).toBeUndefined();
+
+      for (const secret of [
+        c.appId,
+        c.petId,
+        c.userId,
+        "sh-a",
+        delivered.notificationId,
+        c.note,
+        "0988777666",
+        "ENVIRONMENT",
+        SITE_URL,
+      ]) {
+        expect(delivered.subject).not.toContain(secret);
+        expect(delivered.text).not.toContain(secret);
+      }
+
+      const inAppNotices = await client.notification.findMany({
+        where: { userId: c.userId },
+      });
+      expect(inAppNotices).toHaveLength(1);
+      expect(inAppNotices[0].id).toBe(delivered.notificationId);
+      expect(inAppNotices[0].title).toBe("領養進度 · Application update");
+      expect(inAppNotices[0].message).toBe(`${c.petName} · ${c.status}`);
+
+      const claim = await client.auditLog.findUniqueOrThrow({
+        where: { id: `email_claim:application_status:${inAppNotices[0].id}` },
+      });
+      expect(claim.action).toBe("SENT");
+
+      // Repeated concurrent and sequential deliveries must not send duplicates
+      await Promise.all([
+        mail.deliver(inAppNotices[0].id, {
+          kind: "application_status",
+          status: c.status,
+          petName: c.petName,
+          applicationId: c.appId,
+        }),
+        mail.deliver(inAppNotices[0].id, {
+          kind: "application_status",
+          status: c.status,
+          petName: c.petName,
+          applicationId: c.appId,
+        }),
+      ]);
+      expect(sent).toHaveLength(index + 1);
+    }
+
+    for (const c of cases) {
+      expect(sent.filter((m) => m.to === c.email)).toHaveLength(1);
+    }
+  });
 });
