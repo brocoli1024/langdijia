@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { Answers } from "../src/features/forms/fields";
 import { DIMENSION_IDS, type DimensionId } from "../src/lib/matching/dimensions";
 import { rankPets, type Candidate } from "../src/lib/matching/engine";
+import { selectMatchBatch } from "../src/lib/matching/rotation";
 import {
   IAI_MODEL,
   IaiProviderError,
@@ -392,7 +393,9 @@ export interface AxisCheckResult {
   batchCount?: number;
   all18Count?: number;
   all20Count?: number;
+  rawTop5?: AxisFullTopItem[];
   top5?: AxisFullTopItem[];
+  diversityComparisonCount?: number;
   errorCategory?: string;
 }
 
@@ -571,7 +574,21 @@ export async function runIaiAxisCheck(
         if (dims.every((v) => v === 20)) all20Count += 1;
       }
     }
-    const top5: AxisFullTopItem[] = res.rankings.slice(0, 5).map((r) => ({
+    const rawTop5: AxisFullTopItem[] = res.rankings.slice(0, 5).map((r) => ({
+      petId: r.petId,
+      fitScore: r.fitScore,
+      hard: r.hard,
+      dimensions: res.dimensionsById?.get(r.petId) ?? null,
+    }));
+    const batchCandidates = res.dimensionsById
+      ? res.rankings.map((item) => {
+          const dims = res.dimensionsById?.get(item.petId);
+          return dims ? { ...item, dimensionSignature: dims.join(",") } : item;
+        })
+      : res.rankings;
+    const batch = selectMatchBatch(batchCandidates, { limit: 5 });
+    const diversityComparisonCount = batch.rotation.diversityComparisonCount ?? 0;
+    const top5: AxisFullTopItem[] = batch.selected.map((r) => ({
       petId: r.petId,
       fitScore: r.fitScore,
       hard: r.hard,
@@ -602,7 +619,15 @@ export async function runIaiAxisCheck(
       `分數分布：min=${minScore} max=${maxScore} avg=${avgScore} unique=${uniqueCount} | 90-100:${buckets["90-100"]} 80-89:${buckets["80-89"]} 60-79:${buckets["60-79"]} 46-59:${buckets["46-59"]} 20-45:${buckets["20-45"]} 0-19:${buckets["0-19"]}`,
     );
     log(`全18隻數：${all18Count}/${candidates.length} | 全20隻數：${all20Count}/${candidates.length}`);
-    log("推薦前 5 五項：");
+    log("原始前 5 五項：");
+    for (let i = 0; i < rawTop5.length; i++) {
+      const item = rawTop5[i];
+      const dimsLabel = item.dimensions ? `[${item.dimensions.join(",")}]` : "無分項";
+      log(
+        `  [原${i + 1}] ${item.petId} | 總分=${item.fitScore} | hard=${item.hard ? "是" : "否"} | 五項=${dimsLabel}`,
+      );
+    }
+    log(`推薦前 5 五項：（diversityComparisonCount=${diversityComparisonCount}）`);
     for (let i = 0; i < top5.length; i++) {
       const item = top5[i];
       const dimsLabel = item.dimensions ? `[${item.dimensions.join(",")}]` : "無分項";
@@ -634,7 +659,9 @@ export async function runIaiAxisCheck(
         batchCount: res.batchCount,
         all18Count,
         all20Count,
+        rawTop5,
         top5,
+        diversityComparisonCount,
         contrasts: [],
         errorCategory: reason,
       };
@@ -654,7 +681,9 @@ export async function runIaiAxisCheck(
       batchCount: res.batchCount,
       all18Count,
       all20Count,
+      rawTop5,
       top5,
+      diversityComparisonCount,
       contrasts: [],
     };
   }

@@ -5,6 +5,8 @@ export interface MatchCandidateRank {
   reasons: string[];
   cautions: string[];
   firstWeekTips: string[];
+  /** Optional 5-dimension score signature (e.g. "20,18,19,17,20") used strictly as a deterministic tie-breaker among equal fitScores. */
+  dimensionSignature?: string;
 }
 
 export interface MatchRotationMeta {
@@ -17,8 +19,17 @@ export interface MatchRotationMeta {
   noAlternatives: boolean;
   comparisonAdded: boolean;
   comparisonPetId?: string;
+  /** Number of duplicate seats (1..2) replaced by nearby distinct-score, distinct-dimension suitable candidates. */
+  diversityComparisonCount?: number;
   rerunFromId?: string;
 }
+
+export const MAX_COMPARISON_SCORE_DIFF = 3;
+export const MIN_COMPARISON_FIT_SCORE = 70;
+const DIVERSITY_COMPARISON_LIMIT = 5;
+const DIVERSITY_KEEP_TOP = 3;
+const DIVERSITY_MIN_TIE_COUNT = 4;
+const DIVERSITY_MAX_SWAPS = 2;
 
 export interface SelectMatchBatchOptions {
   limit?: number;
@@ -52,14 +63,215 @@ function sortByScoreAndId<T extends MatchCandidateRank>(items: readonly T[]): T[
   );
 }
 
+/**
+ * Picks up to `limit` items from a score-descending ordered pool without ever
+ * lowering ranking scores: all items strictly above the cutoff score are kept,
+ * and within the cutoff tie group candidates with distinct `dimensionSignature`
+ * values are prioritized deterministically (falling back to `petId` order).
+ */
+function pickWithDiverseTies<T extends MatchCandidateRank>(
+  orderedPool: readonly T[],
+  limit: number,
+  seedSignatures?: ReadonlySet<string>,
+): T[] {
+  if (limit <= 0 || orderedPool.length === 0) return [];
+  if (orderedPool.length <= limit) return [...orderedPool];
+
+  const hasAnySignature = orderedPool.some(
+    (item) => typeof item.dimensionSignature === "string" && item.dimensionSignature.length > 0,
+  );
+  if (!hasAnySignature) {
+    return orderedPool.slice(0, limit);
+  }
+
+  const cutoffScore = orderedPool[limit - 1].fitScore;
+  const above = orderedPool.filter((item) => item.fitScore > cutoffScore);
+  const tieGroup = orderedPool.filter((item) => item.fitScore === cutoffScore);
+  const need = limit - above.length;
+
+  if (tieGroup.length <= need) {
+    return [...above, ...tieGroup];
+  }
+
+  const usedSignatures = new Set<string>(seedSignatures);
+  for (const item of above) {
+    if (item.dimensionSignature) usedSignatures.add(item.dimensionSignature);
+  }
+
+  const chosen: T[] = [];
+  const remaining: T[] = [];
+  for (const item of tieGroup) {
+    const sig = item.dimensionSignature;
+    if (chosen.length < need && sig && !usedSignatures.has(sig)) {
+      usedSignatures.add(sig);
+      chosen.push(item);
+    } else {
+      remaining.push(item);
+    }
+  }
+
+  if (chosen.length < need) {
+    chosen.push(...remaining.slice(0, need - chosen.length));
+  }
+
+  return [...above, ...chosen];
+}
+
 function rotateWithPreviousExclusion<T extends MatchCandidateRank>(
   pool: readonly T[],
   limit: number,
   previousShownSet: ReadonlySet<string>,
+  seedSignatures?: ReadonlySet<string>,
 ): T[] {
   const notPrevious = pool.filter((item) => !previousShownSet.has(item.petId));
   const inPrevious = pool.filter((item) => previousShownSet.has(item.petId));
-  return [...notPrevious, ...inPrevious].slice(0, limit);
+  if (notPrevious.length >= limit) {
+    return pickWithDiverseTies(notPrevious, limit, seedSignatures);
+  }
+  const used = new Set<string>(seedSignatures);
+  for (const item of notPrevious) {
+    if (item.dimensionSignature) used.add(item.dimensionSignature);
+  }
+  const fill = pickWithDiverseTies(inPrevious, limit - notPrevious.length, used);
+  return [...notPrevious, ...fill];
+}
+
+function hasDimensionSignature<T extends MatchCandidateRank>(item: T): boolean {
+  return (
+    typeof item.dimensionSignature === "string" &&
+    item.dimensionSignature.length > 0
+  );
+}
+
+interface DiversityComparisonOutcome<T extends MatchCandidateRank> {
+  selected: T[];
+  diversityComparisonCount: number;
+}
+
+/**
+ * When AI 5-dimension signatures exist and 5 non-hard suitable candidates are
+ * selected, if 4 or more of the original top 5 share the same fitScore:
+ * - Always keeps the original top 3 (including original #1).
+ * - Only duplicate seats among ranks 4-5 (same tie score AND repeating an
+ *   already-kept dimensionSignature) may be replaced (at most 2 seats).
+ * - Replacement candidates must be non-hard, have a distinct dimensionSignature,
+ *   score >= MIN_COMPARISON_FIT_SCORE (70), and sit 1..3 points below the
+ *   displaced slot's score. Prefers distinct total scores among all shown items,
+ *   then closest score and petId order.
+ * - Never alters any fitScore or full rankings, and never overrides caller
+ *   eligibility constraints (unseen priority / previous-page exclusion).
+ */
+function applyDiversityComparisons<T extends MatchCandidateRank>(
+  initialSelected: readonly T[],
+  eligibleComparisonPool: readonly T[],
+  options?: {
+    protectedIds?: ReadonlySet<string>;
+    preferReplaceIds?: ReadonlySet<string>;
+  },
+): DiversityComparisonOutcome<T> {
+  const sorted = sortByScoreAndId(initialSelected);
+  if (
+    sorted.length !== DIVERSITY_COMPARISON_LIMIT ||
+    !sorted.every((item) => !item.hard && hasDimensionSignature(item))
+  ) {
+    return { selected: sorted, diversityComparisonCount: 0 };
+  }
+
+  const scoreCounts = new Map<number, number>();
+  for (const item of sorted) {
+    scoreCounts.set(item.fitScore, (scoreCounts.get(item.fitScore) ?? 0) + 1);
+  }
+  let tieScore: number | undefined;
+  let maxTieCount = 0;
+  for (const [score, count] of scoreCounts) {
+    if (count > maxTieCount) {
+      maxTieCount = count;
+      tieScore = score;
+    }
+  }
+  if (tieScore === undefined || maxTieCount < DIVERSITY_MIN_TIE_COUNT) {
+    return { selected: sorted, diversityComparisonCount: 0 };
+  }
+
+  const keptSignatures = new Set<string>();
+  const usedScores = new Set<number>();
+  for (const item of sorted.slice(0, DIVERSITY_KEEP_TOP)) {
+    keptSignatures.add(item.dimensionSignature!);
+    usedScores.add(item.fitScore);
+  }
+
+  const selectedIds = new Set(sorted.map((item) => item.petId));
+  const finalSlots = [...sorted];
+  const protectedIds = options?.protectedIds;
+  const preferReplaceIds = options?.preferReplaceIds;
+
+  const replaceableIndices: number[] = [];
+  for (let idx = DIVERSITY_KEEP_TOP; idx < sorted.length; idx++) {
+    const slot = sorted[idx];
+    const sig = slot.dimensionSignature!;
+    const isProtected = protectedIds?.has(slot.petId) === true;
+    const isDuplicateScore = slot.fitScore === tieScore;
+    const isDuplicateSig = keptSignatures.has(sig);
+    if (!isProtected && isDuplicateScore && isDuplicateSig) {
+      replaceableIndices.push(idx);
+    } else {
+      keptSignatures.add(sig);
+      usedScores.add(slot.fitScore);
+    }
+  }
+
+  if (replaceableIndices.length === 0) {
+    return { selected: sorted, diversityComparisonCount: 0 };
+  }
+
+  replaceableIndices.sort((a, b) => {
+    const aPref = preferReplaceIds?.has(sorted[a].petId) ? 0 : 1;
+    const bPref = preferReplaceIds?.has(sorted[b].petId) ? 0 : 1;
+    return aPref - bPref || b - a;
+  });
+
+  const pool = sortByScoreAndId(
+    eligibleComparisonPool.filter(
+      (cand) =>
+        !selectedIds.has(cand.petId) &&
+        !cand.hard &&
+        hasDimensionSignature(cand) &&
+        cand.fitScore >= MIN_COMPARISON_FIT_SCORE,
+    ),
+  );
+  if (pool.length === 0) {
+    return { selected: sorted, diversityComparisonCount: 0 };
+  }
+
+  const chosenReplacementIds = new Set<string>();
+  let swapped = 0;
+
+  for (const idx of replaceableIndices) {
+    if (swapped >= DIVERSITY_MAX_SWAPS) break;
+    const slot = finalSlots[idx];
+    const valid = pool.filter((cand) => {
+      if (chosenReplacementIds.has(cand.petId)) return false;
+      const diff = slot.fitScore - cand.fitScore;
+      if (diff <= 0 || diff > MAX_COMPARISON_SCORE_DIFF) return false;
+      if (keptSignatures.has(cand.dimensionSignature!)) return false;
+      return true;
+    });
+    if (valid.length === 0) continue;
+
+    const distinctTotal = valid.find((cand) => !usedScores.has(cand.fitScore));
+    const replacement = distinctTotal ?? valid[0];
+
+    finalSlots[idx] = replacement;
+    chosenReplacementIds.add(replacement.petId);
+    keptSignatures.add(replacement.dimensionSignature!);
+    usedScores.add(replacement.fitScore);
+    swapped += 1;
+  }
+
+  return {
+    selected: sortByScoreAndId(finalSlots),
+    diversityComparisonCount: swapped,
+  };
 }
 
 /**
@@ -128,6 +340,12 @@ export function parseRotationMeta(
         ...(typeof r.comparisonPetId === "string"
           ? { comparisonPetId: r.comparisonPetId }
           : {}),
+        ...(typeof r.diversityComparisonCount === "number" &&
+        Number.isInteger(r.diversityComparisonCount) &&
+        r.diversityComparisonCount >= 0 &&
+        r.diversityComparisonCount <= DIVERSITY_MAX_SWAPS
+          ? { diversityComparisonCount: r.diversityComparisonCount }
+          : {}),
         ...(typeof r.rerunFromId === "string"
           ? { rerunFromId: r.rerunFromId }
           : {}),
@@ -189,12 +407,28 @@ export function selectMatchBatch<T extends MatchCandidateRank>(
   }
 
   if (!isRerun) {
-    const selected: T[] =
-      suitable.length >= limit
-        ? suitable.slice(0, limit)
-        : [...suitable, ...hardList.slice(0, limit - suitable.length)];
+    let sortedSelected: T[];
+    let diversityComparisonCount = 0;
+    if (suitable.length >= limit) {
+      const initial = pickWithDiverseTies(suitable, limit);
+      const compared = applyDiversityComparisons(initial, suitable);
+      sortedSelected = compared.selected;
+      diversityComparisonCount = compared.diversityComparisonCount;
+    } else {
+      sortedSelected = sortByScoreAndId([
+        ...suitable,
+        ...pickWithDiverseTies(
+          hardList,
+          limit - suitable.length,
+          new Set(
+            suitable
+              .map((s) => s.dimensionSignature)
+              .filter((sig): sig is string => Boolean(sig)),
+          ),
+        ),
+      ]);
+    }
 
-    const sortedSelected = sortByScoreAndId(selected);
     const shownIds = sortedSelected.map((item) => item.petId);
     return {
       selected: sortedSelected,
@@ -207,6 +441,7 @@ export function selectMatchBatch<T extends MatchCandidateRank>(
         cycled: false,
         noAlternatives: suitableCount >= limit ? false : eligibleCount <= limit,
         comparisonAdded: false,
+        ...(diversityComparisonCount > 0 ? { diversityComparisonCount } : {}),
       },
     };
   }
@@ -244,12 +479,16 @@ export function selectMatchBatch<T extends MatchCandidateRank>(
     }
 
     let picked: T[];
+    let diversityComparisonCount = 0;
     let cycled = false;
     let cycleCount = previousCycleCount;
     let nextSeenIds: string[];
 
     if (unseen.length >= limit) {
-      picked = unseen.slice(0, limit);
+      const initial = pickWithDiverseTies(unseen, limit);
+      const compared = applyDiversityComparisons(initial, unseen);
+      picked = compared.selected;
+      diversityComparisonCount = compared.diversityComparisonCount;
       nextSeenIds = uniqueIds([
         ...carriedSeenIds,
         ...picked.map((item) => item.petId),
@@ -260,13 +499,43 @@ export function selectMatchBatch<T extends MatchCandidateRank>(
         seenInPool,
         need,
         previousShownSet,
+        new Set(
+          unseen
+            .map((s) => s.dimensionSignature)
+            .filter((sig): sig is string => Boolean(sig)),
+        ),
       );
-      picked = [...unseen, ...fill];
+      const unseenIds = new Set(unseen.map((u) => u.petId));
+      const comparisonPool = seenInPool.filter(
+        (item) => !previousShownSet.has(item.petId),
+      );
+      const compared = applyDiversityComparisons(
+        [...unseen, ...fill],
+        comparisonPool,
+        {
+          protectedIds: unseenIds,
+          preferReplaceIds: previousShownSet,
+        },
+      );
+      picked = compared.selected;
+      diversityComparisonCount = compared.diversityComparisonCount;
       cycled = true;
       cycleCount = previousCycleCount + 1;
       nextSeenIds = picked.map((item) => item.petId);
     } else {
-      picked = rotateWithPreviousExclusion(suitable, limit, previousShownSet);
+      const initial = rotateWithPreviousExclusion(
+        suitable,
+        limit,
+        previousShownSet,
+      );
+      const comparisonPool = suitable.filter(
+        (item) => !previousShownSet.has(item.petId),
+      );
+      const compared = applyDiversityComparisons(initial, comparisonPool, {
+        preferReplaceIds: previousShownSet,
+      });
+      picked = compared.selected;
+      diversityComparisonCount = compared.diversityComparisonCount;
       cycled = true;
       cycleCount = previousCycleCount + 1;
       nextSeenIds = picked.map((item) => item.petId);
@@ -285,6 +554,7 @@ export function selectMatchBatch<T extends MatchCandidateRank>(
         cycled,
         noAlternatives: false,
         comparisonAdded: false,
+        ...(diversityComparisonCount > 0 ? { diversityComparisonCount } : {}),
         ...(options.rerunFromId ? { rerunFromId: options.rerunFromId } : {}),
       },
     };

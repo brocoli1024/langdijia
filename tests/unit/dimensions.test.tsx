@@ -918,4 +918,128 @@ describe("dimensions-054: bilingual evidence, noise direction, unknown vs known 
     expect(css).not.toMatch(/\.match-copy\s+ul\s*\{/);
     expect(css).toMatch(/\.match-copy\s*>\s*section\s+ul\s*\{/);
   });
+
+  it("persists diversityComparisonCount via saveMatch while preserving all original fitScores, full allRankings, and scoreBreakdowns", async () => {
+    const sevenPets = Array.from({ length: 7 }, (_, i) => ({
+      id: `cmp-pet-${i + 1}`,
+      species: "CAT",
+      size: "S",
+      breed: "米克斯",
+      coatColors: '["橘色"]',
+      ageMonths: 24,
+      energy: 2,
+      independence: 4,
+      noise: 1,
+      friendliness: 4,
+      grooming: 2,
+      trainability: 4,
+      specialNeeds: false,
+      childFit: true,
+      petFit: true,
+      status: "AVAILABLE",
+      moderationStatus: "VISIBLE",
+      shelter: { city: "台北市", disabledAt: null },
+    }));
+    const dbMod = await import("@/server/db");
+    vi.mocked(dbMod.db.pet.findMany).mockResolvedValueOnce(sevenPets as never);
+    createdMatchRows.length = 0;
+
+    const answers = {
+      hours: "2",
+      play: "2",
+      area: "2",
+      experience: "1",
+      allergy: "0",
+      kids: "0",
+      other: "0",
+    };
+
+    await saveMatch("user-cmp", answers, false, {
+      scoringModel: "Furen-omni",
+      scoringOptions: { batchSize: 10, useCache: false },
+      scoringProvider: {
+        mode: "legacy",
+        score: async (payload: string) => {
+          const petLines = payload.split("\n").filter((l) => /^\d+\s/.test(l));
+          const out: Record<string, [number, number, number, number, number]> = {};
+          petLines.forEach((_, idx) => {
+            if (idx < 5) out[String(idx)] = [19, 19, 19, 19, 19];
+            else if (idx === 5) out[String(idx)] = [20, 18, 19, 19, 18];
+            else out[String(idx)] = [19, 18, 19, 19, 18];
+          });
+          return out;
+        },
+      },
+      explainModel: "Furen-omni",
+      explainProvider: {
+        mode: "omni",
+        explain: async (payload: string) => {
+          const parsed = JSON.parse(payload) as {
+            candidates: Array<{ id: string }>;
+          };
+          const tips = [
+            "過去在收容所等餐或休息時有哪些固定習慣？",
+            "遇到陌生訪客時通常會主動靠近還是先觀察？",
+            "平時在室內偏愛高處休息還是跟人互動？",
+            "過去刷毛或清潔耳朵時的接受度如何？",
+            "短暫獨處時有哪些讓人安心的日常表現？",
+          ];
+          const reasons = [
+            "互動步調穩健，適合建立固定作息。",
+            "親人表現明顯，下班後容易培養信任。",
+            "個性偏獨立，安排好休息角落就能自在適應。",
+            "日常照護節奏清楚，見面時可再觀察偏好。",
+            "整體適應彈性不錯，建議先安排近距離互動。",
+          ];
+          return {
+            overallSummary: "建議見面時觀察毛孩放鬆程度與互動反應，最終領養由收容所人員決定。",
+            speciesAdvice: "請依實際相處表現與照護安排綜合評估。",
+            pets: parsed.candidates.map((c, idx) => ({
+              id: c.id,
+              reason: reasons[idx % reasons.length],
+              tip: tips[idx % tips.length],
+            })),
+          };
+        },
+      },
+    });
+
+    expect(createdMatchRows).toHaveLength(1);
+    const saved = JSON.parse(createdMatchRows[0].results) as {
+      rankings: Array<{ petId: string; fitScore: number; dimensionSignature?: string }>;
+      allRankings: Array<{ petId: string; fitScore: number; hard: boolean }>;
+      rotation: {
+        comparisonAdded: boolean;
+        diversityComparisonCount?: number;
+      };
+      scoreBreakdowns: Record<string, unknown>;
+    };
+    expect(saved.rotation.comparisonAdded).toBe(false);
+    expect(saved.rotation.diversityComparisonCount).toBe(2);
+    expect(saved.rankings).toHaveLength(5);
+    expect(saved.rankings.map((r) => r.fitScore)).toEqual([95, 95, 95, 94, 93]);
+    expect(saved.rankings.every((r) => !("dimensionSignature" in r))).toBe(true);
+    expect(saved.allRankings).toHaveLength(7);
+    expect(saved.allRankings.map((r) => r.fitScore)).toEqual([
+      95, 95, 95, 95, 95, 94, 93,
+    ]);
+    expect(Object.keys(saved.scoreBreakdowns)).toHaveLength(5);
+
+    const { parseRotationMeta } = await import("../../src/lib/matching/rotation");
+    const parsedMeta = parseRotationMeta(createdMatchRows[0].results);
+    expect(parsedMeta?.diversityComparisonCount).toBe(2);
+    expect(parsedMeta?.comparisonAdded).toBe(false);
+
+    // Result page conditionally discloses diversity comparison in zh/en without altering legacy comparisonAdded
+    const pageSource = readFileSync(
+      resolve(process.cwd(), "src/app/match/result/[id]/page.tsx"),
+      "utf8",
+    );
+    expect(pageSource).toContain("rotation?.comparisonAdded");
+    expect(pageSource).toContain("rotation?.diversityComparisonCount");
+    expect(pageSource).toContain("3 分內");
+    expect(pageSource).toContain("within 3 points");
+    expect(pageSource).toContain("所有配對結果");
+    expect(pageSource).toContain("All match results");
+  });
 });

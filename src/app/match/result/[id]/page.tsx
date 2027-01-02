@@ -241,6 +241,18 @@ export default async function Result({
           )}
         </p>
       )}
+      {(rotation?.diversityComparisonCount ?? 0) > 0 && (
+        <p className="match-empty-notice" role="status">
+          {t(
+            `原前五名有 4 名以上同分且五項評分重複，已保留原前三名，並將 ${rotation!.diversityComparisonCount} 個重複席位換成原始分數相差 3 分內、分項與總分不同且適合的毛孩供比較參考。所有分數未變，完整原始排序可於「所有配對結果」查看。`,
+            `Four or more of the original top 5 shared the same score and dimension profile, so the original top 3 were kept and ${
+              rotation!.diversityComparisonCount === 1
+                ? "1 duplicate slot was"
+                : `${rotation!.diversityComparisonCount} duplicate slots were`
+            } swapped with suitable pets with different total scores and dimension profiles within 3 points of the original score for comparison. All scores are unchanged, and the full original ranking is available under "All match results".`,
+          )}
+        </p>
+      )}
       <div className="form-links match-result-actions">
         <Link
           className="match-action-btn"

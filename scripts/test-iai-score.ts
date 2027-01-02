@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { rankPets } from "../src/lib/matching/engine";
+import { selectMatchBatch } from "../src/lib/matching/rotation";
 import {
   IAI_MODEL,
   IaiProviderError,
@@ -99,7 +100,9 @@ export interface LiveScoreResult {
   provider: "llm" | "rules" | "none";
   batchCount: number;
   cacheHit: boolean;
+  rawTop5?: Array<{ petId: string; fitScore: number; hard: boolean }>;
   top5: Array<{ petId: string; fitScore: number; hard: boolean }>;
+  diversityComparisonCount?: number;
   errorCategory?: string;
 }
 
@@ -259,7 +262,20 @@ export async function runIaiScoreLiveCheck(
   };
   const coveragePct = (count: number, total: number) =>
     total > 0 ? `${Math.round((count / total) * 100)}%` : "0%";
-  const top5 = result.rankings.slice(0, 5).map((item) => ({
+  const rawTop5 = result.rankings.slice(0, 5).map((item) => ({
+    petId: item.petId,
+    fitScore: item.fitScore,
+    hard: item.hard,
+  }));
+  const batchCandidates = result.dimensionsById
+    ? result.rankings.map((item) => {
+        const dims = result.dimensionsById?.get(item.petId);
+        return dims ? { ...item, dimensionSignature: dims.join(",") } : item;
+      })
+    : result.rankings;
+  const batch = selectMatchBatch(batchCandidates, { limit: 5 });
+  const diversityComparisonCount = batch.rotation.diversityComparisonCount ?? 0;
+  const top5 = batch.selected.map((item) => ({
     petId: item.petId,
     fitScore: item.fitScore,
     hard: item.hard,
@@ -321,7 +337,13 @@ export async function runIaiScoreLiveCheck(
   }
 
   log(`[成功] scoringProvider=${result.provider} model=${result.model}`);
-  log("排名前五：");
+  log("原始前五：");
+  for (const item of rawTop5) {
+    log(
+      `- [原] ${item.petId} | fitScore=${item.fitScore} | hard=${item.hard ? "是" : "否"}`,
+    );
+  }
+  log(`排名前五（diversityComparisonCount=${diversityComparisonCount}）：`);
   for (const item of top5) {
     log(
       `- ${item.petId} | fitScore=${item.fitScore} | hard=${item.hard ? "是" : "否"}`,
@@ -339,7 +361,9 @@ export async function runIaiScoreLiveCheck(
     provider: result.provider,
     batchCount: result.batchCount,
     cacheHit: result.cacheHit,
+    rawTop5,
     top5,
+    diversityComparisonCount,
   };
 }
 

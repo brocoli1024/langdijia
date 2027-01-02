@@ -741,12 +741,21 @@ describe("AC4 score calibration, confidence cap, appearance cap, and top-5 reten
 
     const lowEnergy: Candidate = { ...baseline, id: "e1", energy: 1 };
     const midEnergy: Candidate = { ...baseline, id: "e3", energy: 3 };
+    const highEnergy: Candidate = { ...baseline, id: "e5", energy: 5 };
     const activeRanked = rankPets(
       { ...fullAnswers, play: "2", exercise: "2", out: "0" },
       [lowEnergy, midEnergy],
     );
-    expect(activeRanked[0].petId).toBe("e3");
-    expect(activeRanked[0].fitScore).toBeGreaterThan(activeRanked[1].fitScore);
+    // Surplus play time is an available upper bound, so lower-energy pets are not penalized.
+    expect(activeRanked[0].fitScore).toBe(activeRanked[1].fitScore);
+    const shortPlayRanked = rankPets(
+      { ...fullAnswers, play: "0", exercise: "0", out: "0" },
+      [lowEnergy, highEnergy],
+    );
+    expect(shortPlayRanked[0].petId).toBe("e1");
+    expect(shortPlayRanked[0].fitScore).toBeGreaterThan(
+      shortPlayRanked[1].fitScore,
+    );
   });
 
   it("keeps the top 5 highest-scoring suitable pets on first run even when all score 100, and rotates unseen candidates on rerun without hard conflicts", () => {

@@ -350,3 +350,25 @@ org-027 本機驗收通過。型別檢查、lint（略過 cinema-hf 與產生的
 5. `tests/unit/axis.test.ts`、`tests/unit/eight-029.test.ts`：更新模擬回覆為直接分數格式，驗證全矩陣皆 `>=2` 相異整數分數且每項具非空相異理由、無虛構扣分因素與無條件滿分偏好、拒收索引與未列分數、`uniform_batch_copy` 偵測與合法同分允許、`ScoreDetails` 雙語隱藏代碼與「給分／扣分理由」、`--full --typical`／`--full --short` 與無效旗標拒絕。
 
 驗證結果：變更 7 份 TS/TSX 檔 `pnpm exec eslint` 通過（`ESLINT=0`）、`pnpm typecheck` 通過（`TYPECHECK=0`）、`git diff --check` 通過（`DIFFCHECK=0`，僅 Windows LF→CRLF 提示）、`pnpm exec vitest run --maxWorkers=2` 通過（`45/45` 檔、`353/353` 測試，`VITEST=0`）。未呼叫外部 AI 服務，實測交由 Codex 執行 `node --env-file=.env.local --import tsx scripts/test-iai-axis.ts` 及 `--full`／`--full --typical`／`--full --short`。未執行 git 寫入或部署。
+
+## 2027-01-02 play-057 第 1 輪
+已完成：
+1. `src/lib/matching/axis-rubric.ts`（`computeAxisRubricItemKey` 升為 `v: 4`）：
+   - AC1：重構 `buildActivityRubric` 為 `resolveActivityPlayTier` + 獨立 `independentPenalty`（空間/體型/電梯/運動/戶外/租屋與缺值，上限 9，與 `play` 無關），數學保證所有組合含最壞 AI 選擇皆滿足 `max(短) <= min(中)` 且 `max(中) <= min(長)`，維持活力 5 短 `<= 9`、活力 4 短 `<= 10`，低活力（1/2）每階僅差 1 分，短陪玩不消除其他限制，缺值不自動滿分；五軸完全獨立。
+   - AC2：依真實條件分層五面向（滿分須充分正面依據，區分剛好達標、餘裕、高需求、證據未知與每月外宿；`routine` 納入 `ind`/`work`/`stage`/`skill4`/`trips`；`noise` 區分聲量 1–5 與零餘裕 `petNoise=5` `[17,15]`；`care` 納入 `clean`/`shed`/`money`/`patience`/`specialNeeds` 且將 `skill2`/`careCheckup` `undefined` 誠實標為待確認；`household` 不因無幼兒扣兒童不相容、未知不視為不相容並誠實處理 `skill5` `undefined`）。離線模擬 216 隻合成毛孩：寬鬆 `base` 全 20 由 `85/216` 降至 `0/216`、總分數由 `4` 增至 `7`（`typical` 長 `12`／中 `15`／短 `18` 種），四輪批次皆為 `15` 批。`validateSingleAxisBatchChoices` 將 `n >= 4` 的 `uniform_batch_copy` 門檻由 `2` 調整為 `3` 並驗證四輪所有批次合法共選皆零誤判。
+2. `src/lib/matching/engine.ts`：移除陪玩充裕倒扣（`play === 2 && out === 1` 與 `p.energy < targetEnergy - 1.5`），陪玩為可用時間上限，`p.energy <= targetEnergy` 一律 `actFit = 1`。
+3. `src/lib/matching/rotation.ts`、`src/server/save-match.ts`、`src/server/ai/match-scoring.ts`（單軸快取鍵升為 `v: 9`）：`selectMatchBatch` 新增確定性 `pickWithDiverseTies`，於同總分邊界群組優先挑選不同 `dimensionSignature`（不降排名、兼容原輪替、真正同條件可同分），`saveMatch` 移除暫存 `dimensionSignature` 不寫入 `results` 或傳入 `explainMatches`。
+4. `scripts/test-iai-play.ts`（新增）、`README.md`：以 `buildFullAxisCandidates(216)` 跑寬鬆 `base` 與 `typical` 長／中／短（`play=2/1/0`）四輪（關閉快取、`PRODUCTION_SCORE_OPTIONS`、預先計算 `requestCap`），逐 ID 比較每段總分升降、活動反升數、其他四項漂移數、全 20 隻數、不同總分數與推薦前 5 五項；缺金鑰、備援、反升、漂移與超預算皆非零退出且不印秘密。
+5. `tests/unit/play-stability.test.ts`（新增）、`tests/unit/axis.test.ts`、`tests/unit/matching.test.ts`：窮舉驗證 25,920 組合之單調性（含最壞 AI 選擇）、獨立限制疊加、缺值不滿分、規則引擎單調性、216 隻分層與零誤判、同分多樣化輪替、`test-iai-play.ts` 離線情境（缺金鑰、正常 4 輪、非目標漂移、備援、活動反升）。
+
+驗證結果：變更 9 份 TS 檔 `pnpm exec eslint` 通過（`ESLINT=0`）、`pnpm typecheck` 通過（`TYPECHECK=0`）、白名單 `git diff --check` 通過（`DIFFCHECK=0`，僅 Windows LF→CRLF 提示）、`pnpm exec vitest run --maxWorkers=2` 通過（`46/46` 檔、`363/363` 測試）。禁止自行呼叫外部服務，實測交由 Codex 執行 `node --env-file=.env.local --import tsx scripts/test-iai-play.ts`。未執行 git 寫入或部署。
+
+## 2027-01-02 play-057 第 2 輪
+已完成：
+1. 保留 r1 AC1 單調量尺與所有測試；將 `src/lib/matching/axis-rubric.ts` 的 `const lo = rawHi > rawLo ? rawLo : rawLo;` 簡化為 `const lo = rawLo;`，並新增極端低分邊界（`energy=5, play=0`, `independentPenalty=9` -> `[1, 0]` 且對 `play=1` 單調）驗證。
+2. `src/lib/matching/rotation.ts`（修正 AC2）：新增 `MAX_COMPARISON_SCORE_DIFF = 3`、`MIN_COMPARISON_FIT_SCORE = 70`、`diversityComparisonCount` 選填欄位（舊 `comparisonAdded` 用途不變）與 `applyDiversityComparisons`。僅在 AI 具五項簽名且有 5 名非硬衝突候選、原前五至少四名同分時觸發：保留原前三與原本不同分項（亦保護輪替未看項），最多置換 2 個重複席位為原始分數差 1..3 分內、不低於安全門檻 70、分項與總分不同之合適毛孩（優先挑選與前五總分皆不同者）；不選硬衝突、不推翻輪替未看優先與前輪排除、不改動原分與完整排行榜。`parseRotationMeta` 嚴格解析 `0..2` 整數，無效值略過且相容舊紀錄。
+3. `src/app/match/result/[id]/page.tsx`：延續既有 `<p className="match-empty-notice" role="status">`，僅於 `(rotation?.diversityComparisonCount ?? 0) > 0` 時明示中英原因、名額、3 分範圍與完整原始排序可於「所有配對結果」／`"All match results"` 查看；保留舊 `comparisonAdded` 提示。
+4. `scripts/test-iai-play.ts`、`scripts/test-iai-axis.ts`、`scripts/test-iai-score.ts`、`README.md`：顯示原始前 5 與推薦前 5 對照及 `diversityComparisonCount`，保留原測試與模型呼叫上限。
+5. `tests/unit/play-stability.test.ts`、`tests/unit/dimensions.test.tsx`（AC3 回歸）：補齊前 5 全同、4 同（含 `[98,95x4]`、`[95x4,93]`、`[95(A)x4,95(B)]`）、真平手無替代、>3 分與低於 70 安全門檻、非 AI、硬衝突、輪替未看優先與前輪排除、`saveMatch` 實際保存（保留原分與完整 `allRankings`、無 `dimensionSignature` 外洩）及舊版 `parseRotationMeta` 與結果頁條件文案驗證；因 Windows 雙 worker 負載下 AC1 25,920 組合窮舉約 24.8s，僅將該單測 timeout 由 `20_000` 調為 `45_000`（未更動組合數與斷言）。
+
+驗證結果：變更 8 份 TS/TSX 檔 `pnpm exec eslint` 通過（`ESLINT=0`）、`pnpm typecheck` 通過（`TYPECHECK=0`）、`pnpm exec vitest run --maxWorkers=2` 通過（`46/46` 檔、`370/370` 測試，`VITEST=0`）、`git diff --check` 通過（`DIFFCHECK=0`，僅 Windows LF→CRLF 提示）。禁止自行呼叫外部服務，實測交由 Codex 執行 `node --env-file=.env.local --import tsx scripts/test-iai-play.ts`。未執行 git 寫入或部署。

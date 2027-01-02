@@ -492,7 +492,7 @@ describe("axis-056 r4 AC1: physical per-axis split, direct integer scores, >=2 d
           if (axis === "activity") {
             activityCalls += 1;
             const out = pickFromSingleAxisPrompt(payload, () => 0);
-            out["0"] = 17;
+            out["0"] = 1;
             return out;
           }
           return pickFromSingleAxisPrompt(payload, () => 0);

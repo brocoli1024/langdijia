@@ -262,13 +262,10 @@ export function rankPets(
       }
 
       // 2. Activity & play (20)
+      // Daily play time is an available upper bound: surplus play time never penalizes lower-energy pets.
       let actFit: number;
       if (p.energy > targetEnergy) {
         actFit = clamp01(1 - (p.energy - targetEnergy) / 2.8);
-      } else if (play === 2 && out === 1) {
-        actFit = clamp01(Math.max(0.88, 1 - (targetEnergy - p.energy) * 0.05));
-      } else if (hasAnswer("play") && p.energy < targetEnergy - 1.5) {
-        actFit = clamp01(1 - (targetEnergy - 1.5 - p.energy) * 0.06);
       } else {
         actFit = 1;
       }

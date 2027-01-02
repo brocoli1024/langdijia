@@ -113,7 +113,15 @@ export async function saveMatch(
   });
 
   const ranked = scoringResult.rankings;
-  const batch = selectMatchBatch(ranked, {
+  const batchCandidates: Array<
+    (typeof ranked)[number] & { dimensionSignature?: string }
+  > = scoringResult.dimensionsById
+    ? ranked.map((item) => {
+        const dims = scoringResult.dimensionsById?.get(item.petId);
+        return dims ? { ...item, dimensionSignature: dims.join(",") } : item;
+      })
+    : ranked;
+  const batch = selectMatchBatch(batchCandidates, {
     limit: 5,
     isRerun: Boolean(options?.rerunFromId),
     seenIds: options?.seenIds,
@@ -121,7 +129,13 @@ export async function saveMatch(
     previousShownIds: options?.previousShownIds,
     rerunFromId: options?.rerunFromId,
   });
-  const selectedIds = new Set(batch.selected.map((item) => item.petId));
+  const selectedRankings = batch.selected.map(
+    ({ dimensionSignature: _sig, ...rest }) => {
+      void _sig;
+      return rest;
+    },
+  );
+  const selectedIds = new Set(selectedRankings.map((item) => item.petId));
   const selectedProfiles = eligiblePets
     .filter((p) => selectedIds.has(p.id))
     .map((p) => ({
@@ -150,7 +164,7 @@ export async function saveMatch(
 
   const result = await explainMatches(
     a,
-    batch.selected,
+    selectedRankings,
     lang,
     shouldCallExplain ? selectedExplain?.provider : undefined,
     selectedProfiles,
