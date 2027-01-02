@@ -249,6 +249,19 @@
   color: #2f4238;
   min-width: 0;
 }
+.score-dim-ai-reason {
+  margin: 0.1rem 0 0.25rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.5rem;
+  border: 1px solid #b6cbb8;
+  background: #f1f6ef;
+  color: #1f3c2d;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.score-dim-ai-reason strong {
+  color: #1d4b37;
+}
 .score-dim-subtitle {
   margin: 0;
   font-size: 0.8rem;

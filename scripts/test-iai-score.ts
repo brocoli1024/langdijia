@@ -11,6 +11,7 @@ import {
   DEFAULT_MAX_CONCURRENCY,
   DEFAULT_OVERALL_TIMEOUT_MS,
   SCORE_BATCH_SIZE,
+  buildSingleAxisBatchPlan,
   createIaiScoreProvider,
   scoreCandidatesWithAi,
 } from "../src/server/ai/match-scoring";
@@ -21,6 +22,35 @@ import {
 } from "./test-iai-match";
 
 export const FULL_SYNTHETIC_COUNT = 216;
+
+const SAFE_ERROR_CATEGORIES = new Set<string>([
+  "missing_flag",
+  "missing_key",
+  "timeout",
+  "network",
+  "redirect",
+  "http_auth",
+  "http_quota",
+  "http_server",
+  "http_client",
+  "invalid_response",
+  "invalid_json",
+  "invalid_shape",
+  "invalid_index",
+  "invalid_score",
+  "all_zero",
+  "uniform_batch_copy",
+  "invalid_scores",
+  "incomplete_scores",
+  "missing_candidate_profile",
+  "provider_error",
+  "validation_failed",
+]);
+
+function safeErrorCategory(raw?: string): string {
+  if (raw && SAFE_ERROR_CATEGORIES.has(raw)) return raw;
+  return "unknown_error";
+}
 
 export function buildSyntheticCandidates(count: number): SyntheticCandidate[] {
   const sizes = ["S", "M", "L"] as const;
@@ -86,8 +116,28 @@ export async function runIaiScoreLiveCheck(
     ? buildSyntheticCandidates(FULL_SYNTHETIC_COUNT)
     : SYNTHETIC_CANDIDATES;
   const batchSize = isFull ? SCORE_BATCH_SIZE : 5;
-  const expectedBatches = Math.ceil(candidates.length / batchSize);
-  const requestCap = expectedBatches * 2; // allows at most 1 retry per batch
+  const candidateInputs = candidates.map((p) => ({
+    id: p.id,
+    species: p.species,
+    size: p.size,
+    ageMonths: p.ageMonths,
+    energy: p.energy,
+    independence: p.independence,
+    noise: p.noise,
+    friendliness: p.friendliness,
+    grooming: p.grooming,
+    trainability: p.trainability,
+    specialNeeds: p.specialNeeds,
+    childFit: null,
+    petFit: null,
+  }));
+  const expectedBatches = buildSingleAxisBatchPlan({
+    answers: SYNTHETIC_ANSWERS,
+    petIds: candidates.map((p) => p.id),
+    candidates: candidateInputs,
+    batchSize,
+  }).totalBatches;
+  const requestCap = expectedBatches * 2; // allows at most 1 retry per single-axis batch
   const maxConcurrency = DEFAULT_MAX_CONCURRENCY;
   const overallTimeoutMs =
     options.overallTimeoutMs ?? DEFAULT_OVERALL_TIMEOUT_MS;
@@ -159,19 +209,7 @@ export async function runIaiScoreLiveCheck(
   const result = await scoreCandidatesWithAi({
     answers: SYNTHETIC_ANSWERS,
     baseRanked,
-    candidates: candidates.map((p) => ({
-      id: p.id,
-      species: p.species,
-      size: p.size,
-      ageMonths: p.ageMonths,
-      energy: p.energy,
-      independence: p.independence,
-      noise: p.noise,
-      friendliness: p.friendliness,
-      grooming: p.grooming,
-      trainability: p.trainability,
-      specialNeeds: p.specialNeeds,
-    })),
+    candidates: candidateInputs,
     provider,
     model: IAI_MODEL,
     options: {
@@ -256,7 +294,9 @@ export async function runIaiScoreLiveCheck(
   );
 
   if (result.provider !== "llm") {
-    const category = result.fallbackReason ?? errors[0] ?? "validation_failed";
+    const category = safeErrorCategory(
+      result.fallbackReason ?? errors[0] ?? "validation_failed",
+    );
     errorLog(`[失敗] 已回退規則評分，分類：${category}`);
     log("回退規則評分前五名：");
     for (const item of top5) {

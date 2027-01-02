@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Answers } from "../../features/forms/fields";
 import { lifestyleGroups } from "../../features/forms/lifestyle";
+import type { SelectedAxisChoice, SelectedAxisChoices } from "./axis-rubric";
 
 export const DIMENSION_IDS = [
   "routine",
@@ -98,7 +99,7 @@ export type SnapshotAnswerKey = (typeof SNAPSHOT_ANSWER_KEYS)[number];
 export type DimensionAnswersSnapshot = Partial<Record<SnapshotAnswerKey, number>>;
 
 export interface PetScoreBreakdown {
-  version: 1;
+  version: 1 | 2;
   petId: string;
   dimensions: DimensionScores;
   rawTotal: number;
@@ -108,6 +109,7 @@ export interface PetScoreBreakdown {
   capLimit: number | null;
   answersSnapshot: DimensionAnswersSnapshot;
   petSnapshot: DimensionPetSnapshot;
+  axisChoices?: SelectedAxisChoices;
 }
 
 export type DimensionAssessmentKind =
@@ -126,6 +128,11 @@ export interface DimensionExplanation {
   basis: string[];
   possibleIssue: string | null;
   suggestion: string | null;
+  aiChoice?: {
+    code: string;
+    kind: DimensionAssessmentKind;
+    reason: string;
+  } | null;
 }
 
 export interface HardConflictSummary {
@@ -261,6 +268,7 @@ export function buildPetScoreBreakdown(params: {
   hard: boolean;
   answers: Answers;
   pet: DimensionPetInput;
+  axisChoices?: SelectedAxisChoices | null;
 }): PetScoreBreakdown {
   const dims: DimensionScores = [
     params.dimensions[0],
@@ -273,8 +281,17 @@ export function buildPetScoreBreakdown(params: {
   const hard = params.hard === true;
   const finalScore = hard ? Math.min(HARD_CONFLICT_CAP, rawTotal) : rawTotal;
   const capped = hard && rawTotal > HARD_CONFLICT_CAP;
+  const clonedChoices: SelectedAxisChoices | undefined = params.axisChoices
+    ? [
+        { ...params.axisChoices[0] },
+        { ...params.axisChoices[1] },
+        { ...params.axisChoices[2] },
+        { ...params.axisChoices[3] },
+        { ...params.axisChoices[4] },
+      ]
+    : undefined;
   return {
-    version: 1,
+    version: clonedChoices ? 2 : 1,
     petId: params.petId,
     dimensions: dims,
     rawTotal,
@@ -284,6 +301,7 @@ export function buildPetScoreBreakdown(params: {
     capLimit: hard ? HARD_CONFLICT_CAP : null,
     answersSnapshot: buildDimensionAnswersSnapshot(params.answers),
     petSnapshot: buildDimensionPetSnapshot(params.pet),
+    ...(clonedChoices ? { axisChoices: clonedChoices } : {}),
   };
 }
 
@@ -347,7 +365,26 @@ const petSnapshotSchema = z
 
 const dimIntSchema = z.number().int().min(0).max(DIMENSION_MAX_SCORE);
 
-const petScoreBreakdownSchema = z
+const selectedAxisChoiceSchema = z
+  .object({
+    axis: z.enum(["routine", "activity", "noise", "care", "household"]),
+    code: z.string().min(1).max(32),
+    score: dimIntSchema,
+    kind: z.enum(["aligned", "known_gap", "needs_confirm", "mixed"]),
+    reasonZh: z.string().min(1).max(320),
+    reasonEn: z.string().min(1).max(320),
+  })
+  .strict();
+
+const axisChoicesTupleSchema = z.tuple([
+  selectedAxisChoiceSchema,
+  selectedAxisChoiceSchema,
+  selectedAxisChoiceSchema,
+  selectedAxisChoiceSchema,
+  selectedAxisChoiceSchema,
+]);
+
+const petScoreBreakdownV1Schema = z
   .object({
     version: z.literal(1),
     petId: z.string().min(1),
@@ -368,6 +405,33 @@ const petScoreBreakdownSchema = z
   })
   .strict();
 
+const petScoreBreakdownV2Schema = z
+  .object({
+    version: z.literal(2),
+    petId: z.string().min(1),
+    dimensions: z.tuple([
+      dimIntSchema,
+      dimIntSchema,
+      dimIntSchema,
+      dimIntSchema,
+      dimIntSchema,
+    ]),
+    rawTotal: z.number().int().min(0).max(DIMENSION_TOTAL_MAX),
+    finalScore: z.number().int().min(0).max(DIMENSION_TOTAL_MAX),
+    hard: z.boolean(),
+    capped: z.boolean(),
+    capLimit: z.number().int().nullable(),
+    answersSnapshot: answersSnapshotSchema,
+    petSnapshot: petSnapshotSchema,
+    axisChoices: axisChoicesTupleSchema,
+  })
+  .strict();
+
+const petScoreBreakdownSchema = z.union([
+  petScoreBreakdownV1Schema,
+  petScoreBreakdownV2Schema,
+]);
+
 export function parsePetScoreBreakdown(
   raw: unknown,
   expected?: { petId?: string; fitScore?: number; hard?: boolean },
@@ -385,6 +449,13 @@ export function parsePetScoreBreakdown(
   if (data.capped !== expectedCapped) return null;
   const expectedCapLimit = data.hard ? HARD_CONFLICT_CAP : null;
   if (data.capLimit !== expectedCapLimit) return null;
+  if (data.version === 2) {
+    for (let i = 0; i < 5; i++) {
+      const choice: SelectedAxisChoice = data.axisChoices[i];
+      if (choice.axis !== DIMENSION_IDS[i]) return null;
+      if (choice.score !== data.dimensions[i]) return null;
+    }
+  }
   if (expected?.petId !== undefined && data.petId !== expected.petId) {
     return null;
   }
@@ -928,8 +999,8 @@ function buildNoiseExplanation(
     hasKnownGap = true;
     issues.push(
       en
-        ? `You prefer a quiet companion while this pet's noise rating is ${p.noise}/5, so feeding, visitors, or alone-time vocalizing may feel noticeable.`
-        : `你偏好安靜的毛孩，而這隻毛孩聲量數值為 ${p.noise}/5，在等餐、門鈴響或獨處時可能比預期更容易發出聲音。`,
+        ? `You prefer a quiet companion while this pet's noise rating is ${p.noise}/5, so daily vocalizing may feel noticeable.`
+        : `你偏好安靜的毛孩，而這隻毛孩聲量數值為 ${p.noise}/5，日常發聲頻率可能比預期更明顯。`,
     );
   } else if (toleranceScale !== null && p.noise > toleranceScale) {
     hasKnownGap = true;
@@ -954,8 +1025,8 @@ function buildNoiseExplanation(
           ? "Ask shelter staff when vocalizing usually happens (e.g., feeding or night) and build predictable feeding and calm play routines."
           : "建議向收容所確認這隻貓咪通常何時叫聲較多（例如討食或夜間），並建立固定餵食與睡前互動習慣。"
         : en
-          ? "Ask what triggers vocalizing (doorbell, hallway sounds, or alone time) and consider visual barriers and rewarding calm behavior."
-          : "建議詢問這隻狗狗常見的發聲觸發情境（如門鈴、走廊聲或獨處），並可搭配減少刺激與獎勵平靜表現。",
+          ? "Ask what triggers vocalizing and consider reducing avoidable triggers and rewarding calm behavior."
+          : "建議詢問這隻狗狗常見的發聲觸發情境，並可搭配減少刺激與獎勵平靜表現。",
     );
   }
 
@@ -1169,8 +1240,8 @@ function buildCareExplanation(
       suggestions.length > 0
         ? suggestions.join(" ")
         : en
-          ? "Confirm brushing tolerance, nail trims, and any health follow-up schedule during your shelter visit."
-          : "建議見面時確認梳毛、剪指甲的接受度以及後續健檢注意事項。",
+          ? "Confirm brushing tolerance and any health follow-up schedule during your shelter visit."
+          : "建議見面時確認梳毛接受度以及後續照護與健檢注意事項。",
   };
 }
 
@@ -1313,8 +1384,8 @@ function buildHouseholdExplanation(
       suggestions.length > 0
         ? suggestions.join(" ")
         : en
-          ? "Confirm how the pet reacts to unfamiliar people or visitors during your visit."
-          : "建議見面時向收容所確認毛孩遇到陌生訪客或新環境時的相處方式。",
+          ? "Confirm the pet's documented social behavior with shelter staff during your visit."
+          : "建議見面時向收容所確認毛孩的實際互動紀錄與適應方式。",
   };
 }
 
@@ -1322,11 +1393,25 @@ export function buildDimensionExplanations(
   breakdown: PetScoreBreakdown,
   en: boolean,
 ): DimensionExplanation[] {
-  return [
+  const base: DimensionExplanation[] = [
     buildRoutineExplanation(breakdown, en),
     buildActivityExplanation(breakdown, en),
     buildNoiseExplanation(breakdown, en),
     buildCareExplanation(breakdown, en),
     buildHouseholdExplanation(breakdown, en),
   ];
+  if (breakdown.version !== 2 || !breakdown.axisChoices) {
+    return base;
+  }
+  return base.map((row, idx) => {
+    const choice = breakdown.axisChoices![idx];
+    return {
+      ...row,
+      aiChoice: {
+        code: choice.code,
+        kind: choice.kind,
+        reason: en ? choice.reasonEn : choice.reasonZh,
+      },
+    };
+  });
 }

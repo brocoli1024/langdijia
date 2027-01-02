@@ -42,6 +42,7 @@ import {
   buildAnonymousScoreAnswers,
   buildBatchScoreSystemPrompt,
   buildBatchScoreUserContent,
+  buildSingleAxisBatchPlan,
   clearMatchScoreCache,
   formatCompactPetLine,
   matchScorePrompt,
@@ -51,8 +52,10 @@ import {
 } from "../../src/server/ai/match-scoring";
 import {
   FULL_SYNTHETIC_COUNT,
+  buildSyntheticCandidates,
   runIaiScoreLiveCheck,
 } from "../../scripts/test-iai-score";
+import { SYNTHETIC_ANSWERS } from "../../scripts/test-iai-match";
 
 const petBase = {
   size: "M",
@@ -184,8 +187,8 @@ describe("AC3 AI batch scoring, strict validation, rollback, concurrency, timeou
     return out;
   };
 
-  it("uses batch size 12, concurrency 3, deterministic ID shuffle, pure AI non-hard scores, and hard cap 45", async () => {
-    expect(SCORE_BATCH_SIZE).toBe(12);
+  it("uses batch size 6, concurrency 3, deterministic ID shuffle, pure AI non-hard scores, and hard cap 45", async () => {
+    expect(SCORE_BATCH_SIZE).toBe(6);
     expect(DEFAULT_MAX_CONCURRENCY).toBe(3);
 
     const { enginePets, scoreInputs } = makeCandidates(24);
@@ -235,11 +238,10 @@ describe("AC3 AI batch scoring, strict validation, rollback, concurrency, timeou
     await runWith(sentPayloadsB);
 
     expect(resultA.provider).toBe("llm");
-    expect(resultA.batchCount).toBe(2);
+    expect(resultA.batchCount).toBe(4);
     // Deterministic batching by ID hash (not grouped by rule score)
     expect(sentPayloadsA).toEqual(sentPayloadsB);
-    expect(sentPayloadsA[0].split("\n").slice(1, -1).some((l) => l.includes("硬衝突")) ||
-      sentPayloadsA[1].split("\n").slice(1, -1).some((l) => l.includes("硬衝突"))).toBe(true);
+    expect(sentPayloadsA.some((p) => p.split("\n").slice(1, -1).some((l) => l.includes("硬衝突")))).toBe(true);
 
     // Verify no PII/IDs/breeds leaked and exact format
     for (const raw of sentPayloadsA) {
@@ -253,7 +255,7 @@ describe("AC3 AI batch scoring, strict validation, rollback, concurrency, timeou
       expect(lines[1]).toMatch(/^0 (?:貓|狗|其他) (?:幼年|青年|成年|熟齡) [SML] 活力\d 獨立\d 聲量\d 親人\d 梳理需求\d 訓練\d/);
       expect(lines[1]).not.toMatch(/\d+月/);
       expect(lines[lines.length - 1]).toBe(
-        "請逐隻給五項0至20整數分數陣列，輸出從0到11完整12項。",
+        "請逐隻給五項0至20整數分數陣列，輸出從0到5完整6項。",
       );
     }
 
@@ -607,6 +609,22 @@ describe("AC3 AI batch scoring, strict validation, rollback, concurrency, timeou
     expect(noKey.fetchCalls).toBe(0);
     expect(noKey.errorCategory).toBe("missing_key");
 
+    const pickRubricReply = (userContent: string, variant = 0) => {
+      const blocks = userContent.split("\n\n").filter((b) => b.startsWith("#"));
+      const out: Record<string, number> = {};
+      blocks.forEach((block, bi) => {
+        const scores = block
+          .split("\n")
+          .slice(1)
+          .map((line) => /^\s*(\d+)分：/.exec(line))
+          .filter((m): m is RegExpExecArray => m !== null)
+          .map((m) => Number(m[1]));
+        out[String(bi)] =
+          scores.length > 0 ? scores[(bi + variant) % scores.length] : 20;
+      });
+      return out;
+    };
+
     const secret = "SECRET-TOKEN-DO-NOT-LOG";
     const ok = await runIaiScoreLiveCheck({
       args: ["--live"],
@@ -617,10 +635,10 @@ describe("AC3 AI batch scoring, strict validation, rollback, concurrency, timeou
         const body = JSON.parse(String(init?.body)) as {
           messages: Array<{ content: string }>;
         };
-        const mapReply = buildMapReply(body.messages[1].content, (i) => 82 - i);
+        const reply = pickRubricReply(body.messages[1].content, 0);
         return new Response(
           JSON.stringify({
-            choices: [{ message: { content: JSON.stringify(mapReply) } }],
+            choices: [{ message: { content: JSON.stringify(reply) } }],
             usage: { prompt_tokens: 100, completion_tokens: 40, total_tokens: 140 },
           }),
           { status: 200, headers: { "x-litellm-response-cost": "0.0005" } },
@@ -634,7 +652,28 @@ describe("AC3 AI batch scoring, strict validation, rollback, concurrency, timeou
     expect(logs.join("\n")).toContain("cost 回報覆蓋率：");
     expect([...logs, ...errors].join("\n")).not.toContain(secret);
 
-    // --full mode uses 216 synthetic candidates across batch size 12 (18 batches, concurrency 3)
+    // --full mode uses 216 synthetic candidates across deduplicated single-axis batches (batch size 6, concurrency 3)
+    const fullCandidates = buildSyntheticCandidates(FULL_SYNTHETIC_COUNT);
+    const expectedFullBatches = buildSingleAxisBatchPlan({
+      answers: SYNTHETIC_ANSWERS,
+      petIds: fullCandidates.map((c) => c.id),
+      candidates: fullCandidates.map((p) => ({
+        id: p.id,
+        species: p.species,
+        size: p.size,
+        ageMonths: p.ageMonths,
+        energy: p.energy,
+        independence: p.independence,
+        noise: p.noise,
+        friendliness: p.friendliness,
+        grooming: p.grooming,
+        trainability: p.trainability,
+        specialNeeds: p.specialNeeds,
+        childFit: null,
+        petFit: null,
+      })),
+      batchSize: SCORE_BATCH_SIZE,
+    }).totalBatches;
     const fullLogs: string[] = [];
     const fullOk = await runIaiScoreLiveCheck({
       args: ["--live", "--full"],
@@ -645,13 +684,10 @@ describe("AC3 AI batch scoring, strict validation, rollback, concurrency, timeou
         const body = JSON.parse(String(init?.body)) as {
           messages: Array<{ content: string }>;
         };
-        const mapReply = buildMapReply(
-          body.messages[1].content,
-          (i) => 50 + ((i * 4) % 49),
-        );
+        const reply = pickRubricReply(body.messages[1].content, 1);
         return new Response(
           JSON.stringify({
-            choices: [{ message: { content: JSON.stringify(mapReply) } }],
+            choices: [{ message: { content: JSON.stringify(reply) } }],
             usage: { prompt_tokens: 400, completion_tokens: 180, total_tokens: 580 },
           }),
           { status: 200, headers: { "x-litellm-response-cost": "0.001" } },
@@ -661,13 +697,15 @@ describe("AC3 AI batch scoring, strict validation, rollback, concurrency, timeou
     expect(fullOk.exitCode).toBe(0);
     expect(fullOk.mode).toBe("full");
     expect(fullOk.candidateCount).toBe(FULL_SYNTHETIC_COUNT);
-    expect(fullOk.batchCount).toBe(18);
-    expect(fullOk.httpSuccessCount).toBe(18);
-    expect(fullOk.requestCap).toBe(36);
+    expect(fullOk.batchCount).toBe(expectedFullBatches);
+    expect(fullOk.httpSuccessCount).toBe(expectedFullBatches);
+    expect(fullOk.requestCap).toBe(expectedFullBatches * 2);
     expect(fullOk.top5).toHaveLength(5);
     expect(fullLogs.join("\n")).toContain("timeoutMs=25000");
     expect(fullLogs.join("\n")).toContain("分數分布：");
-    expect(fullLogs.join("\n")).toContain("usage 回報覆蓋率：18/18 (100%)");
+    expect(fullLogs.join("\n")).toContain(
+      `usage 回報覆蓋率：${expectedFullBatches}/${expectedFullBatches} (100%)`,
+    );
     expect(fullLogs.join("\n")).not.toContain(secret);
   });
 });

@@ -3,11 +3,23 @@ import { z } from "zod";
 import type { Answers } from "@/features/forms/fields";
 import type { rankPets } from "@/lib/matching/engine";
 import {
+  DIMENSION_IDS,
   HARD_CONFLICT_CAP,
   isValidDimensionScores,
   sumDimensionScores,
+  type DimensionId,
   type DimensionScores,
 } from "@/lib/matching/dimensions";
+import {
+  buildPetAxisRubrics,
+  buildSingleAxisSystemPrompt,
+  buildSingleAxisUserContent,
+  computeAxisRubricItemKey,
+  validateSingleAxisBatchChoices,
+  type SelectedAxisChoice,
+  type SelectedAxisChoices,
+  type SingleAxisRubricItem,
+} from "@/lib/matching/axis-rubric";
 import { lifestyleGroups } from "@/features/forms/lifestyle";
 import {
   IAI_ENDPOINT,
@@ -23,9 +35,16 @@ import { semanticAnswers } from "./matching";
 
 type Ranked = ReturnType<typeof rankPets>;
 
-export const SCORE_BATCH_SIZE = 12;
+export const SCORE_BATCH_SIZE = 6;
 export const DEFAULT_MAX_CONCURRENCY = 3;
 export const DEFAULT_OVERALL_TIMEOUT_MS = 25_000;
+export const PRODUCTION_SCORE_TIMEOUT_MS = 40_000;
+export const PRODUCTION_SCORE_CONCURRENCY = 4;
+export const PRODUCTION_SCORE_OPTIONS = {
+  batchSize: SCORE_BATCH_SIZE,
+  maxConcurrency: PRODUCTION_SCORE_CONCURRENCY,
+  overallTimeoutMs: PRODUCTION_SCORE_TIMEOUT_MS,
+} as const;
 export const DEFAULT_CACHE_TTL_MS = 5 * 60_000;
 export const DEFAULT_MAX_CACHE_ENTRIES = 64;
 const MAX_SCORE_ANSWER_KEYS = 32;
@@ -165,9 +184,11 @@ export interface AiScoreCallOptions {
   signal?: AbortSignal;
   expectedLength?: number;
   retryNote?: string;
+  systemPrompt?: string;
 }
 
 export interface AiScoreProvider {
+  mode?: "axis-rubric" | "legacy";
   score: (
     payload: string,
     options?: AiScoreCallOptions,
@@ -181,6 +202,7 @@ export interface ScoreBatchOptions {
   cacheTtlMs?: number;
   maxCacheEntries?: number;
   useCache?: boolean;
+  strictRubric?: boolean;
   now?: () => number;
 }
 
@@ -189,6 +211,7 @@ export interface AiScoringResult {
   model: string | null;
   rankings: Ranked;
   dimensionsById?: Map<string, DimensionScores> | null;
+  axisChoicesById?: Map<string, SelectedAxisChoices> | null;
   fallbackReason?: string;
   cacheHit: boolean;
   batchCount: number;
@@ -315,6 +338,11 @@ function inferExpectedLength(
       return parsed.pets.length;
     }
   } catch {
+    const singleAxisMatch = /請輸出key為"0"到"\d+"共(\d+)項/.exec(payload);
+    if (singleAxisMatch) {
+      const n = Number(singleAxisMatch[1]);
+      if (Number.isInteger(n) && n > 0) return n;
+    }
     const matched = /輸出從0到\d+完整(\d+)項/.exec(payload);
     if (matched) {
       const n = Number(matched[1]);
@@ -348,6 +376,7 @@ export function createIaiScoreProvider(options: {
   };
 
   return {
+    mode: "axis-rubric",
     async score(payload, callOptions) {
       const startedAt = Date.now();
       const timeoutMs = Math.max(
@@ -358,10 +387,9 @@ export function createIaiScoreProvider(options: {
         payload,
         callOptions?.expectedLength,
       );
-      const systemPrompt = buildBatchScoreSystemPrompt(
-        expectedLength,
-        callOptions?.retryNote,
-      );
+      const systemPrompt =
+        callOptions?.systemPrompt ??
+        buildBatchScoreSystemPrompt(expectedLength, callOptions?.retryNote);
       let response: Response;
       try {
         response = await fetchImpl(IAI_ENDPOINT, {
@@ -379,7 +407,7 @@ export function createIaiScoreProvider(options: {
               { role: "user", content: payload },
             ],
             temperature: 0,
-            max_tokens: 2400,
+            max_tokens: 1200,
             chat_template_kwargs: { enable_thinking: false },
             response_format: { type: "json_object" },
           }),
@@ -585,22 +613,41 @@ function cloneDimensionsMap(
   return out;
 }
 
+function cloneAxisChoicesMap(
+  source: ReadonlyMap<string, SelectedAxisChoices> | null,
+): Map<string, SelectedAxisChoices> | null {
+  if (!source) return null;
+  const out = new Map<string, SelectedAxisChoices>();
+  for (const [id, choices] of source) {
+    out.set(id, [
+      { ...choices[0] },
+      { ...choices[1] },
+      { ...choices[2] },
+      { ...choices[3] },
+      { ...choices[4] },
+    ]);
+  }
+  return out;
+}
+
 interface CacheEntry {
   expiresAt: number;
   scores: Map<string, number>;
   dimensions: Map<string, DimensionScores> | null;
+  axisChoices: Map<string, SelectedAxisChoices> | null;
 }
 
 /**
- * Shared in-flight outcome stores ONLY numeric scores and numeric 5-dimension
- * arrays (never a caller's locale-specific ranking text such as reasons,
- * cautions, or tips).
+ * Shared in-flight outcome stores ONLY numeric scores, numeric 5-dimension
+ * arrays, and rubric choice snapshots (never a caller's locale-specific
+ * ranking text such as reasons, cautions, or tips).
  */
 interface InFlightScoreOutcome {
   provider: "llm" | "rules";
   model: string | null;
   scores: Map<string, number> | null;
   dimensions: Map<string, DimensionScores> | null;
+  axisChoices: Map<string, SelectedAxisChoices> | null;
   fallbackReason?: string;
   batchCount: number;
 }
@@ -608,9 +655,187 @@ interface InFlightScoreOutcome {
 const scoreCache = new Map<string, CacheEntry>();
 const inFlightCache = new Map<string, Promise<InFlightScoreOutcome>>();
 
+interface AxisItemCacheEntry {
+  expiresAt: number;
+  choice: SelectedAxisChoice;
+}
+
+const MAX_AXIS_ITEM_CACHE_ENTRIES = 1024;
+const axisItemCache = new Map<string, AxisItemCacheEntry>();
+const axisBatchInFlightCache = new Map<
+  string,
+  Promise<
+    | { ok: true; choices: Map<string, SelectedAxisChoice> }
+    | { ok: false; reason: string }
+  >
+>();
+
 export function clearMatchScoreCache() {
   scoreCache.clear();
   inFlightCache.clear();
+  axisItemCache.clear();
+  axisBatchInFlightCache.clear();
+}
+
+export interface SingleAxisBatchTask {
+  axis: DimensionId;
+  axisIndex: number;
+  items: readonly SingleAxisRubricItem[];
+}
+
+export interface SingleAxisBatchPlan {
+  /** For each petId, the 5 canonical item keys in DIMENSION_IDS order. */
+  itemKeysByPetId: Map<string, readonly [string, string, string, string, string]>;
+  /** Deduplicated, deterministically sorted items per axis. */
+  uniqueItemsByAxis: Readonly<Record<DimensionId, readonly SingleAxisRubricItem[]>>;
+  /** All single-axis batches (each at most batchSize unique items, capped at 6). */
+  batches: readonly SingleAxisBatchTask[];
+  /** Total number of single-axis batches across all 5 axes. */
+  totalBatches: number;
+}
+
+function compareAscii(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+export function buildSingleAxisBatchPlan(params: {
+  answers: Answers;
+  petIds: readonly string[];
+  candidates: readonly ScoreCandidateInput[];
+  batchSize?: number;
+}): SingleAxisBatchPlan {
+  const effectiveBatchSize = Math.max(
+    1,
+    Math.min(SCORE_BATCH_SIZE, Math.floor(params.batchSize ?? SCORE_BATCH_SIZE)),
+  );
+  const candidateById = new Map(params.candidates.map((c) => [c.id, c]));
+  const itemKeysByPetId = new Map<
+    string,
+    readonly [string, string, string, string, string]
+  >();
+  const uniqueMaps: Record<DimensionId, Map<string, SingleAxisRubricItem>> = {
+    routine: new Map(),
+    activity: new Map(),
+    noise: new Map(),
+    care: new Map(),
+    household: new Map(),
+  };
+
+  for (const petId of params.petIds) {
+    const p = candidateById.get(petId);
+    if (!p) continue;
+    // Deliberately ignore hard-conflict flag and ranking order so axis evidence is strictly isolated.
+    const rubrics = buildPetAxisRubrics(params.answers, petId, p, false);
+    const keys: string[] = [];
+    for (let axIdx = 0; axIdx < 5; axIdx++) {
+      const axis = DIMENSION_IDS[axIdx];
+      const r = rubrics.axes[axIdx];
+      const key = computeAxisRubricItemKey(r);
+      keys.push(key);
+      if (!uniqueMaps[axis].has(key)) {
+        uniqueMaps[axis].set(key, { ...r, key });
+      }
+    }
+    itemKeysByPetId.set(petId, [
+      keys[0],
+      keys[1],
+      keys[2],
+      keys[3],
+      keys[4],
+    ]);
+  }
+
+  const uniqueItemsByAxis: Record<DimensionId, SingleAxisRubricItem[]> = {
+    routine: [],
+    activity: [],
+    noise: [],
+    care: [],
+    household: [],
+  };
+  const batches: SingleAxisBatchTask[] = [];
+  for (let axIdx = 0; axIdx < 5; axIdx++) {
+    const axis = DIMENSION_IDS[axIdx];
+    const sortedItems = [...uniqueMaps[axis].values()].sort((a, b) =>
+      compareAscii(a.key, b.key),
+    );
+    uniqueItemsByAxis[axis] = sortedItems;
+    for (let i = 0; i < sortedItems.length; i += effectiveBatchSize) {
+      batches.push({
+        axis,
+        axisIndex: axIdx,
+        items: sortedItems.slice(i, i + effectiveBatchSize),
+      });
+    }
+  }
+
+  return {
+    itemKeysByPetId,
+    uniqueItemsByAxis,
+    batches,
+    totalBatches: batches.length,
+  };
+}
+
+function buildAxisItemCacheKey(model: string, itemKey: string): string {
+  return createHash("sha256")
+    .update(JSON.stringify({ v: 8, m: "single-axis", model, k: itemKey }))
+    .digest("hex");
+}
+
+function getCachedAxisChoice(
+  cacheKey: string,
+  nowMs: number,
+): SelectedAxisChoice | null {
+  const entry = axisItemCache.get(cacheKey);
+  if (!entry) return null;
+  if (entry.expiresAt <= nowMs) {
+    axisItemCache.delete(cacheKey);
+    return null;
+  }
+  axisItemCache.delete(cacheKey);
+  axisItemCache.set(cacheKey, entry);
+  return { ...entry.choice };
+}
+
+function setCachedAxisChoice(
+  cacheKey: string,
+  choice: SelectedAxisChoice,
+  ttlMs: number,
+  nowMs: number,
+) {
+  if (ttlMs <= 0) return;
+  for (const [k, v] of axisItemCache) {
+    if (v.expiresAt <= nowMs) axisItemCache.delete(k);
+  }
+  while (axisItemCache.size >= MAX_AXIS_ITEM_CACHE_ENTRIES) {
+    const oldestKey = axisItemCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    axisItemCache.delete(oldestKey);
+  }
+  axisItemCache.set(cacheKey, {
+    expiresAt: nowMs + ttlMs,
+    choice: { ...choice },
+  });
+}
+
+function buildAxisBatchFlightKey(
+  model: string,
+  axis: DimensionId,
+  items: readonly SingleAxisRubricItem[],
+): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify({
+        v: 8,
+        m: "single-axis-batch",
+        model,
+        axis,
+        keys: items.map((i) => i.key),
+      }),
+    )
+    .digest("hex");
 }
 
 function buildCacheKey(
@@ -618,6 +843,7 @@ function buildCacheKey(
   anonAnswers: Record<string, string>,
   baseRanked: Ranked,
   candidateById: ReadonlyMap<string, ScoreCandidateInput>,
+  strictRubric: boolean,
 ): string {
   const sortedAnswers = Object.entries(anonAnswers).sort(([a], [b]) =>
     a.localeCompare(b),
@@ -631,7 +857,15 @@ function buildCacheKey(
         : [r.petId, null];
     });
   return createHash("sha256")
-    .update(JSON.stringify({ v: 4, model, a: sortedAnswers, p: canonicalPets }))
+    .update(
+      JSON.stringify({
+        v: 6,
+        m: strictRubric ? "axis-rubric" : "compat",
+        model,
+        a: sortedAnswers,
+        p: canonicalPets,
+      }),
+    )
     .digest("hex");
 }
 
@@ -655,6 +889,7 @@ function setCachedScores(
   key: string,
   scores: Map<string, number>,
   dimensions: Map<string, DimensionScores> | null,
+  axisChoices: Map<string, SelectedAxisChoices> | null,
   ttlMs: number,
   maxEntries: number,
   nowMs: number,
@@ -672,6 +907,7 @@ function setCachedScores(
     expiresAt: nowMs + ttlMs,
     scores: new Map(scores),
     dimensions: cloneDimensionsMap(dimensions),
+    axisChoices: cloneAxisChoicesMap(axisChoices),
   });
 }
 
@@ -738,11 +974,14 @@ export async function scoreCandidatesWithAi(params: {
       model: null,
       rankings: baseRanked,
       dimensionsById: null,
+      axisChoicesById: null,
       cacheHit: false,
       batchCount: 0,
     };
   }
 
+  const strictRubric =
+    options?.strictRubric === true || provider.mode === "axis-rubric";
   const batchSize = Math.max(
     1,
     Math.min(100, Math.floor(options?.batchSize ?? SCORE_BATCH_SIZE)),
@@ -771,7 +1010,13 @@ export async function scoreCandidatesWithAi(params: {
 
   const candidateById = new Map(params.candidates.map((c) => [c.id, c]));
   const anonAnswers = buildAnonymousScoreAnswers(answers);
-  const cacheKey = buildCacheKey(model, anonAnswers, baseRanked, candidateById);
+  const cacheKey = buildCacheKey(
+    model,
+    anonAnswers,
+    baseRanked,
+    candidateById,
+    strictRubric,
+  );
 
   const materialize = (
     outcome: InFlightScoreOutcome,
@@ -783,6 +1028,7 @@ export async function scoreCandidatesWithAi(params: {
         model: outcome.model,
         rankings: applyScoresAndSort(baseRanked, outcome.scores),
         dimensionsById: cloneDimensionsMap(outcome.dimensions),
+        axisChoicesById: cloneAxisChoicesMap(outcome.axisChoices),
         cacheHit,
         batchCount: outcome.batchCount,
       };
@@ -792,6 +1038,7 @@ export async function scoreCandidatesWithAi(params: {
       model: null,
       rankings: baseRanked,
       dimensionsById: null,
+      axisChoicesById: null,
       ...(outcome.fallbackReason
         ? { fallbackReason: outcome.fallbackReason }
         : {}),
@@ -799,6 +1046,267 @@ export async function scoreCandidatesWithAi(params: {
       batchCount: outcome.batchCount,
     };
   };
+
+  if (strictRubric) {
+    const effectiveBatchSize = Math.max(1, Math.min(SCORE_BATCH_SIZE, batchSize));
+    const effectiveConcurrency = Math.max(1, Math.min(4, maxConcurrency));
+    const plan = buildSingleAxisBatchPlan({
+      answers,
+      petIds: baseRanked.map((r) => r.petId),
+      candidates: params.candidates,
+      batchSize: effectiveBatchSize,
+    });
+
+    if (plan.itemKeysByPetId.size !== baseRanked.length) {
+      return {
+        provider: "rules",
+        model: null,
+        rankings: baseRanked,
+        dimensionsById: null,
+        axisChoicesById: null,
+        fallbackReason: "missing_candidate_profile",
+        cacheHit: false,
+        batchCount: 0,
+      };
+    }
+
+    const resolvedChoicesByKey = new Map<string, SelectedAxisChoice>();
+    const pendingBatches: SingleAxisBatchTask[] = [];
+    let cacheHits = 0;
+
+    for (let axIdx = 0; axIdx < 5; axIdx++) {
+      const axis = DIMENSION_IDS[axIdx];
+      const uncached: SingleAxisRubricItem[] = [];
+      for (const item of plan.uniqueItemsByAxis[axis]) {
+        if (useCache) {
+          const hit = getCachedAxisChoice(
+            buildAxisItemCacheKey(model, item.key),
+            now(),
+          );
+          if (hit) {
+            resolvedChoicesByKey.set(item.key, hit);
+            cacheHits += 1;
+            continue;
+          }
+        }
+        uncached.push(item);
+      }
+      for (let i = 0; i < uncached.length; i += effectiveBatchSize) {
+        pendingBatches.push({
+          axis,
+          axisIndex: axIdx,
+          items: uncached.slice(i, i + effectiveBatchSize),
+        });
+      }
+    }
+
+    let failedReason: string | undefined;
+    let nextBatchIdx = 0;
+    let fetchedBatchCount = 0;
+    let sharedFlightCount = 0;
+    const controllers: AbortController[] = [];
+    const deadline = now() + overallTimeoutMs;
+
+    const abortAll = () => {
+      for (const c of controllers) {
+        if (!c.signal.aborted) {
+          c.abort(new DOMException("Batch aborted", "AbortError"));
+        }
+      }
+    };
+
+    const runSingleAxisBatch = async (
+      task: SingleAxisBatchTask,
+    ): Promise<
+      | { ok: true; choices: Map<string, SelectedAxisChoice> }
+      | { ok: false; reason: string }
+    > => {
+      const payload = buildSingleAxisUserContent(task.items);
+      let retryNote: string | undefined;
+      let lastFailureCode = "invalid_scores";
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (failedReason) return { ok: false, reason: failedReason };
+        const remainingMs = deadline - now();
+        if (remainingMs <= 0) {
+          return { ok: false, reason: "timeout" };
+        }
+        const controller = new AbortController();
+        controllers.push(controller);
+        try {
+          const raw = await runWithTimeout(
+            provider.score(payload, {
+              timeoutMs: remainingMs,
+              signal: controller.signal,
+              expectedLength: task.items.length,
+              systemPrompt: buildSingleAxisSystemPrompt(task.axis, retryNote),
+              ...(retryNote ? { retryNote } : {}),
+            }),
+            remainingMs,
+            controller,
+          );
+          if (failedReason) return { ok: false, reason: failedReason };
+          const outcome = validateSingleAxisBatchChoices(raw, task.items);
+          if (outcome.ok) {
+            return { ok: true, choices: outcome.choices };
+          }
+          lastFailureCode = outcome.reason;
+          if (attempt === 0 && deadline - now() > MIN_RETRY_REMAINING_MS) {
+            retryNote = `上次驗證失敗（${outcome.detail}）。請嚴格只回傳純JSON物件，key必須是 "0" 到 "${task.items.length - 1}" 共 ${task.items.length} 項，每個value必須是該項量尺列出的合法整數分數（不可回傳索引，例如{"0":20,"1":18}）。`;
+            continue;
+          }
+          return { ok: false, reason: lastFailureCode };
+        } catch (err) {
+          if (
+            err instanceof IaiProviderError &&
+            err.retryable &&
+            attempt === 0 &&
+            deadline - now() > MIN_RETRY_REMAINING_MS
+          ) {
+            retryNote = `上次回覆無法解析為JSON。請只回傳純JSON物件，key必須是 "0" 到 "${task.items.length - 1}"，每個value必須是該項量尺列出的合法整數分數（不可回傳索引，例如{"0":20,"1":18}）。`;
+            continue;
+          }
+          return {
+            ok: false,
+            reason:
+              err instanceof IaiProviderError
+                ? err.category
+                : "provider_error",
+          };
+        }
+      }
+
+      return { ok: false, reason: lastFailureCode };
+    };
+
+    const worker = async () => {
+      while (!failedReason) {
+        const idx = nextBatchIdx++;
+        if (idx >= pendingBatches.length) return;
+        const task = pendingBatches[idx];
+        const flightKey = buildAxisBatchFlightKey(model, task.axis, task.items);
+        let outcomePromise = useCache
+          ? axisBatchInFlightCache.get(flightKey)
+          : undefined;
+        let isShared = false;
+        if (outcomePromise) {
+          isShared = true;
+          sharedFlightCount += 1;
+        } else {
+          fetchedBatchCount += 1;
+          outcomePromise = runSingleAxisBatch(task);
+          if (useCache) {
+            axisBatchInFlightCache.set(
+              flightKey,
+              outcomePromise.finally(() => {
+                axisBatchInFlightCache.delete(flightKey);
+              }),
+            );
+          }
+        }
+        const batchResult = await outcomePromise;
+        if (!batchResult.ok) {
+          if (!failedReason) {
+            failedReason = batchResult.reason;
+            abortAll();
+          }
+          return;
+        }
+        for (const [itemKey, choice] of batchResult.choices) {
+          resolvedChoicesByKey.set(itemKey, { ...choice });
+          if (useCache && !isShared) {
+            setCachedAxisChoice(
+              buildAxisItemCacheKey(model, itemKey),
+              choice,
+              cacheTtlMs,
+              now(),
+            );
+          }
+        }
+      }
+    };
+
+    if (pendingBatches.length > 0) {
+      const workerCount = Math.min(effectiveConcurrency, pendingBatches.length);
+      await Promise.all(Array.from({ length: workerCount }, () => worker()));
+    }
+
+    if (failedReason) {
+      return {
+        provider: "rules",
+        model: null,
+        rankings: baseRanked,
+        dimensionsById: null,
+        axisChoicesById: null,
+        fallbackReason: failedReason,
+        cacheHit: false,
+        batchCount: pendingBatches.length,
+      };
+    }
+
+    const scoreById = new Map<string, number>();
+    const dimensionsById = new Map<string, DimensionScores>();
+    const axisChoicesById = new Map<string, SelectedAxisChoices>();
+    for (const r of baseRanked) {
+      const keys = plan.itemKeysByPetId.get(r.petId);
+      if (!keys) {
+        return {
+          provider: "rules",
+          model: null,
+          rankings: baseRanked,
+          dimensionsById: null,
+          axisChoicesById: null,
+          fallbackReason: "incomplete_scores",
+          cacheHit: false,
+          batchCount: pendingBatches.length,
+        };
+      }
+      const picked: SelectedAxisChoice[] = [];
+      for (let axIdx = 0; axIdx < 5; axIdx++) {
+        const ch = resolvedChoicesByKey.get(keys[axIdx]);
+        if (!ch) {
+          return {
+            provider: "rules",
+            model: null,
+            rankings: baseRanked,
+            dimensionsById: null,
+            axisChoicesById: null,
+            fallbackReason: "incomplete_scores",
+            cacheHit: false,
+            batchCount: pendingBatches.length,
+          };
+        }
+        picked.push({ ...ch });
+      }
+      const dims: DimensionScores = [
+        picked[0].score,
+        picked[1].score,
+        picked[2].score,
+        picked[3].score,
+        picked[4].score,
+      ];
+      scoreById.set(r.petId, sumDimensionScores(dims));
+      dimensionsById.set(r.petId, dims);
+      axisChoicesById.set(r.petId, [
+        picked[0],
+        picked[1],
+        picked[2],
+        picked[3],
+        picked[4],
+      ]);
+    }
+
+    return {
+      provider: "llm",
+      model,
+      rankings: applyScoresAndSort(baseRanked, scoreById),
+      dimensionsById,
+      axisChoicesById,
+      cacheHit:
+        fetchedBatchCount === 0 && (cacheHits > 0 || sharedFlightCount > 0),
+      batchCount: pendingBatches.length,
+    };
+  }
 
   if (useCache) {
     const cached = getCachedScores(cacheKey, now());
@@ -808,6 +1316,7 @@ export async function scoreCandidatesWithAi(params: {
         model,
         rankings: applyScoresAndSort(baseRanked, cached.scores),
         dimensionsById: cloneDimensionsMap(cached.dimensions),
+        axisChoicesById: cloneAxisChoicesMap(cached.axisChoices),
         cacheHit: true,
         batchCount: 0,
       };
@@ -862,6 +1371,8 @@ export async function scoreCandidatesWithAi(params: {
 
         let retryNote: string | undefined;
         let validated: ParsedBatchScores | null = null;
+        const lastFailureCode = "invalid_scores";
+
         for (let attempt = 0; attempt < 2; attempt++) {
           if (failedReason) return;
           const remainingMs = deadline - now();
@@ -915,7 +1426,7 @@ export async function scoreCandidatesWithAi(params: {
         }
 
         if (!validated) {
-          failedReason = "invalid_scores";
+          failedReason = lastFailureCode;
           abortAll();
           return;
         }
@@ -942,6 +1453,7 @@ export async function scoreCandidatesWithAi(params: {
         model: null,
         scores: null,
         dimensions: null,
+        axisChoices: null,
         fallbackReason: failedReason ?? "incomplete_scores",
         batchCount: batches.length,
       };
@@ -957,6 +1469,7 @@ export async function scoreCandidatesWithAi(params: {
         cacheKey,
         clonedScores,
         finalDimensions,
+        null,
         cacheTtlMs,
         maxCacheEntries,
         now(),
@@ -968,6 +1481,7 @@ export async function scoreCandidatesWithAi(params: {
       model,
       scores: clonedScores,
       dimensions: finalDimensions,
+      axisChoices: null,
       batchCount: batches.length,
     };
   };

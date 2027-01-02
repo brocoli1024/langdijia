@@ -16,6 +16,7 @@ import {
 } from "@/server/ai/matching";
 import { IAI_MODEL, isIaiMatchEnabled } from "@/server/ai/iai";
 import {
+  PRODUCTION_SCORE_OPTIONS,
   createIaiScoreProvider,
   scoreCandidatesWithAi,
   type AiScoreProvider,
@@ -108,7 +109,7 @@ export async function saveMatch(
     })),
     provider: scoringProvider,
     model: scoringModel,
-    options: options?.scoringOptions,
+    options: options?.scoringOptions ?? PRODUCTION_SCORE_OPTIONS,
   });
 
   const ranked = scoringResult.rankings;
@@ -178,6 +179,7 @@ export async function saveMatch(
         dimensions: dims,
         hard: item.hard,
         answers: a,
+        axisChoices: scoringResult.axisChoicesById?.get(item.petId) ?? null,
         pet: {
           species: pet.species,
           size: pet.size,

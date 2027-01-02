@@ -312,3 +312,41 @@ org-027 本機驗收通過。型別檢查、lint（略過 cinema-hf 與產生的
 3. `tests/unit/iai.test.ts` 與 `tests/unit/eight-029.test.ts`（保留既有修改）：涵蓋無名單與舊名單外會員兩條路徑、`user.id` 合法性檢查、缺金鑰／無效 ID／非正式與開發環境退回、以及每人每分鐘 6 次獨立限流隔離與重置。
 
 驗證結果：變更範圍 `pnpm exec eslint src/server/ai/iai.ts tests/unit/iai.test.ts tests/unit/eight-029.test.ts` 通過（`EXIT=0`）、`pnpm typecheck` 通過（`EXIT=0`）、`pnpm exec vitest run --maxWorkers=2` 通過（`44/44` 檔，`340/340` 測試）、白名單 `git diff --check` 通過（`EXIT=0`）。僅本機離線模擬測試；未讀秘密、未真呼叫 AI、未執行 git 寫入或部署。
+
+## 2027-01-02 axis-056 第 1 輪
+已完成：
+1. `src/lib/matching/axis-rubric.ts`（新增）：建立五面向（`routine`、`activity`、`noise`、`care`、`household`）各自獨立的證據與合法分級量尺選項產生器（每選項綁定代碼、整數分數與雙語具體滿分／失分原因，無總分輸入／平均／亂數），嚴格隔離無關面向、中性處理未知資料（不視為不相容）、無幼兒／無寵物不誤扣、活力 4/5 配 15 分鐘以下陪玩明確低分區間（活力 5 最高 9 分、配滿其他四軸最多 89 分 < 90）、聲量方向正確、重度過敏不推低敏、貓建議不含外出散步；提供 `validateAxisBatchChoices` 嚴格驗證代碼並偵測異常整批複製（`uniform_batch_copy`）與無效代碼，允許合理同分且絕不偷偷改分。
+2. `src/server/ai/match-scoring.ts`、`src/server/save-match.ts`：批次大小調整為 `SCORE_BATCH_SIZE = 6`，新增 `PRODUCTION_SCORE_OPTIONS`（`batchSize: 6`、`maxConcurrency: 4`、`overallTimeoutMs: 40_000`，與第二階段 60s 合計 100s <= 105s 總時限）。`createIaiScoreProvider` 啟用 `mode: "axis-rubric"`，有限重試 1 次，快取 `v: 5` 深拷貝隔離 `axisChoices`，保留硬衝突 45 上限、匿名、限流、規則備援與舊 mock 相容。`saveMatch` 為前五名持久化 `version: 2` 快照（含綁定 `axisChoices`），規則或舊單分不杜撰。
+3. `src/lib/matching/dimensions.ts`、`src/app/match/result/[id]/ScoreDetails.tsx`、`result.css`：支援 `version: 1` 與 `version: 2` 嚴格 Zod 驗證（核對代碼軸序與分數一致），於原生 `<details>` 內清楚區分「AI 選擇原因／AI 滿分原因」與「系統對照依據／建議」，舊 `v1` 紀錄維持原系統對照說明不杜撰，延續網站配色、響應式與鍵盤 focus 樣式。
+4. `scripts/test-iai-axis.ts`（新增）、`scripts/test-iai-score.ts`、`tests/unit/axis.test.ts`（新增）、`tests/unit/eight-029.test.ts`、`README.md`：`test-iai-axis.ts` 僅由 `process.env.IAI_API_KEY` 取金鑰、使用正式評分流程關閉快取、固定 6 隻完全合成候選執行基準與五項單變因對照（在家時間、陪玩 45+→15 以下含活力 5、聲量耐受、梳理頻率、幼兒相容），另支援 `--full` 216 隻驗收時間；不印秘密或原始回應，缺金鑰／回退／方向不符皆非零退出。
+
+驗證結果：變更範圍 11 檔 `eslint` 通過（0 errors、0 warnings）、`pnpm typecheck` 通過（`EXIT=0`）、`pnpm exec vitest run --maxWorkers=2` 通過（`45/45` 檔、`351/351` 測試）、`git diff --check` 通過（`EXIT=0`）。未呼叫外部 AI 服務，實測交由 Codex 執行 `node --env-file=.env.local --import tsx scripts/test-iai-axis.ts` 與 `--full`。未執行 git 寫入或部署。
+
+## 2027-01-02 axis-056 第 2 輪
+已完成：
+1. `src/lib/matching/axis-rubric.ts`：依 r1 REVIEW（實測基準回傳 `rules invalid_code`）改用每軸共用簡短選項索引（每隻固定長度 5 的 `0`/`1` 整數陣列 `[r,a,n,c,h]`）。將原本 12 個 3 選項分支收斂為前 2 個真實相異選項（所有 38 個分支均嚴格為 2 項且代碼、分數、中英文理由皆有差異，無過期扣分文字），移除提示詞中的 `[硬衝突]` 全局標記與個別選項代碼（減少跨隻漂移，伺服器加總後仍獨立套用 45 分上限），重寫 `validateAxisBatchChoices` 嚴格檢查長度 5 整數陣列與索引邊界（`invalid_shape` / `invalid_index` / `all_zero` / `uniform_batch_copy`，絕不修正無效值、錯誤細節不回顯原始字串），保留並對照回真實代碼與中英文理由供 `version: 2` 儲存。
+2. `src/server/ai/match-scoring.ts`：快取鍵升為 `v: 6` 隔離舊格式，更新 `strictRubric` 的驗證與 JSON 解析重試提示為長度 5 的 `0`/`1` 索引陣列，保留既有驗證、異常重試、深拷貝快取、`version: 1`/`2` 舊資料相容。
+3. `scripts/test-iai-axis.ts`、`scripts/test-iai-score.ts`、`README.md`：實測腳本直接使用 `PRODUCTION_SCORE_OPTIONS`（關閉快取）並以白名單 `safeErrorCategory` 輸出安全錯誤分類（不印原文或秘密），保留基準與五項單變因對照及 `--full` 216 隻驗收；同步更新 `README.md` 說明。
+4. `tests/unit/axis.test.ts`、`tests/unit/eight-029.test.ts`：更新模擬回覆為索引陣列，新增全分支皆嚴格 2 項相異選項且隱藏 `[硬衝突]`、索引越界／浮點／字串／舊物件／缺項皆拒收且不回顯原文、`invalid_index` 安全錯誤分類退出碼非 0 等測試。
+
+驗證結果：變更 6 份 TS/TSX 檔 `pnpm exec eslint` 通過（`EXIT=0`）、`pnpm typecheck` 通過（`EXIT=0`）、`pnpm exec vitest run --maxWorkers=2` 通過（`45/45` 檔、`352/352` 測試，`EXIT=0`）、`git diff --check` 通過（`EXIT=0`）。未呼叫外部 AI 服務，真實 API 實測交由 Codex 執行 `node --env-file=.env.local --import tsx scripts/test-iai-axis.ts` 與 `--full`。未執行 git 寫入或部署。
+
+## 2027-01-02 axis-056 第 3 輪
+已完成：
+1. `src/lib/matching/axis-rubric.ts`：依 r2 REVIEW 移除合併五軸中間版代碼（`axisRubricSystemPrompt`、`buildAxisBatchSystemPrompt`、`buildAxisBatchUserContent`、`validateAxisBatchChoices`、`AXIS_SHORT_*`），改為五面向各自獨立的 `SINGLE_AXIS_SYSTEM_PROMPTS`、`buildSingleAxisSystemPrompt`、`buildSingleAxisUserContent`、`computeAxisRubricItemKey`（SHA-256 含 `axis`/`signature`/`evidence`/`options` 全部實際欄位）、`validateSingleAxisBatchChoices`（簡潔索引 `{"0":0,"1":1}`、嚴格整數邊界、不回顯原文、允許同證據與跨證據合理選同分）。補齊 `routine`（`stage`/`sleep`）、`activity`（`out`）、`care`（`patience`）的 `signature` 與證據一致性；移除所有無證據虛構扣分因素（訪客、門鈴、剪指甲、環境豐富化、任意磨合／緩衝），完整已知且無衝突時直接提供滿分 `20` 選項，較低分嚴格依據實際條件或未知欄位，模型同時看到選項分數與完整具體理由；無幼兒／無其他動物時正確不構成衝突。
+2. `src/server/ai/match-scoring.ts`：正式 Furen（`mode: "axis-rubric"`）物理拆為五個獨立面向呼叫，抽出共用 `buildSingleAxisBatchPlan`（忽略排名與全局硬衝突標記、每軸去重與 ASCII 穩定排序、每批最多 6 組唯一證據）；單軸並發上限 4、共用總時限 40s、有限重試 1 次、fail closed。新增單軸項目 TTL/LRU 快取（`v: 7`，深拷貝隔離）與單軸批次 in-flight 共享；`clearMatchScoreCache` 一併清除；保留既有舊版相容路徑。
+3. `src/lib/matching/dimensions.ts`、`src/app/match/result/[id]/ScoreDetails.tsx`：移除 `dimensions.ts` 中扣分備註／回退建議的門鈴、剪指甲、陌生訪客字樣；`ScoreDetails` 中英文明示分數級距由 AI 依該面向獨立證據選取，級距對應文字理由由系統依量尺呈現。
+4. `scripts/test-iai-axis.ts`、`scripts/test-iai-score.ts`、`README.md`：請求上限適應分軸去重批次（由 `buildSingleAxisBatchPlan` 計算 ×2）；`test-iai-axis.ts` 強制檢查每個對照焦點目標下降、焦點非目標最大漂移為 0，且全部 6 隻非目標漂移皆為 0（否則以安全分類 `non_target_drift` 非零退出），`--full` 印出總分分布、全 18 隻數、推薦前 5 五項；同步更新 `README.md`。
+5. `tests/unit/axis.test.ts`、`tests/unit/eight-029.test.ts`：更新並擴充物理隔離與 byte-for-byte 不漂移、去重與穩定排序、單軸快取命中與深拷貝隔離、禁虛構扣分因素矩陣、單軸嚴格驗證與允許合理全 `0`、`non_target_drift`／`invalid_index`／`fallback`、`--full` 分布／全 18 隻數／前 5 五項及 `ScoreDetails` 雙語展示測試。
+
+驗證結果：變更 8 份 TS/TSX 檔 `pnpm exec eslint` 通過（0 errors、0 warnings，`EXIT=0`）、`pnpm typecheck` 通過（`EXIT=0`）、`pnpm exec vitest run --maxWorkers=2` 通過（`45/45` 檔、`352/352` 測試，`EXIT=0`）、`git diff --check` 通過（`EXIT=0`）。禁止自行呼叫外部服務，實測交由 Codex 執行 `node --env-file=.env.local --import tsx scripts/test-iai-axis.ts` 與 `--full`。未執行 git 寫入或部署。
+
+## 2027-01-02 axis-056 第 4 輪
+已完成：
+1. `src/lib/matching/axis-rubric.ts`：保留五面向物理隔離呼叫與獨立證據／選項（`computeAxisRubricItemKey` 升為 `v: 3`，`care` 納入 `shed` 欄位），改由模型直接回傳該軸合法整數分數（`{"0":20,"1":18}`，移除 `0=` 索引格式與無條件「優先選滿分」提示詞）；明確區分 `20`（條件充分且有餘裕）、`18–19`（接近條件界線或具體資料限制如級距／下限／未填欄位，不虛構衝突、不刻意拉開差異）及更低分（實際落差／風險）。補齊全部 6 個原本單一 `20` 分選項分支為至少 2 個不同整數分數（`20` 與 `19`/`18`）；`validateSingleAxisBatchChoices` 嚴格比對候選量尺（拒收索引或未列分數回 `invalid_score`、不回顯原文），並保留不合理跨層級同分偵測（`uniform_batch_copy`）與合法同分允許。
+2. `src/server/ai/match-scoring.ts`：單軸快取鍵與批次 in-flight 鍵升為 `v: 8`，重試提示詞改為合法整數分數格式（`{"0":20,"1":18}`），保留物理隔離、去重、穩定排序、並發 4、總時限 40s 與 fail closed。
+3. `src/app/match/result/[id]/ScoreDetails.tsx`：精簡理由文字、移除內部代碼（`RF1` 等）與重複說明，僅於上方標示一處「AI 依各項量尺評分，系統呈現對應理由。」／`"AI scores each dimension against its rubric; the system displays the matching reason."`，每項改標「給分理由：」／「扣分理由：」（英文 `Score reason:` / `Deduction reason:`），保留 `v1` 舊資料誠實說明。
+4. `scripts/test-iai-axis.ts`、`scripts/test-iai-score.ts`、`README.md`：安全錯誤分類補齊 `invalid_score`、`uniform_batch_copy`、`invalid_scenario_flags`；新增 `buildAxisScenarioAnswers` 支援 `--full --typical` 與 `--full --short` 合成情境（沿用 `AXIS_BASE_ANSWERS` 覆寫指定 11 欄、移除 `careCheckup`/`skill1`/`skill2`/`skill4`/`skill5`），拒絕無效旗標組合，保留寬鬆 `--full` 與全 6 隻對照，增印 `全20隻數`；同步更新 `README.md`。
+5. `tests/unit/axis.test.ts`、`tests/unit/eight-029.test.ts`：更新模擬回覆為直接分數格式，驗證全矩陣皆 `>=2` 相異整數分數且每項具非空相異理由、無虛構扣分因素與無條件滿分偏好、拒收索引與未列分數、`uniform_batch_copy` 偵測與合法同分允許、`ScoreDetails` 雙語隱藏代碼與「給分／扣分理由」、`--full --typical`／`--full --short` 與無效旗標拒絕。
+
+驗證結果：變更 7 份 TS/TSX 檔 `pnpm exec eslint` 通過（`ESLINT=0`）、`pnpm typecheck` 通過（`TYPECHECK=0`）、`git diff --check` 通過（`DIFFCHECK=0`，僅 Windows LF→CRLF 提示）、`pnpm exec vitest run --maxWorkers=2` 通過（`45/45` 檔、`353/353` 測試，`VITEST=0`）。未呼叫外部 AI 服務，實測交由 Codex 執行 `node --env-file=.env.local --import tsx scripts/test-iai-axis.ts` 及 `--full`／`--full --typical`／`--full --short`。未執行 git 寫入或部署。

@@ -104,11 +104,17 @@ flowchart LR
 
 另可選納入滑卡外型偏好最多 +3 分；重度過敏（`allergy === 2`）一律於每隻候選加上明確警示（勿依梳理需求斷定低敏），其中重度過敏搭高梳理需求（`grooming >= 4`）或極低時間＋小空間搭大型高活動量犬隻觸發硬性限制，分數上限 45 分。
 
-5. 執行一次性合成實測（未帶 `--live` 或缺少金鑰皆會拒絕呼叫，固定合成繁中問卷與 10 隻虛構候選，不連資料庫且最多僅發出 1 次請求）：
+5. 執行一次性合成實測（固定合成問卷與 6 隻虛構候選，不連資料庫）：
 
 ```sh
 node --env-file=.env.local --import tsx scripts/test-iai-match.ts --live
+node --env-file=.env.local --import tsx scripts/test-iai-axis.ts
+node --env-file=.env.local --import tsx scripts/test-iai-axis.ts --full
+node --env-file=.env.local --import tsx scripts/test-iai-axis.ts --full --typical
+node --env-file=.env.local --import tsx scripts/test-iai-axis.ts --full --short
 ```
+
+`scripts/test-iai-axis.ts` 直接以正式分軸評分流程（五面向物理拆分呼叫、每軸依全部實際證據與選項去重並穩定排序分組、每批最多 6 組、並行最多 4、總時限 40 秒、關閉快取、每項量尺至少 2 個不同整數分數，模型直接回傳合法分數 `{"0":20,"1":18}`，不向模型傳遞其他面向、排名或全局硬衝突標記）執行基準及五項單變因對照（在家時間、陪玩 45 分以上→15 分以下含活力 5、聲量耐受、梳理頻率、幼兒相容），檢查焦點目標下降且全部 6 隻非目標面向漂移為 0；`--full`（寬鬆基準）、`--full --typical` 與 `--full --short` 會跑 216 隻合成毛孩並印出總分分布、全 18／全 20 隻數、推薦前 5 五項及 105 秒總時限驗收結果。缺金鑰、回退規則、非法分數、不合理同分或方向／隔離不符皆以非 0 退出並印出安全錯誤分類（不印原文）。結果頁隱藏內部代碼，僅於上方說明一次「AI 依各項量尺評分，系統呈現對應理由」，每項精簡標示「給分理由」或「扣分理由」，並保留中英文舊資料相容。
 
 6. 實測輸出僅列出 HTTP 狀態、耗時、`usage` token 數、回應若有提供的 `x-litellm-response-cost` 數值（未提供時不推論點數）以及通過驗證的分析與分數；若發生 fallback 會以非 0 狀態碼退出並顯示安全錯誤分類。實際點數與用量請至校方 AI Hub 後台比對測試前後差額。
 
