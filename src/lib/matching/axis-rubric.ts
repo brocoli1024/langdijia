@@ -7,6 +7,7 @@ import {
   type DimensionId,
   type DimensionPetInput,
 } from "./dimensions";
+import { readExplicitMoneyIndex, toSpreadOneRange } from "./ordered-rubric";
 
 export interface AxisRubricOption {
   code: string;
@@ -152,7 +153,7 @@ export function computeAxisRubricItemKey(rubric: AxisRubric): string {
   return createHash("sha256")
     .update(
       JSON.stringify({
-        v: 4,
+        v: 5,
         axis: rubric.axis,
         signature: rubric.signature,
         evidenceZh: rubric.evidenceZh,
@@ -184,355 +185,233 @@ function buildRoutineRubric(
   const prefInd = readSelectIndex(answers, "independent");
   const skill4 = readCheckbox(answers, "skill4");
 
-  const evZhParts = [`獨立${ind}/5`, ageZh];
-  const evEnParts = [`indep ${ind}/5`, ageEn];
-  if (hours !== undefined) {
-    evZhParts.push(`在家${optLabel("hours", hours, false)}`);
-    evEnParts.push(`home ${optLabel("hours", hours, true)}`);
-  } else {
+  const indTier: "low" | "mid" | "high" =
+    ind <= 2 ? "low" : ind === 3 ? "mid" : "high";
+  const isJunior = stage === "junior";
+
+  const evZhParts = [`獨立${ind}/5`, isJunior ? "幼年" : "非幼年"];
+  const evEnParts = [`indep ${ind}/5`, isJunior ? "junior" : "adult+"];
+  const notesZh: string[] = [];
+  const notesEn: string[] = [];
+  let hasKnownGap = false;
+  let hasMissing = false;
+
+  // 1. Base score strictly monotone in `hours` (0 < 1 < 2); undefined stays neutral & unconfirmed.
+  let base = 20;
+  let hoursBucket: string;
+  if (hours === undefined) {
+    base = 14;
+    hoursBucket = "u";
+    hasMissing = true;
     evZhParts.push("在家未知");
     evEnParts.push("home unknown");
-  }
-  if (work !== undefined) {
-    evZhParts.push(`工作${optLabel("work", work, false)}`);
-    evEnParts.push(`work ${optLabel("work", work, true)}`);
+    notesZh.push("平日在家時間未填寫（待確認，不視為衝突）");
+    notesEn.push("daily hours at home unanswered (to confirm)");
   } else {
-    evZhParts.push("工作未知");
-    evEnParts.push("work unknown");
+    hoursBucket = String(hours);
+    evZhParts.push(`在家${optLabel("hours", hours, false)}`);
+    evEnParts.push(`home ${optLabel("hours", hours, true)}`);
+    if (indTier === "low") {
+      if (hours === 0) {
+        base = 10;
+        hasKnownGap = true;
+        notesZh.push(`每日在家少於 4 小時，但毛孩獨立度偏低（${ind}/5、${ageZh}），獨處壓力風險高`);
+        notesEn.push(`under 4h home daily conflicts with lower independence (${ind}/5, ${ageEn})`);
+      } else if (hours === 1) {
+        base = 14;
+        hasKnownGap = true;
+        notesZh.push(`每日在家 4–8 小時搭配較黏人毛孩（獨立度 ${ind}/5），需穩定陪伴銜接`);
+        notesEn.push(`4–8h home daily with lower independence (${ind}/5) calls for steady bonding`);
+      } else {
+        base = 19;
+        notesZh.push(`每日在家超過 8 小時，毛孩獨立度偏低（${ind}/5）屬高陪伴需求`);
+        notesEn.push(`over 8h home daily covers lower independence (${ind}/5), though companionship demand is high`);
+      }
+    } else if (indTier === "mid") {
+      if (hours === 0) {
+        base = 13;
+        hasKnownGap = true;
+        notesZh.push("每日在家少於 4 小時搭配中等獨立度（3/5），陪伴時間偏緊");
+        notesEn.push("under 4h home daily with moderate independence (3/5) leaves tight bonding time");
+      } else if (hours === 1) {
+        base = 18;
+        notesZh.push("每日在家 4–8 小時符合中等獨立度（3/5），仍需固定互動");
+        notesEn.push("4–8h home daily fits moderate independence (3/5) with steady interaction");
+      } else {
+        base = 19;
+        notesZh.push("每日在家超過 8 小時符合中等獨立度（3/5），仍需固定互動");
+        notesEn.push("over 8h home daily fits moderate independence (3/5) with steady interaction");
+      }
+    } else {
+      if (hours === 0) {
+        base = ind === 5 ? 17 : 16;
+        notesZh.push(`毛孩獨立度高（${ind}/5），但每日在家少於 4 小時仍屬長時獨處`);
+        notesEn.push(`higher independence (${ind}/5) helps, though under 4h home daily remains long alone time`);
+      } else if (hours === 1) {
+        base = 19;
+        notesZh.push(`每日在家 4–8 小時符合高獨立度（${ind}/5）`);
+        notesEn.push(`4–8h home daily fits higher independence (${ind}/5)`);
+      } else {
+        base = 20;
+        notesZh.push(`每日在家超過 8 小時符合高獨立度（${ind}/5）`);
+        notesEn.push(`over 8h home daily fits higher independence (${ind}/5)`);
+      }
+    }
   }
-  if (trips !== undefined) {
-    evZhParts.push(`外宿${optLabel("trips", trips, false)}`);
-    evEnParts.push(`travel ${optLabel("trips", trips, true)}`);
-  } else {
+
+  // 2. Independent `trips` penalty (0 <= 1 <= 2 in reverse; strictly non-decreasing penalty).
+  let tripPen = 0;
+  let tripsBucket: string;
+  if (trips === undefined) {
+    tripPen = indTier === "high" ? 1 : 1;
+    tripsBucket = "u";
+    hasMissing = true;
     evZhParts.push("外宿未知");
     evEnParts.push("travel unknown");
+    notesZh.push("外宿頻率未填寫（待確認）");
+    notesEn.push("overnight travel frequency unanswered");
+  } else if (trips === 0) {
+    tripsBucket = "0";
+    evZhParts.push("很少外宿");
+    evEnParts.push("rare travel");
+  } else if (trips === 1) {
+    tripsBucket = "1";
+    tripPen = indTier === "high" ? 1 : 2;
+    if (indTier === "low") hasKnownGap = true;
+    evZhParts.push("每月外宿");
+    evEnParts.push("monthly travel");
+    notesZh.push("每月外宿需提前安排照護");
+    notesEn.push("monthly overnight travel requires planned care");
+  } else {
+    tripsBucket = "2";
+    tripPen = indTier === "low" || indTier === "mid" ? 4 : ind === 4 ? 3 : 2;
+    hasKnownGap = true;
+    evZhParts.push("每週外宿");
+    evEnParts.push("weekly travel");
+    notesZh.push("每週外宿頻率高，須固定安排替代照護");
+    notesEn.push("weekly overnight travel requires recurring backup care");
   }
-  if (sleep !== undefined) {
-    evZhParts.push(optLabel("sleep", sleep, false));
-    evEnParts.push(optLabel("sleep", sleep, true));
+
+  // 3. Independent non-ordinal penalties (invariant to `hours` and `trips`).
+  let extraPen = 0;
+  const workBucket = work === undefined ? "u" : work === 0 ? "r" : "nr";
+  if (work === undefined) {
+    extraPen += 1;
+    hasMissing = true;
+    evZhParts.push("工作未知");
+    evEnParts.push("work unknown");
+    notesZh.push("工作型態未填寫");
+    notesEn.push("work schedule unanswered");
+  } else if (work !== 0) {
+    extraPen += 1;
+    evZhParts.push("非遠距工作");
+    evEnParts.push("non-remote work");
+    notesZh.push("非遠距工作彈性低於遠距");
+    notesEn.push("non-remote work offers less flexibility than remote");
+  } else {
+    evZhParts.push("遠距工作");
+    evEnParts.push("remote work");
   }
-  if (prefInd === 1) {
+
+  const sleepBucket = sleep === undefined ? "u" : "a";
+  if (sleep === undefined) {
+    extraPen += 1;
+    hasMissing = true;
+    evZhParts.push("作息未知");
+    evEnParts.push("sleep unknown");
+    notesZh.push("睡眠作息未填寫");
+    notesEn.push("sleep schedule unanswered");
+  }
+
+  if (isJunior) {
+    extraPen += 1;
+    notesZh.push("幼年階段需要較頻繁照護觀察");
+    notesEn.push("junior stage requires closer checks");
+  }
+
+  const prefIndConflict = prefInd === 1 && indTier === "low";
+  if (prefIndConflict) {
+    extraPen += 1;
+    hasKnownGap = true;
     evZhParts.push("偏好獨立");
     evEnParts.push("prefers indep");
-  }
-  if (skill4 === true) {
-    evZhParts.push("可長陪");
-    evEnParts.push("long-company ok");
+    notesZh.push("偏好獨立與毛孩較黏人傾向有落差");
+    notesEn.push("preference for independence differs from pet closeness need");
   }
 
-  const signature = `R:${ind}|${stage}|${hours ?? "u"}|${work ?? "u"}|${trips ?? "u"}|${sleep ?? "u"}|${prefInd ?? "u"}|${skill4 === undefined ? "u" : skill4 ? 1 : 0}`;
-  let options: AxisRubricOption[];
-
-  if (hours === undefined) {
-    options = [
-      {
-        code: "RU1",
-        score: 14,
-        kind: "needs_confirm",
-        reasonZh: `平日在家時間未填寫，無法確認獨處適配度（毛孩獨立度 ${ind}/5、${ageZh}），維持中性待確認。`,
-        reasonEn: `Daily hours at home are unanswered, so alone-time fit cannot be confirmed (independence ${ind}/5, ${ageEn}); kept neutral.`,
-      },
-      {
-        code: "RU2",
-        score: 12,
-        kind: "needs_confirm",
-        reasonZh: `平日在家時間未填寫且毛孩獨立度 ${ind}/5（${ageZh}），資訊不足以確認長時間獨處，採保守保留。`,
-        reasonEn: `Hours at home are unanswered with independence ${ind}/5 (${ageEn}); insufficient data to confirm alone time, scored conservatively.`,
-      },
-    ];
-  } else if (hours === 0 && ind <= 2) {
-    const tripExtra = trips === 2 ? 2 : trips === 1 ? 1 : 0;
-    const hi = Math.max(4, 9 - tripExtra);
-    const lo = Math.max(2, 6 - tripExtra);
-    const tripZh =
-      trips === 2 ? "且每週外宿" : trips === 1 ? "且每月外宿" : "";
-    const tripEn =
-      trips === 2
-        ? " with weekly overnight trips"
-        : trips === 1
-          ? " with monthly overnight trips"
-          : "";
-    options = [
-      {
-        code: "RG1",
-        score: hi,
-        kind: "known_gap",
-        reasonZh: `每日在家少於 4 小時${tripZh}，但毛孩獨立度偏低（${ind}/5、${ageZh}），獨處時間過長，僅在有穩定探視後援時勉強可行。`,
-        reasonEn: `Under 4 hours home daily${tripEn} conflicts with lower independence (${ind}/5, ${ageEn}); feasible only with reliable check-in backup.`,
-      },
-      {
-        code: "RG2",
-        score: lo,
-        kind: "known_gap",
-        reasonZh: `每日在家少於 4 小時${tripZh}搭配獨立度 ${ind}/5（${ageZh}），獨處壓力風險高，作息落差明顯。`,
-        reasonEn: `Under 4 hours home daily${tripEn} paired with independence ${ind}/5 (${ageEn}) creates a clear alone-time gap.`,
-      },
-    ];
-  } else if (
-    (hours === 0 && ind === 3) ||
-    (hours === 1 && ind <= 2) ||
-    (trips === 2 && ind <= 3) ||
-    (prefInd === 1 && ind <= 2)
-  ) {
-    const gapNotesZh: string[] = [];
-    const gapNotesEn: string[] = [];
-    if (hours === 0 && ind === 3) {
-      gapNotesZh.push("每日在家少於 4 小時搭配中等獨立度（3/5）");
-      gapNotesEn.push("under 4h home with moderate independence (3/5)");
-    }
-    if (hours === 1 && ind <= 2) {
-      gapNotesZh.push(`每日在家 4–8 小時搭配較黏人毛孩（獨立度 ${ind}/5）`);
-      gapNotesEn.push(`4–8h home with lower independence (${ind}/5)`);
-    }
-    if (trips === 2 && ind <= 3) {
-      gapNotesZh.push("每週外宿易影響作息穩定");
-      gapNotesEn.push("weekly overnight travel disrupts routine");
-    } else if (trips === 1 && ind <= 2) {
-      gapNotesZh.push("每月外宿需提前安排照護");
-      gapNotesEn.push("monthly overnight travel requires backup care");
-    }
-    if (prefInd === 1 && ind <= 2) {
-      gapNotesZh.push("偏好獨立與毛孩黏人傾向有落差");
-      gapNotesEn.push(
-        "preference for independence differs from pet closeness need",
-      );
-    }
-    const extraPen =
-      (trips === 2 && hours === 0 ? 1 : 0) +
-      (stage === "junior" ? 1 : 0) +
-      (work === 2 ? 1 : 0);
-    const hi = Math.max(8, 13 - extraPen);
-    const lo = Math.max(5, hi - 3);
-    const summaryZh = gapNotesZh.join("、");
-    const summaryEn = gapNotesEn.join("; ");
-    options = [
-      {
-        code: "RM1",
-        score: hi,
-        kind: "known_gap",
-        reasonZh: `${summaryZh}；可透過下班固定陪伴或替代照護銜接，扣 ${20 - hi} 分反映協調負擔。`,
-        reasonEn: `${summaryEn}; manageable with structured routines or backup care (-${20 - hi} pts for coordination).`,
-      },
-      {
-        code: "RM2",
-        score: lo,
-        kind: "known_gap",
-        reasonZh: `${summaryZh}；日常陪伴與作息穩定落差明顯，需先確認長期照護備案，扣 ${20 - lo} 分。`,
-        reasonEn: `${summaryEn}; clear routine gap requiring confirmed long-term care backup (-${20 - lo} pts).`,
-      },
-    ];
-  } else if (trips === 2 && ind >= 4) {
-    const hi = ind === 5 && hours === 2 ? 16 : hours === 0 ? 13 : 15;
-    const lo = hi - 2;
-    options = [
-      {
-        code: "RS1",
-        score: hi,
-        kind: "known_gap",
-        reasonZh: `主要作息大致可行，但每週外宿頻率高（毛孩獨立度 ${ind}/5、${ageZh}），須固定安排替代照護，扣 ${20 - hi} 分。`,
-        reasonEn: `Core schedule is workable, but weekly overnight travel (independence ${ind}/5, ${ageEn}) requires recurring backup care (-${20 - hi} pts).`,
-      },
-      {
-        code: "RS2",
-        score: lo,
-        kind: "known_gap",
-        reasonZh: `每週外宿（獨立度 ${ind}/5、${ageZh}）對日常餵食與陪伴穩定度影響較明顯，扣 ${20 - lo} 分。`,
-        reasonEn: `Weekly overnight travel (independence ${ind}/5, ${ageEn}) affects feeding and care consistency more noticeably (-${20 - lo} pts).`,
-      },
-    ];
-  } else if (trips === 1) {
-    // Stratify monthly overnight travel strictly by independence, daily hours, work pattern, and junior stage.
-    let hi = 18;
-    const factorsZh: string[] = ["每月外宿需提前安排照護"];
-    const factorsEn: string[] = ["monthly overnight trips require planned care"];
-    if (ind <= 2) {
-      hi -= 4;
-      factorsZh.push(`毛孩獨立度偏低（${ind}/5）`);
-      factorsEn.push(`lower pet independence (${ind}/5)`);
-    } else if (ind === 3) {
-      hi -= 2;
-      factorsZh.push("毛孩獨立度屬中等（3/5）");
-      factorsEn.push("moderate pet independence (3/5)");
-    } else if (ind === 4) {
-      hi -= 1;
-      factorsZh.push("毛孩獨立度為 4/5");
-      factorsEn.push("pet independence is 4/5");
-    }
-    if (hours === 0) {
-      hi -= 2;
-      factorsZh.push("每日在家少於 4 小時");
-      factorsEn.push("under 4h home daily");
-    } else if (hours === 1) {
-      hi -= 1;
-      factorsZh.push("每日在家 4–8 小時");
-      factorsEn.push("4–8h home daily");
-    }
-    if (work === undefined) {
-      hi -= 1;
-      factorsZh.push("工作型態未填寫");
-      factorsEn.push("work schedule unanswered");
-    } else if (work !== 0) {
-      hi -= 1;
-      factorsZh.push(`工作型態為「${optLabel("work", work, false)}」`);
-      factorsEn.push(`work schedule is "${optLabel("work", work, true)}"`);
-    }
-    if (stage === "junior") {
-      hi -= 1;
-      factorsZh.push("幼年階段需要較頻繁照護觀察");
-      factorsEn.push("junior life stage requires closer checks");
-    }
-    hi = Math.max(10, Math.min(18, hi));
-    const lo = Math.max(8, hi - 2);
-    const kind: DimensionAssessmentKind = work === undefined ? "mixed" : "known_gap";
-    options = [
-      {
-        code: "RT1",
-        score: hi,
-        kind,
-        reasonZh: `平日作息大致相符，但${factorsZh.join("、")}，扣 ${20 - hi} 分。`,
-        reasonEn: `Core daily hours align, though ${factorsEn.join("; ")} (-${20 - hi} pts).`,
-      },
-      {
-        code: "RT2",
-        score: lo,
-        kind,
-        reasonZh: `${factorsZh.join("、")}，對固定餵食與陪伴穩定度影響較保守評估，扣 ${20 - lo} 分。`,
-        reasonEn: `${factorsEn.join("; ")}, assessed conservatively for feeding and companionship continuity (-${20 - lo} pts).`,
-      },
-    ];
-  } else if (hours === 0 && ind >= 4) {
-    const hi = stage === "junior" ? 15 : ind === 5 ? 17 : 16;
-    const lo = hi - 2;
-    options = [
-      {
-        code: "RO1",
-        score: hi,
-        kind: "aligned",
-        reasonZh: `毛孩獨立度高（${ind}/5、${ageZh}），但每日在家少於 4 小時仍屬長時獨處${stage === "junior" ? "且幼年需較頻繁觀察" : ""}，扣 ${20 - hi} 分。`,
-        reasonEn: `Higher independence (${ind}/5, ${ageEn}) helps, but under 4h home daily remains extended alone time${stage === "junior" ? " for a junior pet" : ""} (-${20 - hi} pts).`,
-      },
-      {
-        code: "RO2",
-        score: lo,
-        kind: "aligned",
-        reasonZh: `每日在家少於 4 小時（獨立度 ${ind}/5、${ageZh}），實際能觀察與陪伴的時段偏短，扣 ${20 - lo} 分。`,
-        reasonEn: `Under 4h home daily (independence ${ind}/5, ${ageEn}) leaves limited observation and bonding time (-${20 - lo} pts).`,
-      },
-    ];
-  } else {
-    // hours === 2 (over 8h) or hours === 1 (4-8h, ind >= 3), with trips === 0 or trips === undefined
-    let hi = hours === 2 ? 20 : 19;
-    let hasMissing = false;
-    const caveatsZh: string[] = [];
-    const caveatsEn: string[] = [];
-
-    if (trips === undefined) {
-      hasMissing = true;
-      hi -= 1;
-      caveatsZh.push("外宿頻率未填寫，暫無法確認外宿照護銜接");
-      caveatsEn.push("overnight travel frequency is unanswered");
-    }
-    if (work === undefined) {
-      hasMissing = true;
-      hi -= 1;
-      caveatsZh.push("工作型態未填寫，暫無法確認班表彈性");
-      caveatsEn.push("work schedule is unanswered");
-    } else if (work !== 0) {
-      hi -= 1;
-      caveatsZh.push(`工作型態為「${optLabel("work", work, false)}」，彈性低於遠距`);
-      caveatsEn.push(`work schedule is "${optLabel("work", work, true)}"`);
-    }
-    if (sleep === undefined) {
-      hasMissing = true;
-      caveatsZh.push("睡眠作息未填寫");
-      caveatsEn.push("sleep schedule is unanswered");
-    }
-    if (ind <= 2) {
-      // High companionship demand even when hours === 2
-      if (skill4 === true) {
-        hi -= 1;
-        caveatsZh.push(`毛孩獨立度偏低（${ind}/5），屬高陪伴需求（已勾可長陪）`);
-        caveatsEn.push(`lower independence (${ind}/5) brings higher companionship demand (long-company noted)`);
-      } else {
-        hi -= 2;
-        caveatsZh.push(
-          skill4 === undefined
-            ? `毛孩獨立度偏低（${ind}/5），屬高陪伴需求（長陪意願未填寫）`
-            : `毛孩獨立度偏低（${ind}/5），屬高陪伴需求`,
-        );
-        caveatsEn.push(
-          skill4 === undefined
-            ? `lower independence (${ind}/5) brings higher companionship demand (long-company unanswered)`
-            : `lower independence (${ind}/5) brings higher companionship demand`,
-        );
-      }
-    } else if (ind === 3) {
-      hi -= 1;
-      caveatsZh.push("毛孩獨立度屬中等（3/5），仍需固定互動陪伴");
-      caveatsEn.push("moderate independence (3/5) benefits from steady interaction");
-    }
-    if (stage === "junior") {
-      hi -= 1;
-      caveatsZh.push("幼年階段需要較頻繁照護與觀察");
-      caveatsEn.push("junior stage requires more frequent checks");
-    }
-
-    hi = Math.max(15, Math.min(20, hi));
-    const lo = Math.max(13, hi - (hasMissing ? 2 : 1));
-    const isFull = hours === 2;
-    const baseZh = isFull
-      ? `每日在家超過 8 小時${trips === 0 ? "且很少外宿" : ""}，與獨立度 ${ind}/5（${ageZh}）相符`
-      : `每日在家 4–8 小時${trips === 0 ? "且很少外宿" : ""}，與獨立度 ${ind}/5（${ageZh}）相符`;
-    const baseEn = isFull
-      ? `Over 8h home daily${trips === 0 ? " with rare overnight travel" : ""} fits independence ${ind}/5 (${ageEn})`
-      : `4–8h home daily${trips === 0 ? " with rare overnight travel" : ""} matches independence ${ind}/5 (${ageEn})`;
-    const primaryKind: DimensionAssessmentKind = hasMissing
-      ? "needs_confirm"
-      : "aligned";
-    const codes = isFull ? (["RF1", "RF2"] as const) : (["RF3", "RF4"] as const);
-
-    if (caveatsZh.length > 0) {
-      options = [
-        {
-          code: codes[0],
-          score: hi,
-          kind: primaryKind,
-          reasonZh:
-            hi === 20
-              ? `${baseZh}，現有條件充分且有餘裕。`
-              : `${baseZh}，考量${caveatsZh.join("、")}，給 ${hi} 分。`,
-          reasonEn:
-            hi === 20
-              ? `${baseEn} with comfortable margin.`
-              : `${baseEn}, accounting for ${caveatsEn.join("; ")} (${hi}/20).`,
-        },
-        {
-          code: codes[1],
-          score: lo,
-          kind: primaryKind,
-          reasonZh: `${baseZh}，但${caveatsZh.join("、")}，採保守保留 ${lo} 分。`,
-          reasonEn: `${baseEn}, though ${caveatsEn.join("; ")}; scored conservatively at ${lo}/20.`,
-        },
-      ];
+  const skill4Bucket =
+    indTier !== "low" ? "na" : skill4 === true ? "1" : skill4 === false ? "0" : "u";
+  if (indTier === "low") {
+    if (skill4 === true) {
+      evZhParts.push("可長陪");
+      evEnParts.push("long-company ok");
+    } else if (skill4 === false) {
+      extraPen += 1;
+      evZhParts.push("難長陪");
+      evEnParts.push("limited long-company");
+      notesZh.push("未勾選長時間陪伴意願");
+      notesEn.push("long companionship not selected");
     } else {
-      options = [
-        {
-          code: codes[0],
-          score: hi,
-          kind: primaryKind,
-          reasonZh: `${baseZh}，條件充分且有餘裕。`,
-          reasonEn: `${baseEn}; ample margin across known fields.`,
-        },
-        {
-          code: codes[1],
-          score: lo,
-          kind: primaryKind,
-          reasonZh: `${baseZh}，但問卷僅紀錄時間與外宿級距，未確認單次最長獨處上限。`,
-          reasonEn: `${baseEn}, though only range labels are recorded without exact max alone-time hours.`,
-        },
-      ];
+      extraPen += 1;
+      hasMissing = true;
+      evZhParts.push("長陪未知");
+      evEnParts.push("long-company unknown");
+      notesZh.push("長時間陪伴意願未填寫");
+      notesEn.push("long companionship unanswered");
     }
   }
+
+  // Minimum possible rawHi is 1 (10 - 4 - 5 = 1), so zero clamping ever breaks monotonicity.
+  const rawHi = base - tripPen - extraPen;
+  const { hi, lo } = toSpreadOneRange(rawHi);
+  const kind: DimensionAssessmentKind =
+    hasKnownGap && hasMissing
+      ? "mixed"
+      : hasKnownGap
+        ? "known_gap"
+        : hasMissing
+          ? "needs_confirm"
+          : "aligned";
+  const prefix =
+    hours === undefined
+      ? "RU"
+      : hasKnownGap && rawHi <= 10
+        ? "RG"
+        : hasKnownGap
+          ? "RM"
+          : "RF";
+
+  const signature = `R:${indTier}:${ind === 5 ? 5 : ind === 4 ? 4 : indTier}|${isJunior ? 1 : 0}|${hoursBucket}|${tripsBucket}|${workBucket}|${sleepBucket}|${prefIndConflict ? 1 : 0}|${skill4Bucket}`;
+  const summaryZh = notesZh.join("；");
+  const summaryEn = notesEn.join("; ");
+  const options: AxisRubricOption[] = [
+    {
+      code: `${prefix}1`,
+      score: hi,
+      kind,
+      reasonZh:
+        hi === 20
+          ? `${summaryZh}，現有條件充分且有餘裕。`
+          : `${summaryZh}，依綜合條件給 ${hi} 分。`,
+      reasonEn:
+        hi === 20
+          ? `${summaryEn}; ample margin across known fields.`
+          : `${summaryEn}; rated ${hi}/20.`,
+    },
+    {
+      code: `${prefix}2`,
+      score: lo,
+      kind,
+      reasonZh:
+        hi === 20
+          ? `${summaryZh}，但問卷僅紀錄時間與外宿級距，未確認單次最長獨處上限。`
+          : `${summaryZh}，採保守評估給 ${lo} 分。`,
+      reasonEn:
+        hi === 20
+          ? `${summaryEn}, though only range labels are recorded without exact max alone-time hours.`
+          : `${summaryEn}; assessed conservatively at ${lo}/20.`,
+    },
+  ];
 
   return {
     axis: "routine",
@@ -742,7 +621,6 @@ function buildActivityRubric(
   const area = readSelectIndex(answers, "area");
   const type = readSelectIndex(answers, "type");
   const lift = readSelectIndex(answers, "lift");
-  const yard = readSelectIndex(answers, "yard");
   const rent = readSelectIndex(answers, "rent");
 
   const spZh = isCat ? "貓" : sp === "DOG" ? "狗" : "其他";
@@ -755,42 +633,94 @@ function buildActivityRubric(
     evZhParts.push("陪玩未知");
     evEnParts.push("play unknown");
   }
-  if (area !== undefined) {
-    evZhParts.push(`空間${optLabel("area", area, false)}`);
-    evEnParts.push(`area ${optLabel("area", area, true)}`);
-  } else {
+
+  const areaBucket =
+    area === undefined ? "u" : size === "S" && area >= 1 ? "12" : String(area);
+  if (area === undefined) {
     evZhParts.push("空間未知");
     evEnParts.push("area unknown");
-  }
-  if (exercise !== undefined) {
-    evZhParts.push(`運動${optLabel("exercise", exercise, false)}`);
-    evEnParts.push(`exercise ${optLabel("exercise", exercise, true)}`);
+  } else if (size === "S" && area >= 1) {
+    evZhParts.push("空間10坪以上");
+    evEnParts.push("area 33+ m²");
   } else {
+    evZhParts.push(`空間${optLabel("area", area, false)}`);
+    evEnParts.push(`area ${optLabel("area", area, true)}`);
+  }
+
+  const exerciseBucket =
+    exercise === undefined
+      ? "u"
+      : energy <= 2
+        ? "ok"
+        : energy === 5
+          ? exercise === 2
+            ? "2"
+            : "01"
+          : exercise === 0
+            ? "0"
+            : "12";
+  if (exerciseBucket === "u") {
     evZhParts.push("運動未知");
     evEnParts.push("exercise unknown");
+  } else if (exerciseBucket === "ok") {
+    evZhParts.push("運動已填");
+    evEnParts.push("exercise answered");
+  } else if (exerciseBucket === "01") {
+    evZhParts.push("運動未達4次");
+    evEnParts.push("exercise under 4/wk");
+  } else if (exerciseBucket === "12") {
+    evZhParts.push("運動2次以上");
+    evEnParts.push("exercise 2+/wk");
+  } else {
+    evZhParts.push(`運動${optLabel("exercise", exercise!, false)}`);
+    evEnParts.push(`exercise ${optLabel("exercise", exercise!, true)}`);
   }
-  if (out !== undefined) {
-    evZhParts.push(out === 1 ? "喜戶外" : "偏室內");
-    evEnParts.push(out === 1 ? "outdoors" : "indoors");
+
+  const outBucket =
+    sp === "DOG" && energy >= 4
+      ? out === undefined
+        ? "u"
+        : out === 1
+          ? "1"
+          : "0"
+      : "na";
+  if (outBucket === "1") {
+    evZhParts.push("喜戶外");
+    evEnParts.push("outdoors");
+  } else if (outBucket === "0") {
+    evZhParts.push("偏室內");
+    evEnParts.push("indoors");
+  } else if (outBucket === "u") {
+    evZhParts.push("戶外未知");
+    evEnParts.push("outdoor unknown");
   }
-  if (type !== undefined) {
-    evZhParts.push(optLabel("type", type, false));
-    evEnParts.push(optLabel("type", type, true));
+
+  const liftBucket =
+    size === "L" && type !== 2
+      ? lift === undefined
+        ? "u"
+        : lift === 1
+          ? "1"
+          : "0"
+      : "na";
+  if (liftBucket === "1") {
+    evZhParts.push("有電梯");
+    evEnParts.push("elevator");
+  } else if (liftBucket === "0") {
+    evZhParts.push("無電梯");
+    evEnParts.push("no elevator");
+  } else if (liftBucket === "u") {
+    evZhParts.push("電梯未知");
+    evEnParts.push("elevator unknown");
   }
-  if (size === "L" && lift !== undefined) {
-    evZhParts.push(lift === 1 ? "有電梯" : "無電梯");
-    evEnParts.push(lift === 1 ? "elevator" : "no elevator");
-  }
-  if (yard === 1) {
-    evZhParts.push("有陽台庭院");
-    evEnParts.push("balcony/yard");
-  }
+
   if (rent !== undefined) {
     evZhParts.push(rent === 1 ? "租屋" : "非租屋");
     evEnParts.push(rent === 1 ? "renting" : "not renting");
+  } else {
+    evZhParts.push("租屋未知");
+    evEnParts.push("renting unknown");
   }
-
-  const signature = `A:${sp}|${energy}|${size}|${play ?? "u"}|${area ?? "u"}|${exercise ?? "u"}|${out ?? "u"}|${type ?? "u"}|${size === "L" ? (lift ?? "u") : "na"}|${yard ?? "u"}|${rent ?? "u"}`;
 
   const playTipZh = isCat
     ? "室內逗貓棒互動與垂直跳台"
@@ -801,8 +731,8 @@ function buildActivityRubric(
 
   const tier = resolveActivityPlayTier(play, energy, playTipZh, playTipEn);
 
-  // Independent penalties (strictly invariant to `play` so short play never erases other limits
-  // and monotone ordering max(short) <= min(mid) <= max(mid) <= min(long) always holds).
+  // Independent penalties strictly invariant to `play` and canonicalized on equivalent
+  // tiers of `area` and `exercise` so no ordinal comparison can ever invert.
   // Maximum possible sum = 4 (space) + 2 (lift) + 1 (exercise) + 1 (out) + 1 (rent) = 9.
   let independentPenalty = 0;
   let hasKnownGap = tier.isGap;
@@ -831,47 +761,45 @@ function buildActivityRubric(
     notesEn.push(`size ${size} has modest margin in "${optLabel("area", area, true)}"`);
   }
 
-  if (size === "L" && type !== 2) {
-    if (lift === 0) {
-      independentPenalty += 2;
-      hasKnownGap = true;
-      notesZh.push("大型毛孩且建築無電梯");
-      notesEn.push("large pet with no elevator");
-    } else if (lift === undefined) {
-      independentPenalty += 1;
-      hasMissing = true;
-      notesZh.push("大型毛孩但電梯條件未填寫");
-      notesEn.push("elevator availability unanswered for large pet");
-    }
+  if (liftBucket === "0") {
+    independentPenalty += 2;
+    hasKnownGap = true;
+    notesZh.push("大型毛孩且建築無電梯");
+    notesEn.push("large pet with no elevator");
+  } else if (liftBucket === "u") {
+    independentPenalty += 1;
+    hasMissing = true;
+    notesZh.push("大型毛孩但電梯條件未填寫");
+    notesEn.push("elevator availability unanswered for large pet");
   }
 
-  if (exercise === undefined) {
+  if (exerciseBucket === "u") {
     independentPenalty += 1;
     hasMissing = true;
     notesZh.push("每週運動頻率未填寫");
     notesEn.push("weekly exercise frequency is unanswered");
-  } else if (
-    (exercise === 0 && energy >= 3) ||
-    (exercise === 1 && energy === 5)
-  ) {
+  } else if (exerciseBucket === "0" || exerciseBucket === "01") {
     independentPenalty += 1;
     hasKnownGap = true;
-    notesZh.push(`每週運動「${optLabel("exercise", exercise, false)}」搭配活力 ${energy}/5`);
-    notesEn.push(`weekly exercise "${optLabel("exercise", exercise, true)}" with energy ${energy}/5`);
+    if (exerciseBucket === "01") {
+      notesZh.push("每週運動未達 4 次搭配高活力（5/5）");
+      notesEn.push("weekly exercise under 4 times with energy 5/5");
+    } else {
+      notesZh.push(`每週運動「${optLabel("exercise", exercise!, false)}」搭配活力 ${energy}/5`);
+      notesEn.push(`weekly exercise "${optLabel("exercise", exercise!, true)}" with energy ${energy}/5`);
+    }
   }
 
-  if (sp === "DOG" && energy >= 4) {
-    if (out === 0) {
-      independentPenalty += 1;
-      hasKnownGap = true;
-      notesZh.push(`高活力犬（${energy}/5）搭配偏好室內`);
-      notesEn.push(`high-energy dog (${energy}/5) with indoor preference`);
-    } else if (out === undefined) {
-      independentPenalty += 1;
-      hasMissing = true;
-      notesZh.push(`高活力犬（${energy}/5）但戶外偏好未填寫`);
-      notesEn.push(`outdoor preference unanswered for high-energy dog (${energy}/5)`);
-    }
+  if (outBucket === "0") {
+    independentPenalty += 1;
+    hasKnownGap = true;
+    notesZh.push(`高活力犬（${energy}/5）搭配偏好室內`);
+    notesEn.push(`high-energy dog (${energy}/5) with indoor preference`);
+  } else if (outBucket === "u") {
+    independentPenalty += 1;
+    hasMissing = true;
+    notesZh.push(`高活力犬（${energy}/5）但戶外偏好未填寫`);
+    notesEn.push(`outdoor preference unanswered for high-energy dog (${energy}/5)`);
   }
 
   if (rent === 1) {
@@ -885,10 +813,8 @@ function buildActivityRubric(
     notesEn.push("renting status is unanswered");
   }
 
-  const rawHi = Math.max(0, Math.min(20, tier.hi - independentPenalty));
-  const rawLo = Math.max(0, Math.min(20, tier.lo - independentPenalty));
-  const hi = rawHi > rawLo ? rawHi : Math.min(20, rawLo + 1);
-  const lo = rawLo;
+  const rawHi = tier.hi - independentPenalty;
+  const { hi, lo, floored } = toSpreadOneRange(rawHi);
 
   const kind: DimensionAssessmentKind =
     hasKnownGap && hasMissing
@@ -899,6 +825,37 @@ function buildActivityRubric(
           ? "needs_confirm"
           : "aligned";
 
+  if (floored) {
+    // Canonicalize extreme floor (`rawHi <= 1`) so exercise changes hitting the 0/1 floor share the exact same key.
+    const missZh = hasMissing ? "，且部分條件未填寫待確認" : "";
+    const missEn = hasMissing ? " with unconfirmed missing fields" : "";
+    const floorTipZh = isCat ? "（室內活動與動線安排）" : "（散步動線與活動空間）";
+    const floorTipEn = isCat ? " (indoor play and layout)" : " (walking and movement space)";
+    return {
+      axis: "activity",
+      evidenceZh: `${spZh},活動與空間多重限制${hasMissing ? ",含未填" : ""}`,
+      evidenceEn: `${sp.toLowerCase()}, multiple activity/space limits${hasMissing ? ", missing info" : ""}`,
+      signature: `A:FLOOR|${sp}|${hasMissing ? 1 : 0}`,
+      options: [
+        {
+          code: "AE1",
+          score: 1,
+          kind,
+          reasonZh: `多項活動與空間條件同時嚴重受限${floorTipZh}${missZh}，達最低評分區間。`,
+          reasonEn: `Multiple activity and space constraints stack heavily${floorTipEn}${missEn}, reaching the lowest tier.`,
+        },
+        {
+          code: "AE2",
+          score: 0,
+          kind,
+          reasonZh: `多項活動與空間條件明顯超出負荷${floorTipZh}${missZh}，採最低 0 分評估。`,
+          reasonEn: `Multiple activity and space limits severely exceed capacity${floorTipEn}${missEn}; rated 0/20.`,
+        },
+      ],
+    };
+  }
+
+  const signature = `A:${sp}|${energy}|${size}|${play ?? "u"}|${areaBucket}|${exerciseBucket}|${outBucket}|${liftBucket}|${rent ?? "u"}`;
   const extraZh = notesZh.length > 0 ? `；另${notesZh.join("、")}` : "";
   const extraEn = notesEn.length > 0 ? `; also ${notesEn.join("; ")}` : "";
   const codePrefix =
@@ -962,252 +919,201 @@ function buildNoiseRubric(
   const sleep = readSelectIndex(answers, "sleep"); // 0=early
   const tolScale = userNoise !== undefined ? userNoise + 1 : undefined; // 1..5
   const wantsQuiet = quiet === 1;
+  const earlySleep = sleep === 0;
+  const sleepMissing = sleep === undefined;
 
   const evZhParts = [`聲量${petNoise}/5(1靜5吵)`];
   const evEnParts = [`pet noise ${petNoise}/5 (1=quiet,5=vocal)`];
-  if (userNoise !== undefined) {
-    evZhParts.push(`容忍${tolScale}/5(${optLabel("noise", userNoise, false)})`);
-    evEnParts.push(`tol ${tolScale}/5 (${optLabel("noise", userNoise, true)})`);
-  } else {
-    evZhParts.push("容忍未知");
-    evEnParts.push("tol unknown");
+  if (wantsQuiet) {
+    evZhParts.push("偏好安靜");
+    evEnParts.push("wants quiet");
   }
-  if (quiet !== undefined) {
-    evZhParts.push(wantsQuiet ? "偏好安靜" : "不限安靜");
-    evEnParts.push(wantsQuiet ? "wants quiet" : "quiet not required");
-  }
-  if (sleep === 0) {
+  const sleepBucket =
+    earlySleep && petNoise >= 2
+      ? "e"
+      : sleepMissing && petNoise >= 3
+        ? "u"
+        : "ok";
+  if (sleepBucket === "e") {
     evZhParts.push("早睡");
     evEnParts.push("early sleeper");
+  } else if (sleepBucket === "u") {
+    evZhParts.push("作息未知");
+    evEnParts.push("sleep unknown");
   }
 
-  const signature = `N:${petNoise}|${userNoise ?? "u"}|${quiet ?? "u"}|${sleep ?? "u"}`;
-  let options: AxisRubricOption[];
+  let base: number;
+  let hasKnownGap = false;
+  let hasMissing = sleepBucket === "u";
+  let diffBucket: string;
+  let codePrefix: string;
+  let baseZh: string;
+  let baseEn: string;
 
-  if (tolScale === undefined && !wantsQuiet) {
-    options = [
-      {
-        code: "NU1",
-        score: 14,
-        kind: "needs_confirm",
-        reasonZh: `噪音容忍度未填寫，毛孩聲量 ${petNoise}/5（1最安靜、5最常發聲），維持中性待確認。`,
-        reasonEn: `Noise tolerance is unanswered; pet noise is ${petNoise}/5 (1=quietest, 5=most vocal), held neutral.`,
-      },
-      {
-        code: "NU2",
-        score: 12,
-        kind: "needs_confirm",
-        reasonZh: `噪音容忍度未填寫且毛孩聲量為 ${petNoise}/5，資訊不足以確認可接受範圍，採保守保留。`,
-        reasonEn: `Noise tolerance is unanswered with pet noise ${petNoise}/5; scored conservatively pending confirmation.`,
-      },
-    ];
-  } else if (tolScale === undefined && wantsQuiet) {
-    if (petNoise <= 2) {
-      options = [
-        {
-          code: "NP1",
-          score: 18,
-          kind: "needs_confirm",
-          reasonZh: `毛孩聲量偏低（${petNoise}/5）符合安靜偏好，但噪音容忍度未填寫，扣 2 分待確認。`,
-          reasonEn: `Lower pet noise (${petNoise}/5) matches quiet preference; tolerance unanswered (-2 pts to confirm).`,
-        },
-        {
-          code: "NP2",
-          score: 16,
-          kind: "needs_confirm",
-          reasonZh: `噪音容忍度未填寫，對聲量 ${petNoise}/5 的實際接受上限尚未確認，扣 4 分。`,
-          reasonEn: `Tolerance level is unanswered, so comfort limit for noise ${petNoise}/5 is unconfirmed (-4 pts).`,
-        },
-      ];
+  if (tolScale === undefined) {
+    diffBucket = "u";
+    hasMissing = true;
+    evZhParts.push("容忍未知");
+    evEnParts.push("tol unknown");
+    if (!wantsQuiet) {
+      base = 14;
+      codePrefix = "NU";
+      baseZh = `噪音容忍度未填寫，毛孩聲量 ${petNoise}/5（1最安靜、5最常發聲），維持中性待確認`;
+      baseEn = `Noise tolerance is unanswered; pet noise is ${petNoise}/5 (1=quietest, 5=most vocal), held neutral`;
+    } else if (petNoise <= 2) {
+      base = 18;
+      codePrefix = "NP";
+      baseZh = `毛孩聲量偏低（${petNoise}/5）符合安靜偏好，但噪音容忍度未填寫待確認`;
+      baseEn = `Lower pet noise (${petNoise}/5) matches quiet preference; tolerance unanswered`;
     } else {
-      options = [
-        {
-          code: "NW1",
-          score: 11,
-          kind: "mixed",
-          reasonZh: `偏好安靜但毛孩聲量 ${petNoise}/5（較常發聲），且噪音容忍度未填寫，建議審慎確認。`,
-          reasonEn: `Quiet preference conflicts with pet noise ${petNoise}/5, while tolerance is unanswered.`,
-        },
-        {
-          code: "NW2",
-          score: 8,
-          kind: "mixed",
-          reasonZh: `毛孩聲量 ${petNoise}/5 明顯高於安靜偏好，且噪音容忍度未填寫，日常叫聲落差明顯。`,
-          reasonEn: `Pet noise ${petNoise}/5 clearly exceeds a quiet preference with tolerance unanswered.`,
-        },
-      ];
+      base = 11;
+      hasKnownGap = true;
+      codePrefix = "NW";
+      baseZh = `偏好安靜但毛孩聲量 ${petNoise}/5（較常發聲），且噪音容忍度未填寫`;
+      baseEn = `Quiet preference conflicts with pet noise ${petNoise}/5 while tolerance is unanswered`;
     }
   } else {
-    const effectiveTol = wantsQuiet ? Math.min(tolScale!, 2) : tolScale!;
-    const diff = petNoise - effectiveTol; // positive = louder than comfort
+    const effectiveTol = wantsQuiet ? Math.min(tolScale, 2) : tolScale;
+    const diff = petNoise - effectiveTol;
+    const sleepPenActive = sleepBucket === "e" || sleepBucket === "u";
 
     if (diff >= 3) {
-      options = [
-        {
-          code: "NG1",
-          score: 7,
-          kind: "known_gap",
-          reasonZh: `毛孩聲量 ${petNoise}/5 遠高於你的有效耐受範圍（${effectiveTol}/5），差距達 ${diff} 級，扣 13 分。`,
-          reasonEn: `Pet noise (${petNoise}/5) exceeds your effective limit (${effectiveTol}/5) by ${diff} levels (-13 pts).`,
-        },
-        {
-          code: "NG2",
-          score: 4,
-          kind: "known_gap",
-          reasonZh: `聲量差距達 ${diff} 級（毛孩 ${petNoise}/5 對耐受 ${effectiveTol}/5），日常叫聲極可能超出舒適範圍，扣 16 分。`,
-          reasonEn: `A ${diff}-level noise gap (pet ${petNoise}/5 vs effective tolerance ${effectiveTol}/5) poses high friction risk (-16 pts).`,
-        },
-      ];
+      base = 7;
+      hasKnownGap = true;
+      diffBucket = "g3";
+      codePrefix = "NG";
+      evZhParts.push("差3級以上");
+      evEnParts.push("gap 3+");
+      baseZh = `毛孩聲量 ${petNoise}/5 遠高於有效耐受範圍（差距達 3 級以上）`;
+      baseEn = `Pet noise (${petNoise}/5) exceeds effective limit by 3+ levels`;
     } else if (diff === 2) {
-      options = [
-        {
-          code: "NM1",
-          score: 12,
-          kind: "known_gap",
-          reasonZh: `毛孩聲量 ${petNoise}/5 高於你的有效耐受範圍（${effectiveTol}/5）2 級，扣 8 分。`,
-          reasonEn: `Pet noise (${petNoise}/5) exceeds effective limit (${effectiveTol}/5) by 2 levels (-8 pts).`,
-        },
-        {
-          code: "NM2",
-          score: 9,
-          kind: "known_gap",
-          reasonZh: `毛孩聲量 ${petNoise}/5 持續高於耐受上限（${effectiveTol}/5），日常發聲累計負擔明顯，扣 11 分。`,
-          reasonEn: `Pet noise (${petNoise}/5) consistently exceeds tolerance (${effectiveTol}/5), adding clear daily burden (-11 pts).`,
-        },
-      ];
-    } else if (diff === 1 || (sleep === 0 && petNoise >= 4)) {
-      options = [
-        {
-          code: "NS1",
-          score: 15,
-          kind: "known_gap",
-          reasonZh: `毛孩聲量 ${petNoise}/5 略高於偏好上限（有效 ${effectiveTol}/5）${sleep === 0 && petNoise >= 4 ? "，且早睡作息需留意夜間發聲" : ""}，扣 5 分。`,
-          reasonEn: `Pet noise (${petNoise}/5) slightly exceeds effective limit (${effectiveTol}/5)${sleep === 0 && petNoise >= 4 ? " and early sleep is more sensitive to night noise" : ""} (-5 pts).`,
-        },
-        {
-          code: "NS2",
-          score: 13,
-          kind: "known_gap",
-          reasonZh: `毛孩聲量 ${petNoise}/5 高於你的有效耐受度（${effectiveTol}/5）${sleep === 0 ? "且你習慣早睡" : ""}，可能干擾休息，扣 7 分。`,
-          reasonEn: `Pet noise (${petNoise}/5) exceeds effective tolerance (${effectiveTol}/5)${sleep === 0 ? " with early sleep schedule" : ""}, risking disturbance (-7 pts).`,
-        },
-      ];
-    } else if (diff === 0 && petNoise >= 3) {
-      const hi = petNoise === 5 ? 17 : 18;
-      const lo = hi - 2;
-      options = [
-        {
-          code: "NE1",
-          score: hi,
-          kind: "aligned",
-          reasonZh: `毛孩聲量 ${petNoise}/5 符合你的噪音容忍度（${tolScale}/5），惟剛好貼近耐受上限且屬較常發聲，無額外餘裕。`,
-          reasonEn: `Pet noise (${petNoise}/5) stays within your tolerance (${tolScale}/5), though it sits at your ceiling for a vocal pet with no extra margin.`,
-        },
-        {
-          code: "NE2",
-          score: lo,
-          kind: "aligned",
-          reasonZh: `毛孩聲量 ${petNoise}/5 剛好觸及耐受上限（${tolScale}/5），日常持續發聲可能缺乏彈性，採保守評估 ${lo} 分。`,
-          reasonEn: `Pet noise (${petNoise}/5) sits exactly at your tolerance ceiling (${tolScale}/5) with tight flexibility; scored conservatively at ${lo}/20.`,
-        },
-      ];
+      base = 12;
+      hasKnownGap = true;
+      diffBucket = "g2";
+      codePrefix = "NM";
+      evZhParts.push("差+2級");
+      evEnParts.push("gap +2");
+      baseZh = `毛孩聲量 ${petNoise}/5 高於有效耐受範圍（${effectiveTol}/5）2 級`;
+      baseEn = `Pet noise (${petNoise}/5) exceeds effective limit (${effectiveTol}/5) by 2 levels`;
+    } else if (diff === 1) {
+      base = 15;
+      hasKnownGap = true;
+      diffBucket = "g1";
+      codePrefix = "NS";
+      evZhParts.push("差+1級");
+      evEnParts.push("gap +1");
+      baseZh = `毛孩聲量 ${petNoise}/5 略高於有效耐受上限（${effectiveTol}/5）`;
+      baseEn = `Pet noise (${petNoise}/5) slightly exceeds effective limit (${effectiveTol}/5)`;
+    } else if (petNoise === 1) {
+      // Any effectiveTol >= 1 shares one canonical key (zero drift across redundant higher tolerances).
+      base = 20;
+      diffBucket = "ok1";
+      codePrefix = "NF";
+      evZhParts.push("容忍充足");
+      evEnParts.push("tol sufficient");
+      baseZh = `毛孩聲量 1/5（最低級）符合耐受上限${wantsQuiet ? "與安靜偏好" : ""}`;
+      baseEn = `Pet noise (1/5, quietest tier) fits tolerance${wantsQuiet ? " and quiet preference" : ""}`;
+    } else if (petNoise === 2 && wantsQuiet) {
+      // effectiveTol === 2 is the only non-gap case when wantsQuiet=true; tolScale 2..5 share one key.
+      base = 19;
+      diffBucket = "q2";
+      codePrefix = "NE";
+      evZhParts.push("符合安靜上限");
+      evEnParts.push("within quiet cap");
+      baseZh = "毛孩聲量 2/5 符合安靜偏好與有效耐受上限（2/5，非最低 1/5）";
+      baseEn = "Pet noise (2/5) fits quiet preference at effective ceiling (2/5, above lowest 1/5)";
     } else if (diff === 0 && petNoise === 2) {
-      options = [
-        {
-          code: "NE3",
-          score: 19,
-          kind: "aligned",
-          reasonZh: `毛孩聲量 2/5 符合你的有效耐受上限（${effectiveTol}/5），達標但無額外餘裕。`,
-          reasonEn: `Pet noise (2/5) fits your effective limit (${effectiveTol}/5) at the boundary without extra margin.`,
-        },
-        {
-          code: "NE4",
-          score: 17,
-          kind: "aligned",
-          reasonZh: `毛孩聲量 2/5 貼近有效耐受上限（${effectiveTol}/5），僅知每日累計級距，採保守評估 17 分。`,
-          reasonEn: `Pet noise (2/5) sits at your effective limit (${effectiveTol}/5) with only range labels known; scored conservatively at 17/20.`,
-        },
-      ];
+      base = 19;
+      diffBucket = "eq2";
+      codePrefix = "NE";
+      evZhParts.push("貼近上限");
+      evEnParts.push("at ceiling");
+      baseZh = "毛孩聲量 2/5 貼近有效耐受上限（2/5），達標但無額外餘裕";
+      baseEn = "Pet noise (2/5) sits at effective ceiling (2/5) without extra margin";
+    } else if (diff === 0) {
+      base = 17;
+      diffBucket = `eq${petNoise}`;
+      codePrefix = "NE";
+      evZhParts.push("貼近上限");
+      evEnParts.push("at ceiling");
+      baseZh = `毛孩聲量 ${petNoise}/5 剛好觸及有效耐受上限（${effectiveTol}/5），無額外餘裕`;
+      baseEn = `Pet noise (${petNoise}/5) sits exactly at effective tolerance ceiling (${effectiveTol}/5)`;
     } else {
-      // diff < 0 (strictly inside tolerance) or (diff === 0 && petNoise === 1)
-      let hi = 20;
-      let hasMissing = false;
-      const caveatsZh: string[] = [];
-      const caveatsEn: string[] = [];
-      if (petNoise >= 4) {
-        hi -= 2;
-        caveatsZh.push(`毛孩聲量達 ${petNoise}/5，屬較高發聲需求`);
-        caveatsEn.push(`pet noise ${petNoise}/5 reflects higher vocal demand`);
+      // diff < 0 and !wantsQuiet for petNoise 2, 3, or 4: all tolerances strictly above petNoise share one key.
+      diffBucket = `lt${petNoise}`;
+      codePrefix = "NF";
+      evZhParts.push("高於需求");
+      evEnParts.push("above pet noise");
+      if (petNoise === 2) {
+        base = 20;
+        baseZh = "毛孩聲量 2/5 低於你的耐受上限，餘裕充足";
+        baseEn = "Pet noise (2/5) sits comfortably below your tolerance ceiling";
       } else if (petNoise === 3) {
-        hi -= 1;
-        caveatsZh.push("毛孩聲量屬中等（3/5），仍需留意固定發聲時段");
-        caveatsEn.push("moderate pet noise (3/5) brings occasional vocalizing");
-      }
-      if (sleep === 0 && petNoise >= 2) {
-        hi -= 1;
-        caveatsZh.push(`早睡作息且毛孩聲量為 ${petNoise}/5`);
-        caveatsEn.push(`early sleep schedule with pet noise ${petNoise}/5`);
-      } else if (sleep === undefined && petNoise >= 3) {
-        hi -= 1;
-        hasMissing = true;
-        caveatsZh.push("睡眠作息未填寫");
-        caveatsEn.push("sleep schedule is unanswered");
-      }
-      if (wantsQuiet && petNoise === 2) {
-        hi -= 1;
-        caveatsZh.push("偏好安靜且毛孩聲量為 2/5（非最低 1/5）");
-        caveatsEn.push("quiet preference with pet noise 2/5 (above lowest 1/5)");
-      }
-      hi = Math.max(16, Math.min(20, hi));
-      const lo = Math.max(14, hi - (hasMissing ? 2 : 1));
-      const kind: DimensionAssessmentKind = hasMissing
-        ? "needs_confirm"
-        : "aligned";
-      const baseZh = `毛孩聲量 ${petNoise}/5 符合耐受度 ${tolScale}/5${wantsQuiet ? "與安靜偏好" : ""}`;
-      const baseEn = `Pet noise (${petNoise}/5) fits tolerance (${tolScale}/5)${wantsQuiet ? " and quiet preference" : ""}`;
-      if (caveatsZh.length > 0) {
-        options = [
-          {
-            code: "NF1",
-            score: hi,
-            kind,
-            reasonZh:
-              hi === 20
-                ? `${baseZh}，方向相符且有餘裕。`
-                : `${baseZh}，考量${caveatsZh.join("、")}，給 ${hi} 分。`,
-            reasonEn:
-              hi === 20
-                ? `${baseEn} with comfortable margin.`
-                : `${baseEn}, accounting for ${caveatsEn.join("; ")} (${hi}/20).`,
-          },
-          {
-            code: "NF2",
-            score: lo,
-            kind,
-            reasonZh: `${baseZh}，但${caveatsZh.join("、")}，採保守評估 ${lo} 分。`,
-            reasonEn: `${baseEn}, though ${caveatsEn.join("; ")}; scored conservatively at ${lo}/20.`,
-          },
-        ];
+        base = 19;
+        baseZh = "毛孩聲量 3/5（中等）低於你的耐受上限，仍需留意固定發聲時段";
+        baseEn = "Moderate pet noise (3/5) sits below your tolerance ceiling with occasional vocalizing";
       } else {
-        options = [
-          {
-            code: "NF1",
-            score: hi,
-            kind,
-            reasonZh: `${baseZh}，條件充分且有餘裕。`,
-            reasonEn: `${baseEn}; ample margin across known fields.`,
-          },
-          {
-            code: "NF2",
-            score: lo,
-            kind,
-            reasonZh: `${baseZh}，但僅知每日累計叫聲級距與 1–5 聲量量表，尚不能確定單一時段發聲集中度。`,
-            reasonEn: `${baseEn}, though only daily total range and 1–5 noise tier are known without peak-hour timing.`,
-          },
-        ];
+        base = 18;
+        baseZh = `毛孩聲量 ${petNoise}/5（較高發聲需求）低於你的耐受上限`;
+        baseEn = `Higher pet noise (${petNoise}/5) sits below your tolerance ceiling`;
       }
     }
+
+    if (sleepPenActive && sleepBucket === "e" && petNoise >= 4) {
+      baseZh += "，且早睡作息需留意夜間發聲";
+      baseEn += "; early sleep schedule is sensitive to night vocalizing";
+    }
   }
+
+  const sleepPen = sleepBucket === "e" || sleepBucket === "u" ? 1 : 0;
+  if (sleepBucket === "e" && petNoise < 4) {
+    baseZh += "，且早睡作息需留意休息時段";
+    baseEn += "; early sleep schedule should note rest hours";
+  } else if (sleepBucket === "u") {
+    baseZh += "（睡眠作息未填寫待確認）";
+    baseEn += " (sleep schedule unanswered)";
+  }
+
+  const rawHi = base - sleepPen;
+  const { hi, lo } = toSpreadOneRange(rawHi);
+  const kind: DimensionAssessmentKind =
+    hasKnownGap && hasMissing
+      ? "mixed"
+      : hasKnownGap
+        ? "known_gap"
+        : hasMissing
+          ? "needs_confirm"
+          : "aligned";
+  const signature = `N:${petNoise}|${wantsQuiet ? 1 : 0}|${diffBucket}|${sleepBucket}`;
+
+  const options: AxisRubricOption[] = [
+    {
+      code: `${codePrefix}1`,
+      score: hi,
+      kind,
+      reasonZh:
+        hi === 20
+          ? `${baseZh}，條件充分且有餘裕。`
+          : `${baseZh}，給 ${hi} 分。`,
+      reasonEn:
+        hi === 20
+          ? `${baseEn}; ample margin across known fields.`
+          : `${baseEn} (${hi}/20).`,
+    },
+    {
+      code: `${codePrefix}2`,
+      score: lo,
+      kind,
+      reasonZh:
+        hi === 20
+          ? `${baseZh}，但僅知每日累計叫聲級距與 1–5 聲量量表，尚不能確定單一時段發聲集中度。`
+          : `${baseZh}，採保守評估 ${lo} 分。`,
+      reasonEn:
+        hi === 20
+          ? `${baseEn}, though only daily total range and 1–5 noise tier are known without peak-hour timing.`
+          : `${baseEn}; scored conservatively at ${lo}/20.`,
+    },
+  ];
 
   return {
     axis: "noise",
@@ -1229,7 +1135,7 @@ function buildCareRubric(
   const clean = readSelectIndex(answers, "clean");
   const shed = readSelectIndex(answers, "shed");
   const allergy = readSelectIndex(answers, "allergy");
-  const money = readSelectIndex(answers, "money");
+  const money = readExplicitMoneyIndex(answers); // "0" (規劃中) treated as undefined
   const patience = readSelectIndex(answers, "patience");
   const experience = readSelectIndex(answers, "experience");
   const careCheckup = readCheckbox(answers, "careCheckup");
@@ -1245,398 +1151,543 @@ function buildCareRubric(
     `train ${trainability}/5`,
     specialNeeds ? "special needs" : "no special needs",
   ];
-  if (allergy !== undefined) {
-    evZhParts.push(`過敏${optLabel("allergy", allergy, false)}`);
-    evEnParts.push(`allergy ${optLabel("allergy", allergy, true)}`);
-  } else {
-    evZhParts.push("過敏未知");
-    evEnParts.push("allergy unknown");
-  }
-  if (groom !== undefined) {
-    evZhParts.push(`梳毛${optLabel("groom", groom, false)}`);
-    evEnParts.push(`brush ${optLabel("groom", groom, true)}`);
-  } else {
+  const notesZh: string[] = [];
+  const notesEn: string[] = [];
+  let hasKnownGap = false;
+  let hasMissing = false;
+
+  // 1. Grooming frequency (canonicalized across all values when grooming <= 2 so low demand never drifts).
+  let groomPen = 0;
+  let groomBucket: string;
+  if (groom === undefined) {
+    groomPen = 2;
+    groomBucket = "u";
+    hasMissing = true;
     evZhParts.push("梳毛未知");
     evEnParts.push("brush unknown");
-  }
-  if (clean !== undefined) {
-    evZhParts.push(clean === 1 ? "可每天清潔" : "難每天清潔");
-    evEnParts.push(clean === 1 ? "daily clean ok" : "no daily clean");
-  }
-  if (money !== undefined) {
-    evZhParts.push(`預算${optLabel("money", money, false)}`);
-    evEnParts.push(`budget ${optLabel("money", money, true)}`);
-  } else {
-    evZhParts.push("預算未知");
-    evEnParts.push("budget unknown");
-  }
-  if (experience !== undefined) {
-    evZhParts.push(experience === 1 ? "有經驗" : "新手");
-    evEnParts.push(experience === 1 ? "experienced" : "first-time");
-  }
-  if (patience !== undefined) {
-    evZhParts.push(`耐心${optLabel("patience", patience, false)}`);
-    evEnParts.push(`patience ${optLabel("patience", patience, true)}`);
-  }
-  if (shed !== undefined) {
-    evZhParts.push(`掉毛容忍${optLabel("shed", shed, false)}`);
-    evEnParts.push(`shed tol ${optLabel("shed", shed, true)}`);
-  }
-  if (specialNeeds) {
-    evZhParts.push(
-      skill2 === true ? "會給藥" : skill2 === false ? "不會給藥" : "給藥未知",
-    );
-    evZhParts.push(
-      careCheckup === true
-        ? "願健檢"
-        : careCheckup === false
-          ? "未規劃健檢"
-          : "健檢未知",
-    );
-    evEnParts.push(
-      skill2 === true
-        ? "med ok"
-        : skill2 === false
-          ? "no med skill"
-          : "med unknown",
-    );
-    evEnParts.push(
-      careCheckup === true
-        ? "checkups ok"
-        : careCheckup === false
-          ? "no checkup plan"
-          : "checkup unknown",
-    );
-  }
-
-  const signature = `C:${grooming}|${trainability}|${specialNeeds ? 1 : 0}|${allergy ?? "u"}|${groom ?? "u"}|${clean ?? "u"}|${money ?? "u"}|${experience ?? "u"}|${patience ?? "u"}|${shed ?? "u"}|${skill2 === undefined ? "u" : skill2 ? 1 : 0}|${careCheckup === undefined ? "u" : careCheckup ? 1 : 0}`;
-  let options: AxisRubricOption[];
-
-  const severeGroomGap = groom === 0 && grooming >= 4;
-  const modGroomGap =
-    (groom === 0 && grooming === 3) || (groom === 1 && grooming >= 4);
-  const mildGroomGap = groom === 1 && grooming === 3;
-  const specialGap =
-    specialNeeds && (skill2 === false || careCheckup === false || money === 0);
-  const specialUnknown =
-    specialNeeds && (skill2 === undefined || careCheckup === undefined);
-  const missingSpecialAll =
-    specialNeeds && skill2 === false && careCheckup === false && money === 0;
-  const newbieLowTrain = experience === 0 && trainability <= 2;
-
-  if (allergy === 2 && grooming >= 4) {
-    options = [
-      {
-        code: "CA1",
-        score: 5,
-        kind: "known_gap",
-        reasonZh: `重度過敏搭配高梳理需求（${grooming}/5），風險極高；請勿假設低敏，須先諮詢醫師與收容所。`,
-        reasonEn: `Severe allergies with high grooming demand (${grooming}/5) carry severe risk; never assume hypoallergenic.`,
-      },
-      {
-        code: "CA2",
-        score: 2,
-        kind: "known_gap",
-        reasonZh: `重度過敏與高梳理需求（${grooming}/5）嚴重衝突，難以安全長期同住。`,
-        reasonEn: `Severe allergies severely conflict with high grooming demand (${grooming}/5).`,
-      },
-    ];
-  } else if (allergy === 2) {
-    options = [
-      {
-        code: "CA3",
-        score: 11,
-        kind: "mixed",
-        reasonZh: `已填寫重度過敏；即使梳理需求為 ${grooming}/5，仍不可推測為低敏，領養前須諮詢醫師並近距離測試。`,
-        reasonEn: `Severe allergies noted; even at grooming ${grooming}/5, do not assume hypoallergenic—consult a doctor first.`,
-      },
-      {
-        code: "CA4",
-        score: 8,
-        kind: "mixed",
-        reasonZh: `重度過敏仍具過敏原接觸風險（梳理需求 ${grooming}/5），不可假設低敏，採保守扣分。`,
-        reasonEn: `Severe allergies pose allergen exposure risk (grooming ${grooming}/5); do not assume hypoallergenic (-12 pts).`,
-      },
-    ];
-  } else if (severeGroomGap || missingSpecialAll) {
-    const whyZh = severeGroomGap
-      ? `毛孩梳理需求 ${grooming}/5 遠高於每週梳毛頻率`
-      : "特殊照護需求明確缺少給藥、健檢與預算支持";
-    const whyEn = severeGroomGap
-      ? `grooming demand (${grooming}/5) far exceeds weekly brushing`
-      : "special care needs lack medication, check-up, and budget support";
-    options = [
-      {
-        code: "CG1",
-        score: 10,
-        kind: "known_gap",
-        reasonZh: `${whyZh}，需額外安排專業美容或照護資源，扣 10 分。`,
-        reasonEn: `${whyEn}; requires extra grooming or care support (-10 pts).`,
-      },
-      {
-        code: "CG2",
-        score: 7,
-        kind: "known_gap",
-        reasonZh: `${whyZh}，日常整理與照護負擔落差明顯，扣 13 分。`,
-        reasonEn: `${whyEn}; substantial daily maintenance and care gap (-13 pts).`,
-      },
-    ];
-  } else if (
-    (allergy === 1 && grooming >= 4) ||
-    modGroomGap ||
-    specialGap ||
-    newbieLowTrain
-  ) {
-    const notesZh: string[] = [];
-    const notesEn: string[] = [];
-    if (allergy === 1 && grooming >= 4) {
-      notesZh.push(`輕度過敏遇高梳理需求（${grooming}/5）`);
-      notesEn.push(`mild allergies with high grooming (${grooming}/5)`);
-    }
-    if (modGroomGap) {
-      notesZh.push(`梳理需求 ${grooming}/5 高於規劃梳毛頻率`);
-      notesEn.push(`grooming demand (${grooming}/5) exceeds planned frequency`);
-    }
-    if (specialGap) {
-      notesZh.push("有特殊需求且部分照護資源不足");
-      notesEn.push("special needs lack some care support");
-    }
-    if (specialUnknown) {
-      notesZh.push("給藥或健檢意願未填寫（待確認）");
-      notesEn.push("medication or check-up readiness unanswered");
-    }
-    if (newbieLowTrain) {
-      notesZh.push(`新手遇低可訓練度（${trainability}/5）`);
-      notesEn.push(
-        `first-time adopter with lower trainability (${trainability}/5)`,
-      );
-    }
-    const kind: DimensionAssessmentKind = specialUnknown ? "mixed" : "known_gap";
-    const sumZh = notesZh.join("、");
-    const sumEn = notesEn.join("; ");
-    const hi = specialGap && modGroomGap ? 12 : 14;
-    const lo = Math.max(9, hi - 3);
-    options = [
-      {
-        code: "CM1",
-        score: hi,
-        kind,
-        reasonZh: `${sumZh}；建議預先確認整理頻率、醫療支出或正向引導方式，扣 ${20 - hi} 分。`,
-        reasonEn: `${sumEn}; confirm grooming, medical budget, or guidance plan (-${20 - hi} pts).`,
-      },
-      {
-        code: "CM2",
-        score: lo,
-        kind,
-        reasonZh: `${sumZh}；日常照顧與耐心負擔明顯，扣 ${20 - lo} 分。`,
-        reasonEn: `${sumEn}; clear ongoing care effort (-${20 - lo} pts).`,
-      },
-    ];
-  } else if (
-    (allergy === 1 && grooming === 3) ||
-    mildGroomGap ||
-    (experience === 0 &&
-      trainability === 3 &&
-      patience !== undefined &&
-      patience <= 1)
-  ) {
-    const notesZh: string[] = [];
-    const notesEn: string[] = [];
-    if (allergy === 1 && grooming === 3) {
-      notesZh.push("輕度過敏搭配中等梳理需求（3/5）");
-      notesEn.push("mild allergy with moderate grooming (3/5)");
-    }
-    if (mildGroomGap) {
-      notesZh.push("梳理需求 3/5 略高於規劃頻率");
-      notesEn.push("grooming demand (3/5) slightly exceeds planned frequency");
-    }
-    if (
-      experience === 0 &&
-      trainability === 3 &&
-      patience !== undefined &&
-      patience <= 1
-    ) {
-      notesZh.push("新手搭配較低耐心與中等可訓練度（3/5）");
-      notesEn.push("first-time adopter with lower patience and trainability 3/5");
-    }
-    const kind: DimensionAssessmentKind = specialUnknown ? "mixed" : "known_gap";
-    if (specialUnknown) {
-      notesZh.push("另有特殊需求之給藥或健檢欄位未填寫");
-      notesEn.push("special-needs medication or check-up fields unanswered");
-    }
-    const hi = specialUnknown ? 14 : 16;
-    const lo = hi - 2;
-    const sumZh = notesZh.join("、");
-    const sumEn = notesEn.join("; ");
-    options = [
-      {
-        code: "CS1",
-        score: hi,
-        kind,
-        reasonZh: `${sumZh}，扣 ${20 - hi} 分反映實際整理、引導或待確認項目。`,
-        reasonEn: `${sumEn} (-${20 - hi} pts for care, training, or unconfirmed items).`,
-      },
-      {
-        code: "CS2",
-        score: lo,
-        kind,
-        reasonZh: `${sumZh}，長期整理與互動負荷仍偏高，扣 ${20 - lo} 分。`,
-        reasonEn: `${sumEn}; ongoing care load remains elevated (-${20 - lo} pts).`,
-      },
-    ];
-  } else if (allergy === undefined || groom === undefined) {
-    const missZh =
-      allergy === undefined && groom === undefined
-        ? "過敏程度與梳毛頻率"
-        : allergy === undefined
-          ? "過敏程度"
-          : "梳毛頻率";
-    const missEn =
-      allergy === undefined && groom === undefined
-        ? "allergy severity and grooming frequency"
-        : allergy === undefined
-          ? "allergy severity"
-          : "grooming frequency";
-    options = [
-      {
-        code: "CU1",
-        score: 15,
-        kind: "needs_confirm",
-        reasonZh: `已知項目無明顯衝突，但${missZh}未填寫，扣 5 分待確認。`,
-        reasonEn: `Known factors show no conflict, but ${missEn} is unanswered (-5 pts pending confirmation).`,
-      },
-      {
-        code: "CU2",
-        score: 13,
-        kind: "needs_confirm",
-        reasonZh: `${missZh}未填寫，對梳理需求 ${grooming}/5 採保守保留，扣 7 分。`,
-        reasonEn: `Missing ${missEn} leads to a conservative check for grooming ${grooming}/5 (-7 pts).`,
-      },
-    ];
-  } else {
-    let hi = 20;
-    let hasMissing = false;
-    const caveatsZh: string[] = [];
-    const caveatsEn: string[] = [];
-    if (specialUnknown) {
-      hi -= 4;
-      hasMissing = true;
-      caveatsZh.push("毛孩有特殊需求，給藥與健檢意願未填寫（待確認，不視為不願配合）");
-      caveatsEn.push("pet has special needs; medication/check-up fields unanswered (to confirm)");
-    } else if (specialNeeds) {
-      hi -= 2;
-      caveatsZh.push("毛孩有特殊照護需求，雖已確認支援仍屬較高持續照護負擔");
-      caveatsEn.push("pet has special care needs requiring ongoing attention despite confirmed support");
-    }
-    if (allergy === 1) {
-      hi -= 1;
-      caveatsZh.push(`已填寫輕度過敏（梳理需求 ${grooming}/5）`);
-      caveatsEn.push(`mild allergy noted (grooming ${grooming}/5)`);
-    }
-    if (grooming >= 4) {
-      hi -= 2;
-      caveatsZh.push(`毛孩梳理需求達 ${grooming}/5，屬高頻整理負擔`);
-      caveatsEn.push(`high grooming demand (${grooming}/5) requires regular upkeep`);
-    } else if (grooming === 3) {
-      hi -= 1;
-      caveatsZh.push("毛孩梳理需求屬中等（3/5），需固定維護");
-      caveatsEn.push("moderate grooming demand (3/5) requires steady upkeep");
-    }
-    if (trainability <= 2) {
-      hi -= 1;
-      caveatsZh.push(`可訓練度偏低（${trainability}/5），需更多引導耐心`);
-      caveatsEn.push(`lower trainability (${trainability}/5) calls for extra guidance`);
-    } else if (experience === 0 && trainability === 3) {
-      hi -= 1;
-      caveatsZh.push("新手搭配中等可訓練度（3/5）");
-      caveatsEn.push("first-time adopter with moderate trainability (3/5)");
-    }
-    if (money === undefined) {
-      hi -= 1;
-      hasMissing = true;
-      caveatsZh.push("照護預算未填寫");
-      caveatsEn.push("care budget is unanswered");
-    } else if (money === 0 && grooming >= 3) {
-      hi -= 1;
-      caveatsZh.push(`預算較精簡搭配梳理需求 ${grooming}/5`);
-      caveatsEn.push(`tight budget with grooming ${grooming}/5`);
-    }
-    if (shed === undefined && grooming >= 3) {
-      hi -= 1;
-      hasMissing = true;
-      caveatsZh.push("掉毛容忍度未填寫");
-      caveatsEn.push("shedding tolerance is unanswered");
-    } else if (shed !== undefined && shed <= 2 && grooming >= 4) {
-      hi -= 1;
-      caveatsZh.push("掉毛容忍度偏低搭配高梳理需求");
-      caveatsEn.push("lower shedding tolerance with high grooming demand");
-    }
-    if (clean === undefined) {
-      hi -= 1;
-      hasMissing = true;
-      caveatsZh.push("每日清潔意願未填寫");
-      caveatsEn.push("daily cleaning readiness is unanswered");
-    } else if (clean === 0 && grooming >= 3) {
-      hi -= 1;
-      caveatsZh.push("無法每天清潔搭配中等以上梳理需求");
-      caveatsEn.push("cannot clean daily with moderate-or-higher grooming");
-    }
-    if (patience === undefined && trainability <= 3) {
-      hi -= 1;
-      hasMissing = true;
-      caveatsZh.push("訓練耐心未填寫");
-      caveatsEn.push("training patience is unanswered");
-    }
-
-    hi = Math.max(13, Math.min(20, hi));
-    const lo = Math.max(11, hi - (hasMissing || specialNeeds || grooming >= 4 ? 2 : 1));
-    const kind: DimensionAssessmentKind = hasMissing
-      ? "needs_confirm"
-      : "aligned";
-    const baseZh = `梳毛「${optLabel("groom", groom, false)}」、過敏「${optLabel("allergy", allergy, false)}」符合梳理需求 ${grooming}/5`;
-    const baseEn = `Brushing "${optLabel("groom", groom, true)}", allergy "${optLabel("allergy", allergy, true)}" fit grooming ${grooming}/5`;
-    if (caveatsZh.length > 0) {
-      options = [
-        {
-          code: "CF1",
-          score: hi,
-          kind,
-          reasonZh:
-            hi === 20
-              ? `${baseZh}，現有條件充分且有餘裕。`
-              : `${baseZh}，考量${caveatsZh.join("、")}，給 ${hi} 分。`,
-          reasonEn:
-            hi === 20
-              ? `${baseEn} with comfortable margin.`
-              : `${baseEn}, accounting for ${caveatsEn.join("; ")} (${hi}/20).`,
-        },
-        {
-          code: "CF2",
-          score: lo,
-          kind,
-          reasonZh: `${baseZh}，但${caveatsZh.join("、")}，採保守評估 ${lo} 分。`,
-          reasonEn: `${baseEn}, though ${caveatsEn.join("; ")}; scored conservatively at ${lo}/20.`,
-        },
-      ];
+    notesZh.push("梳毛頻率未填寫（待確認）");
+    notesEn.push("grooming frequency unanswered");
+  } else if (grooming <= 2) {
+    groomPen = 0;
+    groomBucket = "low";
+    evZhParts.push("梳毛滿足低需求");
+    evEnParts.push("brush covers low demand");
+    notesZh.push(`已填寫梳毛頻率且滿足低梳理需求（${grooming}/5）`);
+    notesEn.push(`planned brushing meets low grooming demand (${grooming}/5)`);
+  } else if (grooming === 3) {
+    groomBucket = String(groom);
+    evZhParts.push(`梳毛${optLabel("groom", groom, false)}`);
+    evEnParts.push(`brush ${optLabel("groom", groom, true)}`);
+    if (groom === 0) {
+      groomPen = 3;
+      hasKnownGap = true;
+      notesZh.push("梳理需求 3/5 高於每週梳毛頻率");
+      notesEn.push("grooming demand (3/5) exceeds weekly brushing");
+    } else if (groom === 1) {
+      groomPen = 2;
+      hasKnownGap = true;
+      notesZh.push("梳理需求 3/5 略高於隔天梳毛頻率");
+      notesEn.push("grooming demand (3/5) slightly exceeds every-other-day brushing");
     } else {
-      options = [
-        {
-          code: "CF1",
-          score: hi,
-          kind,
-          reasonZh: `${baseZh}，條件充分且有餘裕。`,
-          reasonEn: `${baseEn}; ample margin across known fields.`,
-        },
-        {
-          code: "CF2",
-          score: lo,
-          kind,
-          reasonZh: `${baseZh}，但僅知梳理需求 ${grooming}/5 級距與預算級距，尚不能確定實際掉毛量與每次整理耗時。`,
-          reasonEn: `${baseEn}, though only grooming tier ${grooming}/5 and budget range are known without exact shedding or upkeep time.`,
-        },
-      ];
+      groomPen = 1;
+      notesZh.push("毛孩梳理需求屬中等（3/5），需固定維護");
+      notesEn.push("moderate grooming demand (3/5) requires steady upkeep");
+    }
+  } else {
+    groomBucket = String(groom);
+    evZhParts.push(`梳毛${optLabel("groom", groom, false)}`);
+    evEnParts.push(`brush ${optLabel("groom", groom, true)}`);
+    if (groom === 0) {
+      groomPen = 6;
+      hasKnownGap = true;
+      notesZh.push(`毛孩梳理需求 ${grooming}/5 遠高於每週梳毛頻率`);
+      notesEn.push(`grooming demand (${grooming}/5) far exceeds weekly brushing`);
+    } else if (groom === 1) {
+      groomPen = 4;
+      hasKnownGap = true;
+      notesZh.push(`梳理需求 ${grooming}/5 高於隔天梳毛頻率`);
+      notesEn.push(`grooming demand (${grooming}/5) exceeds every-other-day brushing`);
+    } else {
+      groomPen = 2;
+      notesZh.push(`毛孩梳理需求達 ${grooming}/5，屬高頻整理負擔`);
+      notesEn.push(`high grooming demand (${grooming}/5) requires daily upkeep`);
     }
   }
+
+  // 2. Shedding tolerance (canonicalized when low demand or within equivalent tiers).
+  let shedPen = 0;
+  let shedBucket: string;
+  if (grooming <= 2) {
+    shedBucket = "na";
+  } else if (shed === undefined) {
+    shedPen = 1;
+    shedBucket = "u";
+    hasMissing = true;
+    evZhParts.push("掉毛容忍未知");
+    evEnParts.push("shed tol unknown");
+    notesZh.push("掉毛容忍度未填寫");
+    notesEn.push("shedding tolerance unanswered");
+  } else if (grooming === 3) {
+    if (shed === 0) {
+      shedPen = 1;
+      shedBucket = "0";
+      hasKnownGap = true;
+      evZhParts.push("掉毛容忍0次");
+      evEnParts.push("shed tol 0/wk");
+      notesZh.push("掉毛容忍度偏低（每週 0 次）搭配中等梳理需求");
+      notesEn.push("0 cleanups/week tolerance with moderate grooming demand");
+    } else {
+      shedPen = 0;
+      shedBucket = "1+";
+    }
+  } else {
+    if (shed <= 1) {
+      shedPen = 1;
+      shedBucket = "01";
+      hasKnownGap = true;
+      evZhParts.push("掉毛容忍≤2次");
+      evEnParts.push("shed tol <=2/wk");
+      notesZh.push("掉毛容忍度偏低（每週 2 次以下）搭配高梳理需求");
+      notesEn.push("lower shedding tolerance (<=2 cleanups/week) with high grooming demand");
+    } else {
+      shedPen = 0;
+      shedBucket = "2+";
+    }
+  }
+
+  // 3. Daily cleaning readiness (invariant to ordinal fields).
+  let cleanPen = 0;
+  let cleanBucket: string;
+  if (clean === undefined) {
+    cleanPen = 1;
+    cleanBucket = "u";
+    hasMissing = true;
+    evZhParts.push("清潔未知");
+    evEnParts.push("clean unknown");
+    notesZh.push("每日清潔意願未填寫");
+    notesEn.push("daily cleaning readiness unanswered");
+  } else if (clean === 0 && grooming >= 3) {
+    cleanPen = 1;
+    cleanBucket = "0";
+    evZhParts.push("難每天清潔");
+    evEnParts.push("no daily clean");
+    notesZh.push("無法每天清潔搭配中等以上梳理需求");
+    notesEn.push("cannot clean daily with moderate-or-higher grooming");
+  } else {
+    cleanBucket = "ok";
+  }
+
+  // 4. Training patience & experience (canonicalized across equivalent tiers).
+  let trainPatiencePen = 0;
+  const expBucket = experience === undefined ? "u" : experience === 1 ? "1" : "0";
+  let patBucket = "na";
+  if (trainability <= 2) {
+    evZhParts.push(experience === 0 ? "新手" : experience === 1 ? "有經驗" : "經驗未知");
+    evEnParts.push(experience === 0 ? "first-time" : experience === 1 ? "experienced" : "exp unknown");
+    if (experience === 0) {
+      trainPatiencePen += 2;
+      hasKnownGap = true;
+      notesZh.push(`新手遇低可訓練度（${trainability}/5）`);
+      notesEn.push(`first-time adopter with lower trainability (${trainability}/5)`);
+    } else if (experience === undefined) {
+      trainPatiencePen += 1;
+      hasMissing = true;
+      notesZh.push(`飼養經驗未填寫（可訓練度 ${trainability}/5）`);
+      notesEn.push(`experience unanswered (trainability ${trainability}/5)`);
+    } else {
+      trainPatiencePen += 1;
+      notesZh.push(`可訓練度偏低（${trainability}/5），需更多引導耐心`);
+      notesEn.push(`lower trainability (${trainability}/5) calls for extra guidance`);
+    }
+
+    if (patience === undefined) {
+      trainPatiencePen += 1;
+      patBucket = "u";
+      hasMissing = true;
+      evZhParts.push("耐心未知");
+      evEnParts.push("patience unknown");
+      notesZh.push("訓練耐心未填寫");
+      notesEn.push("training patience unanswered");
+    } else if (patience === 0) {
+      trainPatiencePen += 2;
+      patBucket = "0";
+      hasKnownGap = true;
+      evZhParts.push("耐心<5分");
+      evEnParts.push("patience <5m");
+      notesZh.push("每日可訓練時間少於 5 分鐘");
+      notesEn.push("under 5 min/day training patience");
+    } else if (patience === 1) {
+      trainPatiencePen += 1;
+      patBucket = "1";
+      hasKnownGap = true;
+      evZhParts.push("耐心5-14分");
+      evEnParts.push("patience 5-14m");
+      notesZh.push("每日可訓練時間為 5–14 分鐘");
+      notesEn.push("5–14 min/day training patience");
+    } else {
+      patBucket = "2+";
+    }
+  } else if (trainability === 3) {
+    if (experience === 0) {
+      trainPatiencePen += 1;
+      notesZh.push("新手搭配中等可訓練度（3/5）");
+      notesEn.push("first-time adopter with moderate trainability (3/5)");
+    } else if (experience === undefined) {
+      trainPatiencePen += 1;
+      hasMissing = true;
+      notesZh.push("飼養經驗未填寫");
+      notesEn.push("experience unanswered");
+    }
+    if (patience === undefined) {
+      trainPatiencePen += 1;
+      patBucket = "u";
+      hasMissing = true;
+      evZhParts.push("耐心未知");
+      evEnParts.push("patience unknown");
+      notesZh.push("訓練耐心未填寫");
+      notesEn.push("training patience unanswered");
+    } else if (patience <= 1) {
+      trainPatiencePen += 1;
+      patBucket = "01";
+      hasKnownGap = true;
+      evZhParts.push("耐心<15分");
+      evEnParts.push("patience <15m");
+      notesZh.push("每日可訓練時間少於 15 分鐘搭配中等可訓練度（3/5）");
+      notesEn.push("under 15 min/day patience with moderate trainability (3/5)");
+    } else {
+      patBucket = "2+";
+    }
+  }
+
+  // 5. Money budget: `"0"` ("規劃中") is treated strictly as unknown (not conflict, not worse than `"1"`).
+  let moneyPen = 0;
+  let moneyBucket: string;
+  if (money === undefined) {
+    moneyPen = 1;
+    moneyBucket = "u";
+    hasMissing = true;
+    evZhParts.push("預算未定");
+    evEnParts.push("budget undecided");
+    notesZh.push("照護預算尚未確定（未填寫或規劃中，不視為衝突）");
+    notesEn.push("care budget undecided (unanswered or undecided, not treated as a conflict)");
+  } else if (money === 1) {
+    if (specialNeeds || grooming >= 4) {
+      moneyPen = 2;
+      moneyBucket = "1";
+      hasKnownGap = true;
+      evZhParts.push("預算3千以下");
+      evEnParts.push("budget <NT$3,000");
+      notesZh.push("預算在 3,000 元以下搭配較高照護或梳理需求");
+      notesEn.push("budget under NT$3,000 with elevated care or grooming demand");
+    } else if (grooming === 3) {
+      moneyPen = 1;
+      moneyBucket = "1";
+      evZhParts.push("預算3千以下");
+      evEnParts.push("budget <NT$3,000");
+      notesZh.push("預算在 3,000 元以下搭配中等梳理需求（3/5）");
+      notesEn.push("budget under NT$3,000 with moderate grooming (3/5)");
+    } else {
+      moneyPen = 0;
+      moneyBucket = "ok";
+    }
+  } else {
+    moneyPen = 0;
+    moneyBucket = "ok";
+  }
+
+  // 6. Special needs support (missing fields remain honest `needs_confirm`, never treated as refusal).
+  let specialPen = 0;
+  const skill2Bucket = !specialNeeds
+    ? "na"
+    : skill2 === true
+      ? "1"
+      : skill2 === false
+        ? "0"
+        : "u";
+  const checkupBucket = !specialNeeds
+    ? "na"
+    : careCheckup === true
+      ? "1"
+      : careCheckup === false
+        ? "0"
+        : "u";
+  if (specialNeeds) {
+    specialPen += 2;
+    if (skill2 === false) {
+      specialPen += 2;
+      hasKnownGap = true;
+      evZhParts.push("不會給藥");
+      evEnParts.push("no med skill");
+      notesZh.push("特殊需求缺少給藥技能支援");
+      notesEn.push("special needs lack medication skill");
+    } else if (skill2 === undefined) {
+      specialPen += 1;
+      hasMissing = true;
+      evZhParts.push("給藥未知");
+      evEnParts.push("med unknown");
+      notesZh.push("給藥意願未填寫（待確認）");
+      notesEn.push("medication readiness unanswered");
+    } else {
+      evZhParts.push("會給藥");
+      evEnParts.push("med ok");
+    }
+
+    if (careCheckup === false) {
+      specialPen += 2;
+      hasKnownGap = true;
+      evZhParts.push("未規劃健檢");
+      evEnParts.push("no checkup plan");
+      notesZh.push("特殊需求未規劃定期健檢");
+      notesEn.push("special needs lack regular check-up plan");
+    } else if (careCheckup === undefined) {
+      specialPen += 1;
+      hasMissing = true;
+      evZhParts.push("健檢未知");
+      evEnParts.push("checkup unknown");
+      notesZh.push("定期健檢意願未填寫（待確認）");
+      notesEn.push("regular check-up readiness unanswered");
+    } else {
+      evZhParts.push("願健檢");
+      evEnParts.push("checkups ok");
+    }
+    if (skill2 === true && careCheckup === true) {
+      notesZh.push("毛孩有特殊照護需求，雖已確認支援仍屬較高持續照護負擔");
+      notesEn.push("pet has special care needs requiring ongoing attention despite confirmed support");
+    }
+  }
+
+  const nonAllergyPen =
+    groomPen + shedPen + cleanPen + trainPatiencePen + moneyPen + specialPen;
+
+  // 7. Allergy (reversed: 2 <= 1 <= 0; undefined stays neutral/unconfirmed).
+  if (allergy === 2 && grooming >= 4) {
+    const allergy1RawHi = 20 - (nonAllergyPen + 3);
+    const rawScore2 = Math.min(5, allergy1RawHi - 4);
+    const warnZh = `重度過敏搭配高梳理需求（${grooming}/5），風險極高；請勿假設低敏，須先諮詢醫師與收容所`;
+    const warnEn = `Severe allergies with high grooming demand (${grooming}/5) carry severe risk; do not assume hypoallergenic—consult a doctor first`;
+
+    if (rawScore2 <= 0) {
+      return {
+        axis: "care",
+        evidenceZh: `梳理需求${grooming}/5,重度過敏,多重照護限制${hasMissing ? ",含未填" : ""}`,
+        evidenceEn: `grooming ${grooming}/5, severe allergy, compounded limits${hasMissing ? ", missing info" : ""}`,
+        signature: `C:A2F|${grooming >= 4 ? "hi" : "lo"}|${hasMissing ? 1 : 0}`,
+        options: [
+          {
+            code: "CA0",
+            score: 0,
+            kind: hasMissing ? "mixed" : "known_gap",
+            reasonZh: `${warnZh}，且多項照護條件同時受限，評為 0 分。`,
+            reasonEn: `${warnEn}; multiple care limits stack heavily (0/20).`,
+          },
+        ],
+      };
+    }
+
+    if (rawScore2 === 5) {
+      return {
+        axis: "care",
+        evidenceZh: `梳理需求${grooming}/5,重度過敏${hasMissing ? ",含未填" : ""}`,
+        evidenceEn: `grooming ${grooming}/5, severe allergy${hasMissing ? ", missing info" : ""}`,
+        signature: `C:A2C|hi|${hasMissing ? 1 : 0}`,
+        options: [
+          {
+            code: "CA1",
+            score: 5,
+            kind: hasMissing ? "mixed" : "known_gap",
+            reasonZh: `${warnZh}，最高僅給 5 分。`,
+            reasonEn: `${warnEn} (capped at 5/20).`,
+          },
+          {
+            code: "CA2",
+            score: 4,
+            kind: hasMissing ? "mixed" : "known_gap",
+            reasonZh: `${warnZh}，採保守 4 分評估。`,
+            reasonEn: `${warnEn}; scored conservatively at 4/20.`,
+          },
+        ],
+      };
+    }
+
+    return {
+      axis: "care",
+      evidenceZh: `${evZhParts.join(",")},重度過敏`,
+      evidenceEn: `${evEnParts.join(", ")}, severe allergy`,
+      signature: `C:A2:${rawScore2}|${grooming}|${groomBucket}|${shedBucket}|${cleanBucket}|${expBucket}|${patBucket}|${moneyBucket}|${skill2Bucket}|${checkupBucket}`,
+      options: [
+        {
+          code: "CA1",
+          score: rawScore2,
+          kind: hasMissing ? "mixed" : "known_gap",
+          reasonZh: `${warnZh}；${notesZh.join("、")}，給 ${rawScore2} 分。`,
+          reasonEn: `${warnEn}; ${notesEn.join("; ")} (${rawScore2}/20).`,
+        },
+        {
+          code: "CA2",
+          score: rawScore2 - 1,
+          kind: hasMissing ? "mixed" : "known_gap",
+          reasonZh: `${warnZh}；${notesZh.join("、")}，採保守 ${rawScore2 - 1} 分評估。`,
+          reasonEn: `${warnEn}; ${notesEn.join("; ")}; scored conservatively at ${rawScore2 - 1}/20.`,
+        },
+      ],
+    };
+  }
+
+  let allergyPen = 0;
+  let allergyBucket: string;
+  if (allergy === undefined) {
+    allergyPen = 3;
+    allergyBucket = "u";
+    hasMissing = true;
+    evZhParts.push("過敏未知");
+    evEnParts.push("allergy unknown");
+    notesZh.push("過敏程度未填寫（待確認）");
+    notesEn.push("allergy severity unanswered");
+  } else if (allergy === 0) {
+    allergyBucket = "0";
+    evZhParts.push("無過敏");
+    evEnParts.push("no allergy");
+  } else if (allergy === 1) {
+    allergyPen = grooming <= 2 ? 1 : grooming === 3 ? 2 : 3;
+    allergyBucket = "1";
+    if (grooming >= 3) hasKnownGap = true;
+    evZhParts.push("輕度過敏");
+    evEnParts.push("mild allergy");
+    notesZh.push(`已填寫輕度過敏（梳理需求 ${grooming}/5）`);
+    notesEn.push(`mild allergy noted (grooming ${grooming}/5)`);
+  } else {
+    // allergy === 2 && grooming <= 3
+    allergyPen = 8;
+    allergyBucket = "2";
+    hasKnownGap = true;
+    evZhParts.push("重度過敏");
+    evEnParts.push("severe allergy");
+    notesZh.push(
+      `已填寫重度過敏；即使梳理需求為 ${grooming}/5，仍不可推測為低敏，領養前須諮詢醫師並近距離測試`,
+    );
+    notesEn.push(
+      `severe allergies noted; even at grooming ${grooming}/5, do not assume hypoallergenic—consult a doctor first`,
+    );
+  }
+
+  const rawHi = 20 - (nonAllergyPen + allergyPen);
+  const kind: DimensionAssessmentKind =
+    allergy === 2
+      ? "mixed"
+      : hasKnownGap && hasMissing
+        ? "mixed"
+        : hasKnownGap
+          ? "known_gap"
+          : hasMissing
+            ? "needs_confirm"
+            : "aligned";
+
+  if (allergy === 2 && rawHi <= 0) {
+    return {
+      axis: "care",
+      evidenceZh: `梳理需求${grooming}/5,重度過敏,多重照護限制${hasMissing ? ",含未填" : ""}`,
+      evidenceEn: `grooming ${grooming}/5, severe allergy, compounded limits${hasMissing ? ", missing info" : ""}`,
+      signature: `C:A2F|lo|${hasMissing ? 1 : 0}`,
+      options: [
+        {
+          code: "CA0",
+          score: 0,
+          kind: "mixed",
+          reasonZh: `已填寫重度過敏；即使梳理需求為 ${grooming}/5，仍不可推測為低敏，且多項照護條件同時受限，評為 0 分。`,
+          reasonEn: `Severe allergies noted; even at grooming ${grooming}/5, do not assume hypoallergenic—compounded care limits yield 0/20.`,
+        },
+      ],
+    };
+  }
+
+  // Keep allergy=1 strictly <= allergy=0 even when allergy=0 hits the [1, 0] floor.
+  const allergy0RawHi = 20 - nonAllergyPen;
+  if (allergy === 1 && allergy0RawHi <= 1) {
+    return {
+      axis: "care",
+      evidenceZh: `整理與照護多重限制,輕度過敏${hasMissing ? ",含未填" : ""}`,
+      evidenceEn: `multiple care limits, mild allergy${hasMissing ? ", missing info" : ""}`,
+      signature: `C:A1F|${hasMissing ? 1 : 0}`,
+      options: [
+        {
+          code: "CG0",
+          score: 0,
+          kind,
+          reasonZh: `輕度過敏搭配多項整理與照護條件同時受限${hasMissing ? "且含未填項目" : ""}，評為 0 分。`,
+          reasonEn: `Mild allergy with compounded grooming and care limits${hasMissing ? " and unanswered items" : ""} (0/20).`,
+        },
+      ],
+    };
+  }
+
+  if (rawHi <= 1) {
+    return {
+      axis: "care",
+      evidenceZh: `整理與照護多重限制${allergy === 1 ? ",輕度過敏" : ""}${hasMissing ? ",含未填" : ""}`,
+      evidenceEn: `multiple care limits${allergy === 1 ? ", mild allergy" : ""}${hasMissing ? ", missing info" : ""}`,
+      signature: `C:FLOOR|${allergyBucket}|${hasMissing ? 1 : 0}`,
+      options: [
+        {
+          code: "CG1",
+          score: 1,
+          kind,
+          reasonZh: `多項整理與照護條件同時受限${hasMissing ? "且含未填項目" : ""}，達最低評分區間。`,
+          reasonEn: `Multiple grooming and care constraints stack heavily${hasMissing ? " with unanswered items" : ""}, reaching the lowest tier.`,
+        },
+        {
+          code: "CG2",
+          score: 0,
+          kind,
+          reasonZh: `多項整理與照護條件明顯超出負荷${hasMissing ? "且含未填項目" : ""}，採最低 0 分評估。`,
+          reasonEn: `Multiple grooming and care limits severely exceed capacity${hasMissing ? " with unanswered items" : ""}; rated 0/20.`,
+        },
+      ],
+    };
+  }
+
+  const { hi, lo } = toSpreadOneRange(rawHi);
+  const prefix =
+    allergy === 2
+      ? "CA"
+      : allergy === undefined || groom === undefined
+        ? "CU"
+        : hasKnownGap && hi <= 12
+          ? "CG"
+          : hasKnownGap
+            ? "CM"
+            : "CF";
+
+  const signature = `C:${grooming}|${trainability <= 2 ? "l" : trainability}|${specialNeeds ? 1 : 0}|${allergyBucket}|${groomBucket}|${shedBucket}|${cleanBucket}|${expBucket}|${patBucket}|${moneyBucket}|${skill2Bucket}|${checkupBucket}`;
+  const summaryZh = notesZh.join("；");
+  const summaryEn = notesEn.join("; ");
+  const options: AxisRubricOption[] = [
+    {
+      code: `${prefix}1`,
+      score: hi,
+      kind,
+      reasonZh:
+        hi === 20
+          ? `${summaryZh}，條件充分且有餘裕。`
+          : `${summaryZh}，給 ${hi} 分。`,
+      reasonEn:
+        hi === 20
+          ? `${summaryEn}; ample margin across known fields.`
+          : `${summaryEn} (${hi}/20).`,
+    },
+    {
+      code: `${prefix}2`,
+      score: lo,
+      kind,
+      reasonZh:
+        hi === 20
+          ? `${summaryZh}，但僅知梳理需求 ${grooming}/5 級距與預算級距，尚不能確定實際掉毛量與每次整理耗時。`
+          : `${summaryZh}，採保守評估 ${lo} 分。`,
+      reasonEn:
+        hi === 20
+          ? `${summaryEn}, though only grooming tier ${grooming}/5 and budget range are known without exact shedding or upkeep time.`
+          : `${summaryEn}; scored conservatively at ${lo}/20.`,
+    },
+  ];
 
   return {
     axis: "care",
@@ -2105,7 +2156,7 @@ export function validateSingleAxisBatchChoices(
     });
   }
 
-  if (!hasNonZero) {
+  if (!hasNonZero && items.some((it) => it.options.some((o) => o.score > 0))) {
     return {
       ok: false,
       reason: "all_zero",

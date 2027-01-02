@@ -380,10 +380,10 @@ describe("axis-056 r4 AC1: physical per-axis split, direct integer scores, >=2 d
       expect(validScores.choices.get(items[1].key)?.score).toBe(10);
     }
 
-    const validAlt = validateSingleAxisBatchChoices({ "0": 6, "1": 10 }, items);
+    const validAlt = validateSingleAxisBatchChoices({ "0": 8, "1": 10 }, items);
     expect(validAlt.ok).toBe(true);
     if (validAlt.ok) {
-      expect(validAlt.choices.get(items[0].key)?.score).toBe(6);
+      expect(validAlt.choices.get(items[0].key)?.score).toBe(8);
     }
 
     // Legacy index format (0/1) is rejected as invalid_score
@@ -392,7 +392,7 @@ describe("axis-056 r4 AC1: physical per-axis split, direct integer scores, >=2 d
     if (!indexRejected.ok) expect(indexRejected.reason).toBe("invalid_score");
 
     // Unlisted score (even within 0..20) is strictly rejected
-    const unlisted = validateSingleAxisBatchChoices({ "0": 8, "1": 10 }, items);
+    const unlisted = validateSingleAxisBatchChoices({ "0": 7, "1": 10 }, items);
     expect(unlisted.ok).toBe(false);
     if (!unlisted.ok) expect(unlisted.reason).toBe("invalid_score");
 
@@ -703,9 +703,7 @@ describe("axis-056 r4 AC2: >=2 distinct scores, grounded reasons without fabrica
       scoringProvider: {
         mode: "axis-rubric",
         score: async (payload) =>
-          pickFromSingleAxisPrompt(payload, (bi, count) =>
-            count > 1 ? bi % count : 0,
-          ),
+          pickFromSingleAxisPrompt(payload, () => 0),
       },
       explainProvider: undefined,
     });

@@ -780,7 +780,7 @@ export function buildSingleAxisBatchPlan(params: {
 
 function buildAxisItemCacheKey(model: string, itemKey: string): string {
   return createHash("sha256")
-    .update(JSON.stringify({ v: 9, m: "single-axis", model, k: itemKey }))
+    .update(JSON.stringify({ v: 10, m: "single-axis", model, k: itemKey }))
     .digest("hex");
 }
 
@@ -828,7 +828,7 @@ function buildAxisBatchFlightKey(
   return createHash("sha256")
     .update(
       JSON.stringify({
-        v: 9,
+        v: 10,
         m: "single-axis-batch",
         model,
         axis,
@@ -859,7 +859,7 @@ function buildCacheKey(
   return createHash("sha256")
     .update(
       JSON.stringify({
-        v: 6,
+        v: 7,
         m: strictRubric ? "axis-rubric" : "compat",
         model,
         a: sortedAnswers,

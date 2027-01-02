@@ -113,7 +113,10 @@ node --env-file=.env.local --import tsx scripts/test-iai-axis.ts --full
 node --env-file=.env.local --import tsx scripts/test-iai-axis.ts --full --typical
 node --env-file=.env.local --import tsx scripts/test-iai-axis.ts --full --short
 node --env-file=.env.local --import tsx scripts/test-iai-play.ts
+node --env-file=.env.local --import tsx scripts/test-iai-ordinal.ts
 ```
+
+`scripts/test-iai-ordinal.ts` 以 `typical` 短陪玩基準與 216 隻合成候選（僅共用本次執行內未變軸快取以控制外呼並設 `requestCap`）先測 `groom` 每日→隔天→每週，再逐一測試其餘 10 個有序欄位（共 11 欄：`hours`、`trips` 反向、`exercise`、`play`、`area`、`groom`、`patience`、`noise`、`shed`、`money` 僅明確金額且 `"0"` 規劃中視為未知、`allergy` 反向），確保量尺滿足 `max(較嚴) <= min(較寬)` 或等價證據共用同一組快取鍵與判斷（規則備援 `rankPets` 同樣修正 `compFit` 充裕倒扣與 `money=0` 未知處理）；極端複合重度過敏／高需求碰撞時合法採用 `[0]` 單分區間避免 0 分夾限破壞單調，並保留所有過敏／高需求與缺值警示。限制：實際外部模型 `Furen-omni` 實測由驗收階段執行，模型仍僅能在量尺允許選項中選分，`money=0` 等未定／未知欄位不作為金額級距排序。
 
 `scripts/test-iai-axis.ts` 直接以正式分軸評分流程（五面向物理拆分呼叫、每軸依全部實際證據與選項去重並穩定排序分組、每批最多 6 組、並行最多 4、總時限 40 秒、關閉快取、每項量尺至少 2 個不同整數分數，模型直接回傳合法分數 `{"0":20,"1":18}`，不向模型傳遞其他面向、排名或全局硬衝突標記）執行基準及五項單變因對照（在家時間、陪玩 45 分以上→15 分以下含活力 5、聲量耐受、梳理頻率、幼兒相容），檢查焦點目標下降且全部 6 隻非目標面向漂移為 0；`--full`（寬鬆基準）、`--full --typical` 與 `--full --short` 會跑 216 隻合成毛孩並印出總分分布、全 18／全 20 隻數、原始前 5 與推薦前 5 對照（含比較名額數 `diversityComparisonCount`）及 105 秒總時限驗收結果。`scripts/test-iai-play.ts` 會以同一批 216 隻合成候選關閉快取跑寬鬆 `base` 與 `typical` 長／中／短（`play=2/1/0`）四輪，逐 ID 比較每段總分升降、活動反升數（量尺保證 `max(短) <= min(中)` 且 `max(中) <= min(長)`）、其他四項漂移數、全 20 隻數、不同總分數，以及原始前 5 與推薦前 5 五項對照（當 AI 具備五項簽名且有 5 名非硬衝突候選、原前五至少四名同分時，保留原前三與原本不同分項，最多置換 2 個重複席位為原始分數相差 3 分內、不低於安全門檻 70 分、分項與總分不同之合適毛孩比較，並記錄 `rotation.diversityComparisonCount`；舊 `comparisonAdded` 用途不變，結果頁僅確實有比較項時顯示中英說明，完整原始排序可於「所有配對結果」查看）。缺金鑰、回退規則、非法分數、不合理同分、活動反升或方向／隔離不符皆以非 0 退出並印出安全錯誤分類（不印原文）。結果頁隱藏內部代碼，僅於上方說明一次「AI 依各項量尺評分，系統呈現對應理由」，每項精簡標示「給分理由」或「扣分理由」，並保留中英文舊資料相容。
 

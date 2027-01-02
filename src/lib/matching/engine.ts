@@ -1,6 +1,7 @@
 import { matchText } from "./copy";
 import type { Answers, Lang } from "../../features/forms/fields";
 import { lifestyleGroups } from "../../features/forms/lifestyle";
+import { readExplicitMoneyIndex } from "./ordered-rubric";
 
 const lifestyleOptionByKey = new Map(
   lifestyleGroups
@@ -99,10 +100,13 @@ export function rankPets(
       : Number(answers[key]);
   const hasAnswer = (key: string) =>
     answers[key] !== undefined && answers[key] !== "";
+  const explicitMoney = readExplicitMoneyIndex(answers);
 
   const missingTotal =
     REQUIRED_CONFIDENCE_KEYS.filter((k) => !hasAnswer(k)).length +
-    OPTIONAL_SELECT_KEYS.filter((k) => !hasAnswer(k)).length;
+    OPTIONAL_SELECT_KEYS.filter((k) =>
+      k === "money" ? explicitMoney === undefined : !hasAnswer(k),
+    ).length;
   const confidenceFactor = Math.max(
     0.88,
     1 - Math.max(0, missingTotal - 2) * 0.005,
@@ -133,7 +137,6 @@ export function rankPets(
   const noiseLevel = noiseIndex + 1;
   const noiseText = lifestyleOptionText("noise", noiseIndex, 2, en);
   const shedLevel = value("shed", 2) + 1;
-  const money = value("money", 1);
   const careCheckup = value("careCheckup", 0);
   const skill1 = value("skill1", 0);
   const skill2 = value("skill2", 0);
@@ -219,7 +222,7 @@ export function rankPets(
     (1.6 +
       groom * 1.4 +
       (clean === 0 ? -0.4 : clean === 0.5 ? -0.2 : 0) +
-      (money === 0 ? -0.3 : money === 2 ? 0.2 : 0)) *
+      (explicitMoney === 1 ? -0.3 : explicitMoney === 2 ? 0.2 : 0)) *
       0.65 +
     shedLevel * 0.35;
 
@@ -241,14 +244,12 @@ export function rankPets(
       const cautions: string[] = [];
 
       // 1. Companionship & schedule (22)
+      // Daily home time is an available upper bound: extra independence never penalizes staying home more.
       let compFit: number;
       if (p.independence < targetIndependence) {
         compFit = clamp01(1 - (targetIndependence - p.independence) / 3.0);
       } else {
-        compFit =
-          independent === 1
-            ? 1
-            : clamp01(1 - (p.independence - targetIndependence) * 0.04);
+        compFit = 1;
       }
       if (compFit < 0.72) {
         cautions.push(t("需要安排更多陪伴"));
@@ -422,7 +423,7 @@ export function rankPets(
         } else {
           carePenalty = 6;
         }
-        if (money === 0) {
+        if (explicitMoney === 1) {
           carePenalty += 2;
         }
       }

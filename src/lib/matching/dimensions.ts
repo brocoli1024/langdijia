@@ -1128,11 +1128,20 @@ function buildCareExplanation(
     );
   }
   if (a.money !== undefined) {
-    basis.push(
-      en
-        ? `${labelText("money", true)}: ${optionText("money", a.money, true)}`
-        : `${labelText("money", false)}：${optionText("money", a.money, false)}`,
-    );
+    if (a.money === 0) {
+      hasUnknown = true;
+      basis.push(
+        en
+          ? `${labelText("money", true)}: ${optionText("money", a.money, true)} (to confirm)`
+          : `${labelText("money", false)}：${optionText("money", a.money, false)}（待確認）`,
+      );
+    } else {
+      basis.push(
+        en
+          ? `${labelText("money", true)}: ${optionText("money", a.money, true)}`
+          : `${labelText("money", false)}：${optionText("money", a.money, false)}`,
+      );
+    }
   }
 
   if (a.allergy === 2) {
@@ -1180,7 +1189,7 @@ function buildCareExplanation(
 
   if (p.specialNeeds) {
     const missingCareSupport =
-      a.skill2 !== 1 || a.careCheckup !== 1 || a.money === 0;
+      a.skill2 !== 1 || a.careCheckup !== 1 || a.money === 0 || a.money === undefined;
     if (missingCareSupport) {
       hasKnownGap = true;
       issues.push(
