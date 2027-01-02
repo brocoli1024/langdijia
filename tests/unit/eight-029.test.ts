@@ -252,7 +252,9 @@ describe("AC3 AI batch scoring, strict validation, rollback, concurrency, timeou
       expect(() => JSON.parse(lines[0])).not.toThrow();
       expect(lines[1]).toMatch(/^0 (?:貓|狗|其他) (?:幼年|青年|成年|熟齡) [SML] 活力\d 獨立\d 聲量\d 親人\d 梳理需求\d 訓練\d/);
       expect(lines[1]).not.toMatch(/\d+月/);
-      expect(lines[lines.length - 1]).toBe("請逐隻給分，輸出從0到11完整12項。");
+      expect(lines[lines.length - 1]).toBe(
+        "請逐隻給五項0至20整數分數陣列，輸出從0到11完整12項。",
+      );
     }
 
     // Hard conflict strictly capped at 45 even though rule score was 70 and AI gave 92
@@ -305,14 +307,24 @@ describe("AC3 AI batch scoring, strict validation, rollback, concurrency, timeou
     expect(ok?.get(1)).toBe(90);
   });
 
-  it("uses exact Chinese system prompt without numeric templates and concise anonymous user lines", () => {
-    const expectedPrompt =
-      "你是動物認養媒合專家。依問卷配對每個毛孩。依據精力、獨立性、聲量、整潔、相處與醫療需求綜合評估。高度適合80-98，普通60-79，不合適20-59。注意不同毛孩的差異，逐隻獨立評分，禁止整批同分。只回傳JSON物件，key為編號，value為0至100整數契合度。";
+  it("uses exact Chinese 5-dimension system prompt without numeric templates and concise anonymous user lines", () => {
+    const expectedPrompt = [
+      "你是動物認養媒合專家。請依匿名問卷條件，對每隻匿名候選毛孩分別給予五個面向的整數評分（每項0至20，總分由伺服器加總）。",
+      "固定五個面向順序如下：",
+      "1.作息與獨處：對應hours、work、trips、sleep、independent與毛孩獨立度（1黏人至5獨立）。在家越短且毛孩越黏人扣越多，常外宿無後援酌扣。未知維持中性，勿推斷。",
+      "2.活動與空間：對應play、exercise、out、area、type、lift、yard、rent與毛孩活力、體型（S/M/L）、年齡段。活力超過陪玩時間或大型配小空間/無電梯扣越多。未知維持中性，勿推斷。",
+      "3.聲量與環境：對應noise（噪音容忍度，越高越能接受叫聲）、quiet（偏好安靜）、sleep與毛孩聲量（1最安靜至5最常發聲）。方向不可顛倒：低聲量配偏好安靜為佳，高聲量配低容忍度扣分，高容忍度配低聲量不扣分。未知維持中性，勿推斷。",
+      "4.整理與照護：對應groom、clean、shed、allergy、money、patience、experience、careCheckup、skill1、skill2與毛孩梳理需求、訓練、特殊需求。重度過敏遇高梳理需求大幅扣分，特殊需求缺支持或預算酌扣，勿假設低梳理即低敏。未知維持中性，勿推斷。",
+      "5.家庭相處：對應kids、other、skill5與毛孩親人、兒童相容/不相容/未知、寵物相容/不相容/未知。有幼兒遇兒童不相容或有其他動物遇寵物不相容明顯扣分；未知不得視為不相容亦不得推斷為相容，維持中性。",
+      "評估標準：18至20高度契合，14至17整體可行略有差異，10至13明顯需協調，0至9嚴重衝突。請依每隻毛孩實際特徵差異逐項獨立評分，避免整批同分。若標記硬衝突，仍依各面向如實給分，伺服器會另行套用45分上限。",
+      "只回傳純JSON物件，key為候選編號（字串），value為固定長度5的整數陣列（每項0至20），不得輸出總分、說明或其他key。",
+    ].join("\n");
     expect(matchScorePrompt).toBe(expectedPrompt);
     const prompt = buildBatchScoreSystemPrompt(12);
     expect(prompt).toBe(expectedPrompt);
     expect(prompt).not.toContain('"0":0');
     expect(prompt).not.toContain('[{"i":0,"s":82}]');
+    expect(prompt).not.toContain('"0":[');
 
     const sem = buildAnonymousScoreAnswers({
       hours: "1",
@@ -346,7 +358,7 @@ describe("AC3 AI batch scoring, strict validation, rollback, concurrency, timeou
       },
     ]);
     expect(content).toBe(
-      `${JSON.stringify(sem)}\n0 貓 青年 S 活力3 獨立2 聲量3 親人2 梳理需求1 訓練2 特殊需求 兒童相容 寵物不相容 硬衝突\n請逐隻給分，輸出從0到0完整1項。`,
+      `${JSON.stringify(sem)}\n0 貓 青年 S 活力3 獨立2 聲量3 親人2 梳理需求1 訓練2 特殊需求 兒童相容 寵物不相容 硬衝突\n請逐隻給五項0至20整數分數陣列，輸出從0到0完整1項。`,
     );
     expect(content).not.toContain("25月");
     expect(content).not.toContain("PRIVATE_NAME");
@@ -415,6 +427,7 @@ describe("AC3 AI batch scoring, strict validation, rollback, concurrency, timeou
     expect(attempt).toBe(2);
     expect(retryNotes[0]).toBeUndefined();
     expect(retryNotes[1]).toContain('"0" 到 "3"');
+    expect(retryNotes[1]).toContain("5個0到20整數");
     expect(retryNotes[1]).not.toContain('"0":0');
     expect(result.provider).toBe("llm");
     expect(result.rankings[0].fitScore).toBe(91);
@@ -881,12 +894,27 @@ describe("AC6 scoring 100/100 70/30 rounded formula and deductions", () => {
 });
 
 describe("AC8 match mode detection and honest source resolution", () => {
-  it("detects llm vs rules mode from env allowlist and distinguishes scoring vs explanation sources", () => {
+  it("detects llm vs rules mode for valid production users regardless of legacy IAI_MATCH_USER_IDS and distinguishes scoring vs explanation sources", () => {
+    expect(
+      detectMatchMode({ NODE_ENV: "production", IAI_API_KEY: "k" }, "u1"),
+    ).toBe("llm");
     expect(
       detectMatchMode({ NODE_ENV: "production", IAI_API_KEY: "k", IAI_MATCH_USER_IDS: "u1" }, "u1"),
     ).toBe("llm");
     expect(
       detectMatchMode({ NODE_ENV: "production", IAI_API_KEY: "k", IAI_MATCH_USER_IDS: "u1" }, "u2"),
+    ).toBe("llm");
+    expect(
+      detectMatchMode({ NODE_ENV: "production", IAI_API_KEY: "k" }),
+    ).toBe("rules");
+    expect(
+      detectMatchMode({ NODE_ENV: "production", IAI_API_KEY: "   " }, "u1"),
+    ).toBe("rules");
+    expect(
+      detectMatchMode({ NODE_ENV: "production", IAI_API_KEY: "k" }, "u*"),
+    ).toBe("rules");
+    expect(
+      detectMatchMode({ NODE_ENV: "test", IAI_API_KEY: "k" }, "u1"),
     ).toBe("rules");
 
     const mixed = resolveMatchSources(

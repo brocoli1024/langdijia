@@ -284,3 +284,31 @@ org-027 本機驗收通過。型別檢查、lint（略過 cinema-hf 與產生的
 
 驗證數字：針對性測試 `2/2` 檔（`15/15`）、變更 3 份 TS/TSX 檔 `eslint`（0 errors, 0 warnings）、`pnpm typecheck` 通過、全套 `pnpm exec vitest run --maxWorkers=2` `43/43` 檔（`331/331`）、`git diff --check` 通過。
 限制：僅本機離線模擬測試；未真實寄信、未連線外部服務、未讀 `.env` 或真實個資、未執行瀏覽器渲染量測或 git 寫入／發布／部署；不保證進收件匣。
+
+
+## 2027-01-01 dimensions-054 第 1 輪
+已完成：
+1. `src/lib/matching/dimensions.ts`：新增共用五面向（作息與獨處、活動與空間、聲量與環境、整理與照護、家庭相處）型別、嚴格 Zod 快照驗證（含總分／封頂／範圍／`petId`／`fitScore`／`hard` 核對）、匿名雙方快照建構，以及區分「吻合／已知差異／待確認／差異與待確認」的中英依據與對策生成器（注意聲量方向、未知不當不合、不宣稱推測為確定原因、重度過敏不推低敏、貓不建議外出散步）。
+2. `src/server/ai/match-scoring.ts`：Furen-omni 第一階段改為匿名索引→固定順序五個 0..20 整數陣列、明確評估準則與 retry prompt；伺服器加總直接排名，硬衝突 45 上限獨立列出；嚴格驗證完整編號/整數/長度/範圍/禁混格式/禁全 0；保留舊單分相容但不虛構分項；快取（`v: 4`）與 in-flight 共享僅保留數值分數與深拷貝五面向陣列（按 `petId` 對應，不共享個人說明）；保留全批失敗回退原規則；第二階段文字流程不變。
+3. `src/server/save-match.ts`：將推薦前五名之 `scoreBreakdowns` 直接附加寫入既有 `results` JSON（不經 `explainMatches`，不新增資料表），僅在 `scoringProvider === "llm"` 且具備合法 `dimensionsById` 並與最終 `fitScore` 一致時儲存；規則或舊單分不造假。
+4. `src/app/match/result/[id]/ScoreDetails.tsx`、`page.tsx`、`result.css`：於可用推薦卡分數旁新增原生 `<details>`/`<summary>`（「為什麼是 95%？」／「Why 95%?」），呈現五列 `得分/20`、扣分、依據、可能適應問題及建議、五項合計差距與硬衝突封頂原因、非成功機率提醒；沿用既有配色字體與 `:focus-visible` 外框，手機寬度彈性換行避免橫向溢出；壞快照與規則/舊紀錄不顯示。
+5. `tests/unit/eight-029.test.ts` 更新精確提示詞／結尾／重試斷言（保留既有保障）；新增 `tests/unit/dimensions.test.tsx` 覆蓋 95 差 5、100、硬衝突（封頂與未超上限）、壞資料/缺項、聲量方向、未知不當不合、快取與並行隔離、混批與舊單分、mock DB `saveMatch` 儲存與規則/舊紀錄忽略及中英 SSR 元件測試。
+
+驗證結果：變更範圍 7 檔 `eslint` 通過（0 errors、0 warnings）、`pnpm typecheck` 通過、`pnpm exec vitest run --maxWorkers=2` 通過（`44/44` 檔，`339/339` 測試）、白名單 `git diff --check` 通過。僅本機離線模擬測試；未真呼叫 AI、未讀秘密、未連外、未執行瀏覽器視覺量測或 git 寫入／發布／部署。
+
+## 2027-01-01 dimensions-054 第 2 輪
+已完成：
+1. `src/lib/matching/dimensions.ts`：修正五個面向（`routine`、`activity`、`noise`、`care`、`household`）在 `deduction === 0` 分支原本覆蓋 `kind` 並丟棄 `issues` / `suggestions` 的問題，改為保留 `resolveKind(deduction, hasKnownGap, hasUnknown)`、`possibleIssue` 與 `suggestion`，分數維持不變；並更新 `genericDeductionIssue` 中英文表述，明確說明為系統對照檢查方向而非模型回傳的確切原因（保留「未顯示單一確定原因」）。
+2. `src/app/match/result/[id]/ScoreDetails.tsx`：移除 `row.deduction > 0 &&` 限制，滿分有已知差異或未知相容性建議皆完整顯示；滿分卻有已知差異時新增提醒註記說明 AI 給 20/20 未扣分、分數維持不變；正常滿分無風險仍不顯示扣分或警示；補充中英文來源說明（AI 提供五項分項分數，依據／可能問題／建議皆由系統依問卷及毛孩紀錄對照產生），並於標籤加註「系統對照」／`(system check)`。
+3. `src/app/match/result/[id]/result.css`：將 `.match-copy ul` 收斂為 `.match-copy > section ul`，避免覆寫 `.score-dim-list`；新增 `.score-source-note` 與 `.score-dim-full-warning` 樣式。
+4. `tests/unit/dimensions.test.tsx`：新增滿分衝突實際元件 SSR 測試（含 `kids=1` + `childFit=false` 中英、未知相容性 `needs_confirm`、`mixed`、其餘四面向滿分衝突、正常 100/100 無扣分／無警示、中英文來源說明及 `result.css` 選擇器範圍檢查）。
+
+驗證結果：變更範圍 `eslint`（`src/lib/matching/dimensions.ts`、`src/app/match/result/[id]/ScoreDetails.tsx`、`tests/unit/dimensions.test.tsx`）通過（EXIT=0）、`pnpm typecheck` 通過（EXIT=0）、`pnpm exec vitest run --maxWorkers=2` 通過（`44/44` 檔、`340/340` 測試，EXIT=0）、白名單 `git diff --check` 通過（EXIT=0）。僅本機離線模擬測試；未連外、未讀秘密、未真呼叫 AI、未執行瀏覽器渲染量測或 git 寫入／發布／部署。
+
+## 2027-01-02 omni-all-055 第 1 輪
+已完成：
+1. `src/server/ai/iai.ts`：移除 `parseIaiMatchUserIds` 與 `IAI_MATCH_USER_IDS` 依賴，改為正式站有非空 `IAI_API_KEY` 時所有有效登入會員（`user.id` 非空、無前後空白、不含 `*`／`?`）的配對與重新配對皆優先使用 `Furen-omni` 評分及分析；保留 `NODE_ENV=development`（啟用且不限流）、`test`／其他環境（停用）、缺金鑰及失敗備援、匿名 payload 與領養後 FAQ。`src/server/ai/matching.ts` 既有每人每分鐘 6 次限流與 `src/server/save-match.ts` 評分／分析串接維持不變。
+2. `README.md`：更新環境變數表與 `Furen-omni` 正式站啟用說明，註明舊 `IAI_MATCH_USER_IDS` 不再影響啟用並移除填入 `user.id` 白名單指引，保留限流、備援、匿名與 FAQ 說明。
+3. `tests/unit/iai.test.ts` 與 `tests/unit/eight-029.test.ts`（保留既有修改）：涵蓋無名單與舊名單外會員兩條路徑、`user.id` 合法性檢查、缺金鑰／無效 ID／非正式與開發環境退回、以及每人每分鐘 6 次獨立限流隔離與重置。
+
+驗證結果：變更範圍 `pnpm exec eslint src/server/ai/iai.ts tests/unit/iai.test.ts tests/unit/eight-029.test.ts` 通過（`EXIT=0`）、`pnpm typecheck` 通過（`EXIT=0`）、`pnpm exec vitest run --maxWorkers=2` 通過（`44/44` 檔，`340/340` 測試）、白名單 `git diff --check` 通過（`EXIT=0`）。僅本機離線模擬測試；未讀秘密、未真呼叫 AI、未執行 git 寫入或部署。

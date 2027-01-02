@@ -5,6 +5,7 @@ import { matchText } from "@/lib/matching/copy";
 import { parseUseSaved } from "@/lib/matching/answers";
 import { parseRotationMeta } from "@/lib/matching/rotation";
 import { parseAllRankings } from "@/lib/matching/score-bands";
+import { parseScoreBreakdownsByPetId } from "@/lib/matching/dimensions";
 import { resolveMatchSources } from "@/lib/matching/sources";
 import { recordLabel } from "@/server/recordLabel";
 import { pageTitle } from "@/server/pageTitle";
@@ -19,6 +20,7 @@ import {
   MatchResultsSections,
   type AllRankingViewItem,
 } from "./AllRankingsList";
+import { ScoreDetails } from "./ScoreDetails";
 import "@/features/forms/forms.css";
 export const dynamic = "force-dynamic";
 export default async function Result({
@@ -65,6 +67,10 @@ export default async function Result({
   const useSaved = parseUseSaved(row.results);
   const rotation = parseRotationMeta(row.results);
   const sources = resolveMatchSources(row.results, row.provider, row.model);
+  const scoreBreakdowns =
+    sources.scoringProvider === "llm"
+      ? parseScoreBreakdownsByPetId(row.results, r.rankings)
+      : new Map();
   const isLlm =
     sources.scoringProvider === "llm" &&
     sources.explanationProvider === "llm";
@@ -349,9 +355,17 @@ export default async function Result({
                       {portrait}
                     </Link>
                     <div className="match-copy">
-                      <div className="match-score">
-                        {t("契合度", "Compatibility")}{" "}
-                        <strong>{item.fitScore}%</strong>
+                      <div className="match-score-row">
+                        <div className="match-score">
+                          {t("契合度", "Compatibility")}{" "}
+                          <strong>{item.fitScore}%</strong>
+                        </div>
+                        {scoreBreakdowns.get(p.id) && (
+                          <ScoreDetails
+                            breakdown={scoreBreakdowns.get(p.id)!}
+                            en={en}
+                          />
+                        )}
                       </div>
                       <h3>
                         <Link href={"/pets/" + p.id}>{localize(p.name)}</Link>

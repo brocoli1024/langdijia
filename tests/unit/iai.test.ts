@@ -134,34 +134,41 @@ describe("isIaiMatchEnabled & configuredMatchProvider", () => {
     }
   });
 
-  it("enables Furen-omni in production only for exact allowlisted user IDs without wildcards", () => {
-    const baseProd = {
+  it("enables Furen-omni in production for all valid user IDs regardless of legacy IAI_MATCH_USER_IDS", () => {
+    const prodNoList = {
       NODE_ENV: "production",
       IAI_API_KEY: ` ${FAKE_KEY} `,
-      IAI_MATCH_USER_IDS: " user-a , , User-B , *, prefix-*, q-? ",
     };
 
-    expect(isIaiMatchEnabled(baseProd, "user-a")).toBe(true);
-    expect(isIaiMatchEnabled(baseProd, "User-B")).toBe(true);
-    expect(isIaiMatchEnabled(baseProd, "user-b")).toBe(false);
-    expect(isIaiMatchEnabled(baseProd, "User-a")).toBe(false);
-    expect(isIaiMatchEnabled(baseProd, "user-c")).toBe(false);
-    expect(isIaiMatchEnabled(baseProd)).toBe(false);
-    expect(isIaiMatchEnabled(baseProd, "")).toBe(false);
-    expect(isIaiMatchEnabled(baseProd, "   ")).toBe(false);
-    expect(isIaiMatchEnabled(baseProd, " user-a ")).toBe(false);
-    expect(isIaiMatchEnabled(baseProd, "*")).toBe(false);
-    expect(isIaiMatchEnabled(baseProd, "prefix-1")).toBe(false);
-    expect(isIaiMatchEnabled(baseProd, "prefix-*")).toBe(false);
-    expect(isIaiMatchEnabled(baseProd, "q-1")).toBe(false);
-    expect(isIaiMatchEnabled(baseProd, "q-?")).toBe(false);
+    expect(isIaiMatchEnabled(prodNoList, "user-a")).toBe(true);
+    expect(isIaiMatchEnabled(prodNoList, "User-B")).toBe(true);
+    expect(isIaiMatchEnabled(prodNoList, "any-member-123")).toBe(true);
+    expect(isIaiMatchEnabled(prodNoList, "prefix-1")).toBe(true);
+    expect(isIaiMatchEnabled(prodNoList, "q-1")).toBe(true);
+    expect(isIaiMatchEnabled(prodNoList)).toBe(false);
+    expect(isIaiMatchEnabled(prodNoList, "")).toBe(false);
+    expect(isIaiMatchEnabled(prodNoList, "   ")).toBe(false);
+    expect(isIaiMatchEnabled(prodNoList, " user-a ")).toBe(false);
+    expect(isIaiMatchEnabled(prodNoList, "*")).toBe(false);
+    expect(isIaiMatchEnabled(prodNoList, "prefix-*")).toBe(false);
+    expect(isIaiMatchEnabled(prodNoList, "q-?")).toBe(false);
 
-    expect(
-      isIaiMatchEnabled(
-        { NODE_ENV: "production", IAI_API_KEY: FAKE_KEY },
-        "user-a",
-      ),
-    ).toBe(false);
+    const prodWithLegacyList = {
+      NODE_ENV: "production",
+      IAI_API_KEY: ` ${FAKE_KEY} `,
+      IAI_MATCH_USER_IDS: "listed-user",
+    };
+
+    expect(isIaiMatchEnabled(prodWithLegacyList, "listed-user")).toBe(true);
+    expect(isIaiMatchEnabled(prodWithLegacyList, "outside-user")).toBe(true);
+    expect(isIaiMatchEnabled(prodWithLegacyList)).toBe(false);
+    expect(isIaiMatchEnabled(prodWithLegacyList, "")).toBe(false);
+    expect(isIaiMatchEnabled(prodWithLegacyList, "   ")).toBe(false);
+    expect(isIaiMatchEnabled(prodWithLegacyList, " outside-user ")).toBe(false);
+    expect(isIaiMatchEnabled(prodWithLegacyList, "*")).toBe(false);
+    expect(isIaiMatchEnabled(prodWithLegacyList, "prefix-*")).toBe(false);
+    expect(isIaiMatchEnabled(prodWithLegacyList, "q-?")).toBe(false);
+
     expect(
       isIaiMatchEnabled(
         {
@@ -171,7 +178,7 @@ describe("isIaiMatchEnabled & configuredMatchProvider", () => {
         },
         "user-a",
       ),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       isIaiMatchEnabled(
         {
@@ -181,7 +188,7 @@ describe("isIaiMatchEnabled & configuredMatchProvider", () => {
         },
         "user-a",
       ),
-    ).toBe(false);
+    ).toBe(true);
     expect(
       isIaiMatchEnabled(
         {
@@ -210,90 +217,133 @@ describe("isIaiMatchEnabled & configuredMatchProvider", () => {
     ).toBe(false);
   });
 
-  it("prioritizes Furen-omni for allowlisted production users and keeps generic provider otherwise", () => {
-    const prodAllowlisted = {
+  it("prioritizes Furen-omni for valid production users with or without legacy list and preserves generic fallback otherwise", () => {
+    const prodNoList = {
       NODE_ENV: "production",
       IAI_API_KEY: FAKE_KEY,
-      IAI_MATCH_USER_IDS: "priority-user",
       AI_PROVIDER: "llm",
       AI_ENDPOINT: "https://other.example/v1/chat/completions",
       AI_API_KEY: "other-key",
       AI_MODEL: "other-model",
     };
 
-    const allowedSelected = configuredMatchProvider(
-      prodAllowlisted,
+    const noListSelected = configuredMatchProvider(prodNoList, "no-list-user");
+    expect(noListSelected?.model).toBe("Furen-omni");
+    expect(noListSelected?.provider.mode).toBe("omni");
+
+    const prodWithLegacyList = {
+      ...prodNoList,
+      IAI_MATCH_USER_IDS: "priority-user",
+    };
+
+    const listedSelected = configuredMatchProvider(
+      prodWithLegacyList,
       "priority-user",
     );
-    expect(allowedSelected?.model).toBe("Furen-omni");
-    expect(allowedSelected?.provider.mode).toBe("omni");
+    expect(listedSelected?.model).toBe("Furen-omni");
+    expect(listedSelected?.provider.mode).toBe("omni");
 
-    const deniedLlm = configuredMatchProvider(prodAllowlisted, "other-user");
-    expect(deniedLlm?.model).toBe("other-model");
-    expect(deniedLlm?.provider.mode).toBeUndefined();
+    const outsideSelected = configuredMatchProvider(
+      prodWithLegacyList,
+      "outside-user",
+    );
+    expect(outsideSelected?.model).toBe("Furen-omni");
+    expect(outsideSelected?.provider.mode).toBe("omni");
 
-    const missingIdLlm = configuredMatchProvider(prodAllowlisted);
+    const missingIdLlm = configuredMatchProvider(prodWithLegacyList);
     expect(missingIdLlm?.model).toBe("other-model");
     expect(missingIdLlm?.provider.mode).toBeUndefined();
 
-    const deniedRules = configuredMatchProvider(
+    const invalidIdLlm = configuredMatchProvider(prodWithLegacyList, "bad-*");
+    expect(invalidIdLlm?.model).toBe("other-model");
+    expect(invalidIdLlm?.provider.mode).toBeUndefined();
+
+    const missingKeyRules = configuredMatchProvider(
       {
         NODE_ENV: "production",
-        IAI_API_KEY: FAKE_KEY,
+        IAI_API_KEY: "   ",
         IAI_MATCH_USER_IDS: "priority-user",
         AI_PROVIDER: "rules",
       },
-      "other-user",
+      "priority-user",
     );
-    expect(deniedRules).toBeUndefined();
+    expect(missingKeyRules).toBeUndefined();
+
+    const missingIdRules = configuredMatchProvider(
+      {
+        NODE_ENV: "production",
+        IAI_API_KEY: FAKE_KEY,
+        AI_PROVIDER: "rules",
+      },
+      "   ",
+    );
+    expect(missingIdRules).toBeUndefined();
   });
 
-  it("rate limits allowlisted production users to 6 per minute and leaves development unaffected", () => {
+  it("rate limits valid production users independently to 6 per minute across no-list and outside-list paths and leaves development unaffected", () => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date("2026-12-24T12:00:00.000Z"));
 
-      const unauthEnv = {
+      const prodNoListEnv = {
         NODE_ENV: "production",
         IAI_API_KEY: FAKE_KEY,
-        IAI_MATCH_USER_IDS: "rate-allow-1,rate-allow-2",
         AI_PROVIDER: "llm",
         AI_ENDPOINT: "https://other.example/v1/chat/completions",
         AI_API_KEY: "other-key",
         AI_MODEL: "other-model",
       };
 
-      // Unauthorized calls must not consume quota
-      for (let i = 0; i < 8; i++) {
-        expect(configuredMatchProvider(unauthEnv, "rate-later-1")?.model).toBe(
+      const prodLegacyEnv = {
+        ...prodNoListEnv,
+        IAI_MATCH_USER_IDS: "legacy-listed-only",
+      };
+
+      // Invalid user IDs must fall back and must not consume quota
+      for (const invalidId of [undefined, "", "   ", "bad-*", "bad-?", " rate-no-list-1 "]) {
+        expect(configuredMatchProvider(prodNoListEnv, invalidId)?.model).toBe(
           "other-model",
         );
       }
 
-      const authEnv = {
-        ...unauthEnv,
-        IAI_MATCH_USER_IDS: "rate-allow-1,rate-allow-2,rate-later-1",
-      };
-
+      // Path 1: No IAI_MATCH_USER_IDS
       for (let i = 0; i < 6; i++) {
-        const picked = configuredMatchProvider(authEnv, "rate-later-1");
+        const picked = configuredMatchProvider(prodNoListEnv, "rate-no-list-1");
         expect(picked?.model).toBe("Furen-omni");
         expect(picked?.provider.mode).toBe("omni");
       }
-
       // 7th call within the same minute falls back to rules (undefined), not generic llm
-      expect(configuredMatchProvider(authEnv, "rate-later-1")).toBeUndefined();
+      expect(
+        configuredMatchProvider(prodNoListEnv, "rate-no-list-1"),
+      ).toBeUndefined();
 
-      // Another allowlisted user has an independent quota
-      expect(configuredMatchProvider(authEnv, "rate-allow-2")?.model).toBe(
-        "Furen-omni",
-      );
+      // Another no-list user has an independent quota
+      expect(
+        configuredMatchProvider(prodNoListEnv, "rate-no-list-2")?.model,
+      ).toBe("Furen-omni");
+
+      // Path 2: Member outside legacy IAI_MATCH_USER_IDS has an independent 6/min quota
+      for (let i = 0; i < 6; i++) {
+        const picked = configuredMatchProvider(prodLegacyEnv, "rate-outside-1");
+        expect(picked?.model).toBe("Furen-omni");
+        expect(picked?.provider.mode).toBe("omni");
+      }
+      expect(
+        configuredMatchProvider(prodLegacyEnv, "rate-outside-1"),
+      ).toBeUndefined();
+      // Legacy-listed user is unaffected by outside user hitting quota
+      expect(
+        configuredMatchProvider(prodLegacyEnv, "legacy-listed-only")?.model,
+      ).toBe("Furen-omni");
 
       // Resets after 60 seconds
       vi.advanceTimersByTime(60_000);
-      expect(configuredMatchProvider(authEnv, "rate-later-1")?.model).toBe(
-        "Furen-omni",
-      );
+      expect(
+        configuredMatchProvider(prodNoListEnv, "rate-no-list-1")?.model,
+      ).toBe("Furen-omni");
+      expect(
+        configuredMatchProvider(prodLegacyEnv, "rate-outside-1")?.model,
+      ).toBe("Furen-omni");
 
       // Development is not rate-limited
       const devEnv = {

@@ -6,6 +6,10 @@ import { rankPets } from "@/lib/matching/engine";
 import { selectMatchBatch } from "@/lib/matching/rotation";
 import { toCompactRankingSnapshots } from "@/lib/matching/score-bands";
 import {
+  buildPetScoreBreakdown,
+  type PetScoreBreakdown,
+} from "@/lib/matching/dimensions";
+import {
   configuredMatchProvider,
   explainMatches,
   type AiProvider,
@@ -162,6 +166,38 @@ export async function saveMatch(
       : "rules";
 
   const allRankings = toCompactRankingSnapshots(ranked, result.rankings);
+  const candidateById = new Map(eligiblePets.map((p) => [p.id, p]));
+  const scoreBreakdowns: Record<string, PetScoreBreakdown> = {};
+  if (scoringProviderFinal === "llm" && scoringResult.dimensionsById) {
+    for (const item of result.rankings) {
+      const dims = scoringResult.dimensionsById.get(item.petId);
+      const pet = candidateById.get(item.petId);
+      if (!dims || !pet) continue;
+      const breakdown = buildPetScoreBreakdown({
+        petId: item.petId,
+        dimensions: dims,
+        hard: item.hard,
+        answers: a,
+        pet: {
+          species: pet.species,
+          size: pet.size,
+          ageMonths: pet.ageMonths,
+          energy: pet.energy,
+          independence: pet.independence,
+          noise: pet.noise,
+          friendliness: pet.friendliness,
+          grooming: pet.grooming,
+          trainability: pet.trainability,
+          specialNeeds: pet.specialNeeds,
+          childFit: pet.childFit,
+          petFit: pet.petFit,
+        },
+      });
+      if (breakdown.finalScore === item.fitScore) {
+        scoreBreakdowns[item.petId] = breakdown;
+      }
+    }
+  }
   return db.$transaction(async (tx) => {
     const previous = await tx.lifestyleProfile.findFirst({
       where: { userId },
@@ -189,6 +225,9 @@ export async function saveMatch(
           explanationProvider,
           explanationModel,
           allRankings,
+          ...(Object.keys(scoreBreakdowns).length > 0
+            ? { scoreBreakdowns }
+            : {}),
           useSaved,
           rotation: batch.rotation,
         }),
